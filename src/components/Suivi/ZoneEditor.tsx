@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MapContainer, TileLayer, Polygon, Tooltip, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Polygon, Polyline, Tooltip, useMap } from 'react-leaflet';
 import { ArrowLeft, RotateCcw } from 'lucide-react';
 import { format } from 'date-fns';
 import type { SuiviSession } from '../../types/suivi';
@@ -8,6 +8,7 @@ import type { AlignedRect } from '../../lib/alignedVolumes';
 import { HIST_PALETTE } from './incidentUtils';
 import EditableZone from './EditableZone';
 import { overlapM2 } from '../../lib/alignedVolumes';
+import { filterGpsTrack, keepMainCluster } from '../../lib/geo';
 
 function FitAll({ bounds }: { bounds: [[number, number], [number, number]] | null }) {
   const map = useMap();
@@ -39,6 +40,12 @@ export default function ZoneEditor({ sessions, rectOf, isEditable, onSave, onClo
   }, [items]);
   const selected = items.find(x => x.s.id === selectedId) ?? null;
   const selectedEditable = !!selected && isEditable(selected.s.id);
+  // GPS trail of the selected session, shown as in the session detail
+  const trail = useMemo(() => {
+    if (!selected) return [] as [number, number][];
+    const pts = keepMainCluster(filterGpsTrack(selected.s.gpsPoints, 25, 1.6, 150));
+    return pts.map(p => [p.lat, p.lng] as [number, number]);
+  }, [selected]);
   const overlapping = selected ? items.filter(x => x.s.id !== selected.s.id).reduce((a, x) => a + overlapM2(selected.rect.polygon, x.rect.polygon), 0) : 0;
   const handleChange = useCallback(
     (c: [number, number][]) => { if (selectedId) onSave(selectedId, c); },
@@ -79,6 +86,9 @@ export default function ZoneEditor({ sessions, rectOf, isEditable, onSave, onClo
               </Polygon>
             );
           })}
+          {trail.length > 1 && (
+            <Polyline positions={trail} color="#ffffff" weight={2.5} opacity={0.95} dashArray="6 5" />
+          )}
           {selected && selectedEditable && (
             <EditableZone corners={selected.rect.polygon} onChange={handleChange} />
           )}
