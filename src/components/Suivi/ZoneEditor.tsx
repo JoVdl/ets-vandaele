@@ -19,6 +19,15 @@ function FitAll({ bounds }: { bounds: [[number, number], [number, number]] | nul
 }
 
 // All past sessions of a chantier on one map, so zones can be arranged relative to each other.
+function Mini({ v, l }: { v: string; l: string }) {
+  return (
+    <div className="bg-white/[0.04] rounded-lg py-1.5">
+      <p className="text-white text-[11px] font-bold tabular-nums">{v}</p>
+      <p className="text-slate-500 text-[8px] uppercase">{l}</p>
+    </div>
+  );
+}
+
 export default function ZoneEditor({ sessions, rectOf, isEditable, onSave, onClose }: {
   sessions: SuiviSession[];
   rectOf: (s: SuiviSession) => AlignedRect | undefined;
@@ -40,6 +49,16 @@ export default function ZoneEditor({ sessions, rectOf, isEditable, onSave, onClo
   }, [items]);
   const selected = items.find(x => x.s.id === selectedId) ?? null;
   const selectedEditable = !!selected && isEditable(selected.s.id);
+  // Recap of the selected zone, and totals for the whole chantier
+  const s_min = (s: SuiviSession) => Math.max(0, s.dureeMinutes - (s.incidents?.reduce((a, i) => a + i.dureeMinutes, 0) ?? 0));
+  const netH = (s: SuiviSession) => Math.max(0, s.dureeMinutes - (s.incidents?.reduce((a, i) => a + i.dureeMinutes, 0) ?? 0)) / 60;
+  const volOfItem = (x: { s: SuiviSession; rect: AlignedRect }) => x.rect.volumeM3 ?? x.s.volumeM3 ?? 0;
+  const totals = useMemo(() => {
+    const vol = items.reduce((a, x) => a + volOfItem(x), 0);
+    const h = items.reduce((a, x) => a + netH(x.s), 0);
+    return { vol, h, n: items.length, debit: h > 0 ? vol / h : null };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items]);
   // GPS trail of the selected session, shown as in the session detail
   const trail = useMemo(() => {
     if (!selected) return [] as [number, number][];
@@ -103,6 +122,27 @@ export default function ZoneEditor({ sessions, rectOf, isEditable, onSave, onClo
               {format(new Date(s.dateDebut), 'dd/MM HH:mm')}
             </button>
           ))}
+        </div>
+        {selected && (() => {
+          const v = volOfItem(selected);
+          const h = netH(selected.s);
+          const debit = h > 0 && v > 0 ? v / h : null;
+          return (
+            <div className="grid grid-cols-4 gap-1.5 text-center">
+              <Mini v={`${v.toFixed(0)} m³`} l="Volume" />
+              <Mini v={debit != null ? `${debit.toFixed(1)} m³/h` : '—'} l="Débit" />
+              <Mini v={`${(selected.rect.areaM2).toFixed(0)} m²`} l="Surface" />
+              <Mini v={`${Math.round(s_min(selected.s))} min`} l="Durée" />
+              <Mini v={`${selected.rect.lengthM.toFixed(0)} m`} l="Largeur" />
+              <Mini v={`${selected.rect.measuredWidthM.toFixed(0)} m`} l="Avancement" />
+              <Mini v={format(new Date(selected.s.dateDebut), 'dd/MM HH:mm')} l="Début" />
+              <Mini v={selected.s.operateur === 'patron' ? 'Patron' : 'Salarié'} l="Opérateur" />
+            </div>
+          );
+        })()}
+        <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-white/[0.06]">
+          <span>Chantier · {totals.n} zone{totals.n > 1 ? 's' : ''}</span>
+          <span className="tabular-nums">{totals.vol.toFixed(0)} m³ · {totals.h.toFixed(1)} h · {totals.debit != null ? `${totals.debit.toFixed(1)} m³/h` : '—'}</span>
         </div>
         {selected && (
           <div className="flex items-center justify-between text-xs text-slate-300">
