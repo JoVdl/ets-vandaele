@@ -12,8 +12,8 @@ export interface EndEstimate {
 const keyOf = (d: Date) => format(d, 'yyyy-MM-dd');
 export { keyOf as dayKey };
 
-// Working days (Mon–Fri, non-holiday, not marked off) since the first session, and the hours worked
-// over them, give the rhythm. The remaining planned hours are spent at that rhythm from today.
+// Average hours per day = hours worked ÷ days with a session. Remaining hours are spent at that
+// average on future working days (Mon–Fri, non-holiday, not marked off) starting today.
 export function estimateEnd(
   sessions: SuiviSession[],
   budgetH: number,
@@ -26,16 +26,9 @@ export function estimateEnd(
   const netH = sessions.reduce((a, s) => a + Math.max(0, s.dureeMinutes - (s.incidents?.reduce((b, i) => b + i.dureeMinutes, 0) ?? 0)), 0) / 60;
   const doneH = grossH;
   const remainingH = budgetH - grossH;
-  const first = sessions.reduce((min, s) => (new Date(s.dateDebut) < min ? new Date(s.dateDebut) : min), new Date(sessions[0].dateDebut));
   const today = startOfDay(now);
-  // Days counted: available working days, plus any day that had a session (weekend work included),
-  // so hours are never divided by fewer days than they were worked over.
-  const sessionDays = new Set(sessions.map(s => keyOf(new Date(s.dateDebut))));
-  let elapsed = 0;
-  for (let d = startOfDay(first); d <= today; d = addDays(d, 1)) {
-    const k = keyOf(d);
-    if ((isWorkingDay(d) && !offDays.has(k)) || sessionDays.has(k)) elapsed++;
-  }
+  // Average = effective hours ÷ number of days with at least one work session
+  const elapsed = new Set(sessions.map(s => keyOf(new Date(s.dateDebut)))).size;
   const ratePerDay = netH / Math.max(1, elapsed);
   if (ratePerDay <= 0) return null;
   if (remainingH <= 0) return { date: today, ratePerDay, doneH, remainingH: 0 };
