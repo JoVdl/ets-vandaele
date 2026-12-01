@@ -28,9 +28,13 @@ export function estimateEnd(
   const remainingH = budgetH - grossH;
   const first = sessions.reduce((min, s) => (new Date(s.dateDebut) < min ? new Date(s.dateDebut) : min), new Date(sessions[0].dateDebut));
   const today = startOfDay(now);
+  // Days counted: available working days, plus any day that had a session (weekend work included),
+  // so hours are never divided by fewer days than they were worked over.
+  const sessionDays = new Set(sessions.map(s => keyOf(new Date(s.dateDebut))));
   let elapsed = 0;
   for (let d = startOfDay(first); d <= today; d = addDays(d, 1)) {
-    if (isWorkingDay(d) && !offDays.has(keyOf(d))) elapsed++;
+    const k = keyOf(d);
+    if ((isWorkingDay(d) && !offDays.has(k)) || sessionDays.has(k)) elapsed++;
   }
   const ratePerDay = netH / Math.max(1, elapsed);
   if (ratePerDay <= 0) return null;
