@@ -7,6 +7,7 @@ import {
 import { fr } from 'date-fns/locale';
 import type { SuiviSession } from '../../types/suivi';
 import type { Chantier } from '../../types';
+import { dayKey } from '../../lib/estimateEnd';
 import { formatDuration } from '../../lib/geo';
 
 interface Props {
@@ -271,6 +272,7 @@ export default function CalendarView({ sessions, chantiers, salarieName = 'Hugo'
               const isActive = daySess.length > 0;
               const isSel    = selectedDay ? isSameDay(day, selectedDay) : false;
               const isNow    = isToday(day);
+              const isEnd    = !!estimate && key === dayKey(estimate.date);
 
               const dotColors = [...new Set(daySess.map(s => s.chantierId))]
                 .slice(0, 3)
@@ -283,6 +285,8 @@ export default function CalendarView({ sessions, chantiers, salarieName = 'Hugo'
                   disabled={!isActive && !offMode}
                   className={`relative flex flex-col items-center rounded-xl py-1.5 transition-colors ${
                     offDays.has(key) ? 'bg-amber-900/40 ring-1 ring-amber-600/50' : ''
+                  } ${
+                    isEnd ? 'bg-cyan-900/50 ring-2 ring-cyan-400' : ''
                   } ${
                     isSel
                       ? 'bg-white/[0.12] border border-white/[0.15]'
