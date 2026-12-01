@@ -294,17 +294,18 @@ function openPrintRecap(
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
-function DepthEditor({ value, passes, onSave }: { value: number; passes: number; onSave: (d: number) => void }) {
-  const [v, setV] = useState(String(value));
-  useEffect(() => setV(String(value)), [value]);
+// Total depth dug during the session (passes already included)
+function DepthEditor({ total, passes, onSave }: { total: number; passes: number; onSave: (total: number) => void }) {
+  const [v, setV] = useState(total.toFixed(2));
+  useEffect(() => setV(total.toFixed(2)), [total]);
   const d = parseFloat(v.replace(',', '.'));
   const valid = d > 0 && d <= 10;
   return (
     <div className="flex items-center gap-2 mb-2 text-xs">
-      <span className="text-slate-400 flex-1">Profondeur par passe (m) · {passes} passe{passes > 1 ? 's' : ''}</span>
+      <span className="text-slate-400 flex-1">Profondeur de curage (m) · {passes} passe{passes > 1 ? 's' : ''}</span>
       <input inputMode="decimal" value={v} onChange={e => setV(e.target.value)}
         className="w-20 bg-white/[0.06] text-slate-200 rounded-lg px-2 py-1.5 border border-white/[0.08] text-right tabular-nums" />
-      <button onClick={() => valid && onSave(d)} disabled={!valid || d === value}
+      <button onClick={() => valid && onSave(d)} disabled={!valid || Math.abs(d - total) < 0.005}
         className="px-3 py-1.5 rounded-lg bg-amber-600 text-white font-semibold disabled:opacity-40">Appliquer</button>
     </div>
   );
@@ -604,7 +605,7 @@ export default function SessionDetailView({ session, chantier, chantierCumul, ch
         )}
 
         {isDragageSession && onDepthChange && zoneEditable && (
-          <DepthEditor value={session.profondeurDragageM ?? 0} passes={session.nbPassesParPosition ?? 1} onSave={onDepthChange} />
+          <DepthEditor total={(session.profondeurDragageM ?? 0) * (session.nbPassesParPosition ?? 1)} passes={session.nbPassesParPosition ?? 1} onSave={total => onDepthChange(total / (session.nbPassesParPosition ?? 1))} />
         )}
 
         {/* Secondary metrics */}
