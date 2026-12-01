@@ -80,6 +80,7 @@ interface Props {
   onNext?:       () => void;
   hasZoneOverride?: boolean;
   zoneEditable?: boolean;
+  onDepthChange?: (depth: number) => void;
   otherZones?: [number, number][][];
   onZoneChange?: (corners: [number, number][] | null) => void;
 }
@@ -293,7 +294,23 @@ function openPrintRecap(
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
-export default function SessionDetailView({ session, chantier, chantierCumul, chantierZones, machineParams, alignedRect, workColor, salarieName = 'Hugo', onUpdateIncidents, onClose, onPrev, onNext, zoneHidden = false, hasZoneOverride = false, onZoneChange, zoneEditable = true, otherZones = [] }: Props) {
+function DepthEditor({ value, passes, onSave }: { value: number; passes: number; onSave: (d: number) => void }) {
+  const [v, setV] = useState(String(value));
+  useEffect(() => setV(String(value)), [value]);
+  const d = parseFloat(v.replace(',', '.'));
+  const valid = d > 0 && d <= 10;
+  return (
+    <div className="flex items-center gap-2 mb-2 text-xs">
+      <span className="text-slate-400 flex-1">Profondeur par passe (m) · {passes} passe{passes > 1 ? 's' : ''}</span>
+      <input inputMode="decimal" value={v} onChange={e => setV(e.target.value)}
+        className="w-20 bg-white/[0.06] text-slate-200 rounded-lg px-2 py-1.5 border border-white/[0.08] text-right tabular-nums" />
+      <button onClick={() => valid && onSave(d)} disabled={!valid || d === value}
+        className="px-3 py-1.5 rounded-lg bg-amber-600 text-white font-semibold disabled:opacity-40">Appliquer</button>
+    </div>
+  );
+}
+
+export default function SessionDetailView({ session, chantier, chantierCumul, chantierZones, machineParams, alignedRect, workColor, salarieName = 'Hugo', onUpdateIncidents, onClose, onPrev, onNext, zoneHidden = false, hasZoneOverride = false, onZoneChange, zoneEditable = true, onDepthChange, otherZones = [] }: Props) {
   const overlapping = alignedRect ? otherZones.reduce((a, z) => a + overlapM2(alignedRect.polygon, z), 0) : 0;
   const [editingZone, setEditingZone] = useState(false);
   const isDragageSession = !!(chantier?.drague ?? (session.volumeM3 != null && session.volumeM3 > 0));
@@ -584,6 +601,10 @@ export default function SessionDetailView({ session, chantier, chantierCumul, ch
             <StatCard label="Largeur mesurée"    value={alignedRect ? `${alignedRect.lengthM.toFixed(1)} m` : '—'} />
             <StatCard label="Avancement"         value={alignedRect && alignedRect.measuredWidthM > 0 ? `${alignedRect.measuredWidthM.toFixed(0)} m` : '—'} />
           </div>
+        )}
+
+        {isDragageSession && onDepthChange && zoneEditable && (
+          <DepthEditor value={session.profondeurDragageM ?? 0} passes={session.nbPassesParPosition ?? 1} onSave={onDepthChange} />
         )}
 
         {/* Secondary metrics */}

@@ -646,6 +646,20 @@ export default function SuiviView({ role, onLogout }: Props) {
     smoothAlpha:   machineParams.smoothAlpha,
   }), [sessions, chantiers, machineParams.vitesseMaxKmh, machineParams.largeurTravailM, machineParams.smoothAlpha]);
   const rectOf = useCallback((s: SuiviSession) => alignedRects.get(s.id), [alignedRects]);
+  // Changing the depth of a past session updates its geometry-based volume, debit and stored values
+  const setSessionDepth = useCallback((id: string, depth: number) => {
+    if (!isZoneEditable(id)) return;
+    const s = sessions.find(x => x.id === id);
+    if (!s) return;
+    const passes = Math.max(1, s.nbPassesParPosition ?? 1);
+    const area = alignedRects.get(id)?.areaM2;
+    const netH = Math.max(0, s.dureeMinutes - (s.incidents?.reduce((a, i) => a + i.dureeMinutes, 0) ?? 0)) / 60;
+    const vol = area != null ? area * depth * passes : undefined;
+    updateSession(id, {
+      profondeurDragageM: depth,
+      ...(vol != null ? { volumeM3: vol, debitM3h: netH > 0 ? vol / netH : 0 } : {}),
+    });
+  }, [sessions, alignedRects, isZoneEditable, updateSession]);
   const selectedEstimate = useMemo(() => (selectedChantier?.dureeEstimeeH
     ? estimateEnd(
         sessions.filter(s => s.chantierId === selectedChantier.id && !hiddenZones.has(s.id)),
@@ -2319,6 +2333,7 @@ export default function SuiviView({ role, onLogout }: Props) {
           alignedRect={rectOf(selectedSession)}
           hasZoneOverride={!!zoneOverrides[selectedSession.id]}
           onZoneChange={c => setZoneOverride(selectedSession.id, c)}
+          onDepthChange={d => setSessionDepth(selectedSession.id, d)}
           zoneEditable={isZoneEditable(selectedSession.id)}
           otherZones={sessions
             .filter(o => o.chantierId === selectedSession.chantierId && o.id !== selectedSession.id)
