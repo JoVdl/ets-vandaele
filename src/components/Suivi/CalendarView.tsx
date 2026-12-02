@@ -9,7 +9,6 @@ import { startOfDay } from 'date-fns';
 import type { SuiviSession } from '../../types/suivi';
 import type { Chantier } from '../../types';
 import { dayKey } from '../../lib/estimateEnd';
-import { isWorkingDay } from '../../lib/workingDays';
 import { formatDuration } from '../../lib/geo';
 
 interface Props {
@@ -311,7 +310,7 @@ export default function CalendarView({ sessions, chantiers, salarieName = 'Hugo'
                   )}
                   {/* Estimated hours on future working days, up to the estimated end */}
                   {estimate && dayMins === 0 && day >= startOfDay(new Date()) && day <= estimate.date
-                    && isWorkingDay(day) && !offDays.has(key) && (
+                    && !offDays.has(key) && (
                     <span className="text-[8px] font-semibold tabular-nums leading-none mb-0.5 text-cyan-300/80">
                       ~{estimate.ratePerDay.toFixed(1)} h
                     </span>

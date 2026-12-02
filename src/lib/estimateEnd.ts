@@ -1,5 +1,4 @@
 import { addDays, format, startOfDay } from 'date-fns';
-import { isWorkingDay } from './workingDays';
 import type { SuiviSession } from '../types/suivi';
 
 export interface EndEstimate {
@@ -13,7 +12,7 @@ const keyOf = (d: Date) => format(d, 'yyyy-MM-dd');
 export { keyOf as dayKey };
 
 // Average hours per day = hours worked ÷ days with a session. Remaining hours are spent at that
-// average on future working days (Mon–Fri, non-holiday, not marked off) starting today.
+// average on every day from today, except days marked off.
 export function estimateEnd(
   sessions: SuiviSession[],
   budgetH: number,
@@ -35,7 +34,7 @@ export function estimateEnd(
   let left = remainingH;
   let d = today;
   for (let guard = 0; guard < 5000; guard++) {
-    if (isWorkingDay(d) && !offDays.has(keyOf(d))) {
+    if (!offDays.has(keyOf(d))) {
       left -= ratePerDay;
       if (left <= 0) break;
     }
