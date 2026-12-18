@@ -7,17 +7,21 @@ on:
       - 'functions/**'
       - 'firebase.json'
       - '.firebaserc'
+      - '.github/workflows/deploy-functions.yml'
   workflow_dispatch:
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
+      # firebase-tools 16 needs Node 22 or newer
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Install functions dependencies
         run: cd functions && npm ci
@@ -25,5 +29,25 @@ jobs:
       - name: Build functions
         run: cd functions && npm run build
 
+      # Copies the dashboard secrets from GitHub secrets into Firebase. A missing one is skipped with a warning.
+      - name: Set function secrets
+        env:
+          MAIL_USER: ${{ secrets.MAIL_USER }}
+          MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
+          AGENDA_ICS_URL: ${{ secrets.AGENDA_ICS_URL }}
+          DASHBOARD_KEY: ${{ secrets.DASHBOARD_KEY }}
+        run: |
+          for name in MAIL_USER MAIL_APP_PASSWORD AGENDA_ICS_URL DASHBOARD_KEY; do
+            value="${!name}"
+            if [ -z "$value" ]; then
+              echo "::warning::$name is not set in GitHub secrets, skipped"
+              continue
+            fi
+            file="$RUNNER_TEMP/$name"
+            printf '%s' "$value" > "$file"
+            npx firebase-tools@16 functions:secrets:set "$name" --data-file "$file" --project ets-vandaele --token "$FIREBASE_TOKEN" --force
+            rm -f "$file"
+          done
+
       - name: Deploy to Firebase
-        run: npx firebase-tools@latest deploy --only functions --token "${{ secrets.FIREBASE_TOKEN }}" --project ets-vandaele --non-interactive --force
+        run: npx firebase-tools@16 deploy --only functions --token "$FIREBASE_TOKEN" --project ets-vandaele --non-interactive --force
