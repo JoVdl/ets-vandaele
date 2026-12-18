@@ -12,6 +12,27 @@ import { estimateEnd } from '../../lib/estimateEnd';
 import { etatEffectif } from '../../lib/materielStats';
 import { getEffectiveEtat } from '../../lib/etat';
 import { ETATS } from '../../types/materiel';
+import { fetchMails, fetchAgenda, getDashboardKey, setDashboardKey, type MailItem, type AgendaItem } from '../../lib/dashboardApi';
+
+// Loads mails and agenda, refreshes every 5 minutes; asks for the key once
+function useFeeds() {
+  const [key, setKey] = useState(getDashboardKey());
+  const [mails, setMails] = useState<MailItem[] | null>(null);
+  const [agenda, setAgenda] = useState<AgendaItem[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (!key) return;
+    const load = () => {
+      Promise.all([fetchMails(), fetchAgenda()])
+        .then(([m, a]) => { setMails(m.items); setAgenda(a.items); setErr(null); })
+        .catch(e => setErr(e instanceof Error ? e.message : 'erreur'));
+    };
+    load();
+    const t = setInterval(load, 5 * 60 * 1000);
+    return () => clearInterval(t);
+  }, [key]);
+  return { key, setKey: (k: string) => { setDashboardKey(k); setKey(k.trim()); }, mails, agenda, err };
+}
 
 const eur = (n: number) => `${n.toLocaleString('fr-FR', { maximumFractionDigits: 0 })} €`;
 
@@ -28,6 +49,24 @@ function Card({ title, icon: Icon, children, href, accent = 'text-slate-300' }: 
       <div className="flex-1 min-h-0 overflow-y-auto">{children}</div>
     </section>
   );
+}
+
+// Shows a feed, or asks for the patron key the first time
+function FeedBody({ feed, empty, children }: { feed: ReturnType<typeof useFeeds>; empty: string; children: React.ReactNode }) {
+  const [v, setV] = useState('');
+  if (!feed.key) return (
+    <div className="space-y-2">
+      <p className="text-slate-500 text-xs">Saisis la clé du tableau de bord (une seule fois sur cet appareil).</p>
+      <div className="flex gap-1.5">
+        <input value={v} onChange={e => setV(e.target.value)} type="password" placeholder="Clé" className="flex-1 min-w-0 bg-white/[0.06] text-slate-200 text-xs rounded-lg px-2 py-1.5 border border-white/[0.08]" />
+        <button onClick={() => v.trim() && feed.setKey(v)} className="px-2.5 rounded-lg bg-white/[0.1] text-slate-200 text-xs">OK</button>
+      </div>
+    </div>
+  );
+  if (feed.err) return <p className="text-red-400 text-xs">{feed.err}</p>;
+  if (feed.mails === null && feed.agenda === null) return <p className="text-slate-500 text-xs">Chargement…</p>;
+  const count = Array.isArray(children) ? children.length : children ? 1 : 0;
+  return count ? <>{children}</> : <p className="text-slate-500 text-xs">{empty}</p>;
 }
 
 export default function Dashboard() {
@@ -68,6 +107,7 @@ export default function Dashboard() {
   const relancesOuvertes = useMemo(() => relances.filter(r => r.statut !== 'fait')
     .sort((a, b) => (a.dateRappel ?? '9999').localeCompare(b.dateRappel ?? '9999')), [relances]);
 
+  const feeds = useFeeds();
   const [nouvClient, setNouvClient] = useState('');
   const [nouvSujet, setNouvSujet] = useState('');
   const [nouvDate, setNouvDate] = useState('');
@@ -173,12 +213,26 @@ export default function Dashboard() {
             {materiel.length === 0 && <p className="text-slate-500 text-xs">Aucun engin enregistré</p>}
           </Card>
 
-          <Card title="Agenda" icon={CalendarDays} accent="text-sky-400">
-            <p className="text-slate-400 text-xs">Non relié pour l'instant. Le calendrier Google peut être affiché ici : il faut une connexion sécurisée côté serveur.</p>
+          <Card title="Agenda (7 jours)" icon={CalendarDays} accent="text-sky-400">
+            <FeedBody feed={feeds} empty="Rien d'agendé">
+              {(feeds.agenda ?? []).map((a, i) => (
+                <div key={i} className="py-1.5 border-b border-white/[0.05] last:border-0 text-xs">
+                  <p className="text-slate-100 truncate">{a.title}</p>
+                  <p className="text-[10px] text-slate-500">{format(new Date(a.start), 'EEE dd/MM HH:mm')}</p>
+                </div>
+              ))}
+            </FeedBody>
           </Card>
 
-          <Card title="Mails" icon={Mail} accent="text-rose-400">
-            <p className="text-slate-400 text-xs">Non relié pour l'instant. La messagerie (derniers mails) demande une connexion sécurisée côté serveur, comme pour les factures Henrri.</p>
+          <Card title="Derniers mails" icon={Mail} accent="text-rose-400">
+            <FeedBody feed={feeds} empty="Aucun mail">
+              {(feeds.mails ?? []).map((m, i) => (
+                <div key={i} className="py-1.5 border-b border-white/[0.05] last:border-0 text-xs">
+                  <p className={`truncate ${m.unseen ? 'text-white font-semibold' : 'text-slate-300'}`}>{m.subject}</p>
+                  <p className="text-[10px] text-slate-500 truncate">{m.from} · {m.date ? format(new Date(m.date), 'dd/MM HH:mm') : ''}</p>
+                </div>
+              ))}
+            </FeedBody>
           </Card>
 
         </div>

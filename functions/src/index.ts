@@ -232,3 +232,5 @@ export const onChantierEvent = onDocumentCreated(
     }
   },
 );
+
+export { dashboardMails, dashboardAgenda } from './dashboard';
