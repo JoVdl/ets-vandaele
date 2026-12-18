@@ -36,6 +36,28 @@ function useFeeds() {
   return { key, setKey: (k: string) => { setDashboardKey(k); setKey(k.trim()); }, mails, agenda, err };
 }
 
+function Ring({ pct }: { pct: number }) {
+  const r = 16, c = 2 * Math.PI * r, v = Math.max(0, Math.min(100, pct));
+  return (
+    <svg width="44" height="44" viewBox="0 0 44 44" className="flex-shrink-0 -rotate-90">
+      <circle cx="22" cy="22" r={r} fill="none" stroke="#2F4A3F" strokeWidth="4" />
+      <circle cx="22" cy="22" r={r} fill="none" stroke="#8DBBA5" strokeWidth="4" strokeLinecap="round"
+        strokeDasharray={c} strokeDashoffset={c * (1 - v / 100)} className="transition-[stroke-dashoffset] duration-700" />
+      <text x="22" y="22" dominantBaseline="central" textAnchor="middle" fill="#E9EFEB" fontSize="10" fontWeight="600" transform="rotate(90 22 22)">{Math.round(v)}</text>
+    </svg>
+  );
+}
+
+function Kpi({ label, value, hint, tone = 'text-[#F3F7F5]' }: { label: string; value: string; hint?: string; tone?: string }) {
+  return (
+    <div className="rounded-3xl bg-[#1B2E25] ring-1 ring-[#2F4A3F] px-5 py-4">
+      <p className="text-[11px] uppercase tracking-[0.14em] text-[#7FA895]">{label}</p>
+      <p className={`mt-1.5 font-['Sora'] text-2xl sm:text-3xl font-semibold tabular-nums ${tone}`}>{value}</p>
+      {hint && <p className="mt-0.5 text-[11px] text-[#7FA895]">{hint}</p>}
+    </div>
+  );
+}
+
 function greeting(): string {
   const h = new Date().getHours();
   return h < 12 ? 'Bonjour' : h < 18 ? 'Bon après-midi' : 'Bonsoir';
@@ -43,15 +65,15 @@ function greeting(): string {
 
 const eur = (n: number) => `${n.toLocaleString('fr-FR', { maximumFractionDigits: 0 })} €`;
 
-function Card({ title, icon: Icon, children, href, accent = 'text-slate-400' }: {
+function Card({ title, icon: Icon, children, href, accent = 'text-[#7FA895]' }: {
   title: string; icon: typeof Radio; children: React.ReactNode; href?: string; accent?: string;
 }) {
   return (
-    <section className="group rounded-3xl bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.12)] ring-1 ring-slate-900/[0.04] transition-shadow hover:shadow-[0_12px_32px_-14px_rgba(15,23,42,0.18)] p-5 flex flex-col min-h-0">
+    <section className="group rounded-3xl bg-gradient-to-b from-[#213A2F] to-[#1B2E25] ring-1 ring-[#2F4A3F] transition-all duration-300 hover:ring-[#4E7D68] p-5 flex flex-col min-h-0">
       <header className="flex items-center gap-2.5 mb-4">
-        <span className={`w-7 h-7 rounded-xl bg-slate-100 flex items-center justify-center ${accent}`}><Icon size={14} /></span>
-        <h2 className="text-slate-900 text-[13px] font-medium tracking-tight flex-1">{title}</h2>
-        {href && <a href={href} className="text-[11px] text-slate-400 hover:text-slate-800 opacity-0 group-hover:opacity-100 transition-opacity">Ouvrir</a>}
+        <span className={`w-7 h-7 rounded-xl bg-[#2A4035] flex items-center justify-center ${accent}`}><Icon size={14} /></span>
+        <h2 className="text-[#F3F7F5] text-[13px] font-medium tracking-tight flex-1">{title}</h2>
+        {href && <a href={href} className="text-[11px] text-[#7FA895] hover:text-[#E9EFEB] opacity-0 group-hover:opacity-100 transition-opacity">Ouvrir</a>}
       </header>
       <div className="flex-1 min-h-0 overflow-y-auto">{children}</div>
     </section>
@@ -63,17 +85,17 @@ function FeedBody({ feed, empty, children }: { feed: ReturnType<typeof useFeeds>
   const [v, setV] = useState('');
   if (!feed.key) return (
     <div className="space-y-2">
-      <p className="text-slate-400 text-xs">Saisis la clé du tableau de bord (une seule fois sur cet appareil).</p>
+      <p className="text-[#7FA895] text-xs">Saisis la clé du tableau de bord (une seule fois sur cet appareil).</p>
       <div className="flex gap-1.5">
-        <input value={v} onChange={e => setV(e.target.value)} type="password" placeholder="Clé" className="flex-1 min-w-0 bg-slate-100 text-slate-800 text-xs rounded-lg px-2 py-1.5 border border-slate-200" />
-        <button onClick={() => v.trim() && feed.setKey(v)} className="px-2.5 rounded-lg bg-slate-100 text-slate-800 text-xs">OK</button>
+        <input value={v} onChange={e => setV(e.target.value)} type="password" placeholder="Clé" className="flex-1 min-w-0 bg-[#2A4035] text-[#E9EFEB] text-xs rounded-lg px-2 py-1.5 border border-[#2F4A3F]" />
+        <button onClick={() => v.trim() && feed.setKey(v)} className="px-2.5 rounded-lg bg-[#2A4035] text-[#E9EFEB] text-xs">OK</button>
       </div>
     </div>
   );
-  if (feed.err) return <p className="text-red-600 text-xs">{feed.err}</p>;
-  if (feed.mails === null && feed.agenda === null) return <p className="text-slate-400 text-xs">Chargement…</p>;
+  if (feed.err) return <p className="text-red-300 text-xs">{feed.err}</p>;
+  if (feed.mails === null && feed.agenda === null) return <p className="text-[#7FA895] text-xs">Chargement…</p>;
   const count = Array.isArray(children) ? children.length : children ? 1 : 0;
-  return count ? <>{children}</> : <p className="text-slate-400 text-xs">{empty}</p>;
+  return count ? <>{children}</> : <p className="text-[#7FA895] text-xs">{empty}</p>;
 }
 
 export default function Dashboard() {
@@ -126,124 +148,129 @@ export default function Dashboard() {
   const today = format(new Date(), 'yyyy-MM-dd');
 
   return (
-    <div className="fixed inset-0 bg-[#f4f7f6] flex flex-col">
+    <div className="fixed inset-0 bg-[#131F19] flex flex-col">
       <header className="px-6 sm:px-10 pt-7 pb-5 flex-shrink-0 flex flex-wrap items-end gap-4">
         <div className="flex-1 min-w-0">
-          <p className="text-slate-400 text-[11px] uppercase tracking-[0.2em]">{format(new Date(), 'EEEE d MMMM yyyy')}</p>
-          <h1 className="text-slate-900 text-3xl sm:text-4xl font-semibold tracking-tight mt-1">{greeting()}</h1>
+          <p className="text-[#7FA895] text-[11px] uppercase tracking-[0.2em]">{format(new Date(), 'EEEE d MMMM yyyy')}</p>
+          <h1 className="font-['Sora'] text-[#F3F7F5] text-3xl sm:text-4xl font-semibold tracking-tight mt-1">{greeting()}</h1>
         </div>
-        <nav className="flex gap-1.5 p-1 rounded-2xl bg-slate-50 ring-1 ring-slate-900/[0.06]">
+        <nav className="flex gap-1.5 p-1 rounded-2xl bg-[#22352B] ring-1 ring-[#2F4A3F]">
           {[['#planning', 'Plan de charge'], ['#suivi', 'Suivi'], ['#materiel', 'Matériel']].map(([h, l]) => (
-            <a key={h} href={h} className="px-3.5 py-1.5 rounded-xl text-xs text-slate-400 hover:bg-slate-100 hover:text-slate-900 transition-colors">{l}</a>
+            <a key={h} href={h} className="px-3.5 py-1.5 rounded-xl text-xs text-[#7FA895] hover:bg-[#2A4035] hover:text-white transition-colors">{l}</a>
           ))}
         </nav>
       </header>
 
       <div className="flex-1 overflow-y-auto px-4 sm:px-10 pb-10">
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 mb-4">
+          <Kpi label="Chantiers" value={String(lignes.length)} hint="en cours" />
+          <Kpi label="Heures" value={lignes.reduce((a, l) => a + l.billing.heuresFaites, 0).toFixed(0)} hint="cumulées" />
+          <Kpi label="À facturer" value={eur(totaux.aFacturer)} tone="text-[#8DBBA5]" hint={`${eur(totaux.facture)} déjà facturé`} />
+          <Kpi label="Relances" value={String(relancesOuvertes.length)} hint={`${relancesOuvertes.filter(r => r.dateRappel && r.dateRappel < today).length} en retard`} tone={relancesOuvertes.some(r => r.dateRappel && r.dateRappel < today) ? 'text-red-300' : 'text-[#F3F7F5]'} />
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 auto-rows-min">
 
-          <Card title="En direct" icon={Radio} href="#suivi" accent="text-orange-500">
+          <Card title="En direct" icon={Radio} href="#suivi" accent="text-orange-300">
             {liveSessions.length === 0 ? (
-              <p className="text-slate-400 text-xs">Aucune session en cours</p>
+              <p className="text-[#7FA895] text-xs">Aucune session en cours</p>
             ) : liveSessions.map(l => (
               <div key={l.sessionId} className="flex items-center justify-between py-1.5 text-xs">
-                <span className="text-slate-800 truncate"><span className="inline-block w-2 h-2 rounded-full bg-orange-400 mr-2 animate-pulse" />{l.chantierNom}</span>
-                <span className="text-slate-400 tabular-nums">{(l.dureeMinutes / 60).toFixed(1)} h</span>
+                <span className="text-[#E9EFEB] truncate"><span className="inline-block w-2 h-2 rounded-full bg-orange-400 mr-2 animate-pulse" />{l.chantierNom}</span>
+                <span className="text-[#7FA895] tabular-nums">{(l.dureeMinutes / 60).toFixed(1)} h</span>
               </div>
             ))}
           </Card>
 
-          <Card title="Chantiers en cours" icon={HardHat} href="#suivi" accent="text-[#56B57A]">
-            {lignes.length === 0 ? <p className="text-slate-400 text-xs">Aucun chantier en cours</p> : lignes.map(({ c, billing, fin, pct }) => (
-              <div key={c.id} className="py-2 border-b border-slate-200 last:border-0">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-900 font-medium truncate">{c.nom}</span>
-                  <span className="text-slate-400 tabular-nums">{billing.heuresFaites.toFixed(0)} / {c.dureeEstimeeH ?? '—'} h</span>
+          <Card title="Chantiers en cours" icon={HardHat} href="#suivi" accent="text-[#8DBBA5]">
+            {lignes.length === 0 ? <p className="text-[#7FA895] text-xs">Aucun chantier en cours</p> : lignes.map(({ c, billing, fin, pct }) => (
+              <div key={c.id} className="flex items-center gap-3 py-3 border-b border-[#2F4A3F] last:border-0">
+                {pct != null ? <Ring pct={pct} /> : <div className="w-11 h-11 rounded-full bg-[#2A4035]" />}
+                <div className="flex-1 min-w-0">
+                  <p className="text-[#F3F7F5] text-sm font-medium truncate">{c.nom}</p>
+                  <p className="text-[11px] text-[#7FA895] tabular-nums">{billing.heuresFaites.toFixed(0)} h sur {c.dureeEstimeeH ?? '—'} · fin {fin ? format(fin.date, 'dd/MM/yy') : '—'}</p>
                 </div>
-                {pct != null && <div className="h-1.5 mt-1.5 rounded-full bg-slate-100 overflow-hidden"><div className="h-full bg-green-500" style={{ width: `${pct}%` }} /></div>}
-                <p className="text-[11px] text-slate-400 mt-1">Fin estimée : {fin ? format(fin.date, 'dd/MM/yyyy') : '—'}</p>
               </div>
             ))}
           </Card>
 
-          <Card title="Compta (chantiers en cours)" icon={Euro} href="#planning" accent="text-[#266E7B]">
+          <Card title="Compta (chantiers en cours)" icon={Euro} href="#planning" accent="text-[#8DBBA5]">
             <div className="grid grid-cols-3 gap-2 text-center mb-3">
-              <div className="bg-slate-50 rounded-xl py-2"><p className="text-slate-900 text-sm font-bold tabular-nums">{eur(totaux.facturable)}</p><p className="text-[9px] text-slate-400 uppercase">gagné</p></div>
-              <div className="bg-slate-50 rounded-xl py-2"><p className="text-slate-900 text-sm font-bold tabular-nums">{eur(totaux.facture)}</p><p className="text-[9px] text-slate-400 uppercase">facturé</p></div>
-              <div className="bg-emerald-50 rounded-xl py-2"><p className="text-emerald-700 text-sm font-bold tabular-nums">{eur(totaux.aFacturer)}</p><p className="text-[9px] text-emerald-600 uppercase">à facturer</p></div>
+              <div className="bg-[#22352B] rounded-xl py-2"><p className="text-[#F3F7F5] text-sm font-bold tabular-nums">{eur(totaux.facturable)}</p><p className="text-[9px] text-[#7FA895] uppercase">gagné</p></div>
+              <div className="bg-[#22352B] rounded-xl py-2"><p className="text-[#F3F7F5] text-sm font-bold tabular-nums">{eur(totaux.facture)}</p><p className="text-[9px] text-[#7FA895] uppercase">facturé</p></div>
+              <div className="bg-[#8DBBA5]/10 rounded-xl py-2"><p className="text-[#8DBBA5] text-sm font-bold tabular-nums">{eur(totaux.aFacturer)}</p><p className="text-[9px] text-[#8DBBA5] uppercase">à facturer</p></div>
             </div>
-            <p className="text-[10px] text-slate-400">Calcul à partir des tarifs saisis dans Suivi (Facturation). Les factures émises par Henrri ne sont pas encore reliées.</p>
+            <p className="text-[10px] text-[#7FA895]">Calcul à partir des tarifs saisis dans Suivi (Facturation). Les factures émises par Henrri ne sont pas encore reliées.</p>
           </Card>
 
-          <Card title="Relances clients" icon={PhoneCall} accent="text-violet-600">
+          <Card title="Relances clients" icon={PhoneCall} accent="text-violet-300">
             <div className="space-y-1.5 mb-3">
-              {relancesOuvertes.length === 0 && <p className="text-slate-400 text-xs">Rien à relancer</p>}
+              {relancesOuvertes.length === 0 && <p className="text-[#7FA895] text-xs">Rien à relancer</p>}
               {relancesOuvertes.map(r => {
                 const enRetard = r.dateRappel && r.dateRappel < today;
                 return (
                   <div key={r.id} className="flex items-center gap-2 text-xs py-1">
                     <button onClick={() => updateRelance(r.id, { statut: 'fait' })} title="Marquer fait" className="w-4 h-4 rounded border border-slate-500 flex-shrink-0 hover:border-emerald-400" />
                     <div className="flex-1 min-w-0">
-                      <p className="text-slate-900 truncate">{r.client} · <span className="text-slate-400">{r.sujet}</span></p>
-                      <p className={`text-[10px] ${enRetard ? 'text-red-600' : 'text-slate-400'}`}>
+                      <p className="text-[#F3F7F5] truncate">{r.client} · <span className="text-[#7FA895]">{r.sujet}</span></p>
+                      <p className={`text-[10px] ${enRetard ? 'text-red-300' : 'text-[#7FA895]'}`}>
                         {r.dateRappel ? `à rappeler le ${format(new Date(r.dateRappel), 'dd/MM')}${enRetard ? ' (en retard)' : ''}` : 'sans date'}
                         {r.statut === 'en_attente' ? ' · en attente' : ''}
                       </p>
                     </div>
-                    <button onClick={() => updateRelance(r.id, { statut: r.statut === 'en_attente' ? 'a_faire' : 'en_attente' })} className="text-[10px] text-slate-400 hover:text-slate-900">{r.statut === 'en_attente' ? 'Reprendre' : 'Attente'}</button>
-                    <button onClick={() => removeRelance(r.id)} className="text-slate-400 hover:text-red-600"><Trash2 size={12} /></button>
+                    <button onClick={() => updateRelance(r.id, { statut: r.statut === 'en_attente' ? 'a_faire' : 'en_attente' })} className="text-[10px] text-[#7FA895] hover:text-white">{r.statut === 'en_attente' ? 'Reprendre' : 'Attente'}</button>
+                    <button onClick={() => removeRelance(r.id)} className="text-[#7FA895] hover:text-red-300"><Trash2 size={12} /></button>
                   </div>
                 );
               })}
             </div>
             <div className="grid grid-cols-2 gap-1.5">
-              <input value={nouvClient} onChange={e => setNouvClient(e.target.value)} placeholder="Client" className="bg-slate-100 text-slate-800 text-xs rounded-lg px-2 py-1.5 border border-slate-200" />
-              <input value={nouvSujet} onChange={e => setNouvSujet(e.target.value)} placeholder="Sujet (ex. devis, appel)" className="bg-slate-100 text-slate-800 text-xs rounded-lg px-2 py-1.5 border border-slate-200" />
-              <input type="date" value={nouvDate} onChange={e => setNouvDate(e.target.value)} className="bg-slate-100 text-slate-800 text-xs rounded-lg px-2 py-1.5 border border-slate-200" />
-              <button onClick={ajouterRelance} className="flex items-center justify-center gap-1 rounded-lg bg-[#266E7B] text-white text-xs font-semibold"><Plus size={12} />Ajouter</button>
+              <input value={nouvClient} onChange={e => setNouvClient(e.target.value)} placeholder="Client" className="bg-[#2A4035] text-[#E9EFEB] text-xs rounded-lg px-2 py-1.5 border border-[#2F4A3F]" />
+              <input value={nouvSujet} onChange={e => setNouvSujet(e.target.value)} placeholder="Sujet (ex. devis, appel)" className="bg-[#2A4035] text-[#E9EFEB] text-xs rounded-lg px-2 py-1.5 border border-[#2F4A3F]" />
+              <input type="date" value={nouvDate} onChange={e => setNouvDate(e.target.value)} className="bg-[#2A4035] text-[#E9EFEB] text-xs rounded-lg px-2 py-1.5 border border-[#2F4A3F]" />
+              <button onClick={ajouterRelance} className="flex items-center justify-center gap-1 rounded-lg bg-[#4E7D68] text-white hover:bg-[#8DBBA5] hover:text-[#131F19] text-xs font-semibold"><Plus size={12} />Ajouter</button>
             </div>
           </Card>
 
-          <Card title="Matériel" icon={Wrench} href="#materiel" accent="text-amber-600">
+          <Card title="Matériel" icon={Wrench} href="#materiel" accent="text-amber-300">
             <div className="flex gap-2 mb-3 text-center">
-              <div className="flex-1 bg-slate-50 rounded-xl py-2"><p className="text-slate-900 text-sm font-bold">{materiel.length}</p><p className="text-[9px] text-slate-400 uppercase">engins</p></div>
-              <div className="flex-1 bg-slate-100 rounded-xl py-2"><p className="text-slate-900 text-sm font-bold">{nonUtil.length}</p><p className="text-[9px] text-slate-400 uppercase">non utilisables</p></div>
-              <div className="flex-1 bg-red-50 rounded-xl py-2"><p className="text-red-600 text-sm font-bold">{bloquants.length}</p><p className="text-[9px] text-red-600 uppercase">bloquants</p></div>
+              <div className="flex-1 bg-[#22352B] rounded-xl py-2"><p className="text-[#F3F7F5] text-sm font-bold">{materiel.length}</p><p className="text-[9px] text-[#7FA895] uppercase">engins</p></div>
+              <div className="flex-1 bg-[#2A4035] rounded-xl py-2"><p className="text-[#F3F7F5] text-sm font-bold">{nonUtil.length}</p><p className="text-[9px] text-[#7FA895] uppercase">non utilisables</p></div>
+              <div className="flex-1 bg-red-500/10 rounded-xl py-2"><p className="text-red-300 text-sm font-bold">{bloquants.length}</p><p className="text-[9px] text-red-300 uppercase">bloquants</p></div>
             </div>
             {bloquants.slice(0, 5).map(({ m, t }) => (
-              <p key={t.id} className="text-xs text-red-600 truncate py-0.5">⚠ {m.nom} · {t.texte}</p>
+              <p key={t.id} className="text-xs text-red-300 truncate py-0.5">⚠ {m.nom} · {t.texte}</p>
             ))}
             {materiel.length > 0 && (
-              <p className="text-[10px] text-slate-400 mt-2">{materiel.filter(m => etatEffectif(m) === 'operationnel').length} opérationnels · {ETATS.operationnel.label}</p>
+              <p className="text-[10px] text-[#7FA895] mt-2">{materiel.filter(m => etatEffectif(m) === 'operationnel').length} opérationnels · {ETATS.operationnel.label}</p>
             )}
-            {materiel.length === 0 && <p className="text-slate-400 text-xs">Aucun engin enregistré</p>}
+            {materiel.length === 0 && <p className="text-[#7FA895] text-xs">Aucun engin enregistré</p>}
           </Card>
 
-          <Card title="Agenda (7 jours)" icon={CalendarDays} accent="text-sky-600">
+          <Card title="Agenda (7 jours)" icon={CalendarDays} accent="text-sky-300">
             <FeedBody feed={feeds} empty="Rien d'agendé">
               {(feeds.agenda ?? []).map((a, i) => (
-                <div key={i} className="py-1.5 border-b border-slate-200 last:border-0 text-xs">
-                  <p className="text-slate-900 truncate">{a.title}</p>
-                  <p className="text-[10px] text-slate-400">{format(new Date(a.start), 'EEE dd/MM HH:mm')}</p>
+                <div key={i} className="py-1.5 border-b border-[#2F4A3F] last:border-0 text-xs">
+                  <p className="text-[#F3F7F5] truncate">{a.title}</p>
+                  <p className="text-[10px] text-[#7FA895]">{format(new Date(a.start), 'EEE dd/MM HH:mm')}</p>
                 </div>
               ))}
             </FeedBody>
           </Card>
 
-          <Card title="Notes" icon={StickyNote} accent="text-yellow-600">
+          <Card title="Notes" icon={StickyNote} accent="text-yellow-300">
             <NotesWidget />
           </Card>
 
-          <Card title="Réseaux sociaux" icon={Share2} accent="text-pink-500">
+          <Card title="Réseaux sociaux" icon={Share2} accent="text-pink-300">
             <ReseauxWidget />
           </Card>
 
-          <Card title="Derniers mails" icon={Mail} accent="text-rose-500">
+          <Card title="Derniers mails" icon={Mail} accent="text-rose-300">
             <FeedBody feed={feeds} empty="Aucun mail">
               {(feeds.mails ?? []).map((m, i) => (
-                <div key={i} className="py-1.5 border-b border-slate-200 last:border-0 text-xs">
-                  <p className={`truncate ${m.unseen ? 'text-slate-900 font-semibold' : 'text-slate-400'}`}>{m.subject}</p>
-                  <p className="text-[10px] text-slate-400 truncate">{m.from} · {m.date ? format(new Date(m.date), 'dd/MM HH:mm') : ''}</p>
+                <div key={i} className="py-1.5 border-b border-[#2F4A3F] last:border-0 text-xs">
+                  <p className={`truncate ${m.unseen ? 'text-[#F3F7F5] font-semibold' : 'text-[#7FA895]'}`}>{m.subject}</p>
+                  <p className="text-[10px] text-[#7FA895] truncate">{m.from} · {m.date ? format(new Date(m.date), 'dd/MM HH:mm') : ''}</p>
                 </div>
               ))}
             </FeedBody>

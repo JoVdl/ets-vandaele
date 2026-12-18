@@ -15,7 +15,7 @@ function NoteItem({ n, onRemove, onEdit }: { n: Note; onRemove: () => void; onEd
         defaultValue={n.texte}
         onPointerDown={e => e.stopPropagation()}
         onBlur={e => e.target.value.trim() !== n.texte && onEdit(e.target.value.trim())}
-        className="w-full h-full bg-transparent resize-none text-xs leading-snug outline-none cursor-text pr-4" rows={3} />
+        className="w-full h-full bg-transparent resize-none text-xs leading-snug outline-none cursor-text pr-4 text-slate-900 placeholder:text-slate-500" rows={3} />
       <button onPointerDown={e => e.stopPropagation()} onClick={onRemove}
         className="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-60 hover:!opacity-100"><X size={12} /></button>
     </div>
@@ -41,8 +41,8 @@ export default function NotesWidget() {
     <div className="flex flex-col gap-3">
       <div className="flex gap-2">
         <input value={texte} onChange={e => setTexte(e.target.value)} onKeyDown={e => e.key === 'Enter' && ajouter()}
-          placeholder="Une idée, un rappel…" className="flex-1 min-w-0 bg-slate-50 text-slate-800 text-xs rounded-xl px-3 py-2 outline-none ring-1 ring-slate-900/[0.06] focus:ring-[#266E7B]/40" />
-        <button onClick={ajouter} className="w-9 rounded-xl bg-slate-100 text-slate-800 flex items-center justify-center hover:bg-slate-200"><Plus size={14} /></button>
+          placeholder="Une idée, un rappel…" className="flex-1 min-w-0 bg-[#22352B] text-[#E9EFEB] text-xs rounded-xl px-3 py-2 outline-none ring-1 ring-[#2F4A3F] focus:ring-[#8DBBA5]/50" />
+        <button onClick={ajouter} className="w-9 rounded-xl bg-[#2A4035] text-[#E9EFEB] flex items-center justify-center hover:bg-[#355246]"><Plus size={14} /></button>
       </div>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={items.map(n => n.id)} strategy={rectSortingStrategy}>
@@ -51,7 +51,7 @@ export default function NotesWidget() {
           </div>
         </SortableContext>
       </DndContext>
-      {items.length === 0 && <p className="text-slate-400 text-xs">Aucune note. Glisse-les pour les réordonner.</p>}
+      {items.length === 0 && <p className="text-[#7FA895] text-xs">Aucune note. Glisse-les pour les réordonner.</p>}
     </div>
   );
 }
