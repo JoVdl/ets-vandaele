@@ -38,6 +38,29 @@ function stackLayout(layout: Layout[]): Layout[] {
   });
 }
 
+// Free mode: a dropped widget may start at most GAP_ROWS below the lowest other widget, so it cannot leave an empty gap
+const GAP_ROWS = 3;
+function clampDropped(layout: Layout[], id: string): Layout[] {
+  const lowest = layout.reduce((m, o) => (o.i === id ? m : Math.max(m, o.y + o.h)), 0);
+  const maxY = lowest + GAP_ROWS;
+  return layout.map(l => (l.i === id && l.y > maxY ? { ...l, y: maxY } : l));
+}
+
+// Free mode "Ranger": moves each widget up to the highest row where it overlaps no widget already placed above it
+function compactUp(layout: Layout[]): Layout[] {
+  const placed: Layout[] = [];
+  const moved = new Map<string, Layout>();
+  const hits = (a: Layout, b: Layout) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  for (const l of [...layout].sort((a, b) => a.y - b.y || a.x - b.x)) {
+    let y = 0;
+    while (y < l.y && placed.some(p => hits({ ...l, y }, p))) y++;
+    const out = { ...l, y };
+    placed.push(out);
+    moved.set(l.i, out);
+  }
+  return layout.map(l => moved.get(l.i) ?? l);
+}
+
 // True below 720 px wide (phone); the grid is then shown as a single column
 function useNarrow() {
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.innerWidth < 720);
@@ -268,6 +291,8 @@ export default function Dashboard() {
   const today = format(new Date(), 'yyyy-MM-dd');
   const narrow = useNarrow();
   const shownLayout = useMemo(() => narrow ? stackLayout(layout) : layout, [narrow, layout]);
+  // Libre: the dropped or resized widget is clamped; push mode keeps the grid's own vertical compaction
+  const onStop = (l: Layout[], _old: Layout, item: Layout) => saveLayout(layoutMode === 'libre' ? clampDropped(l, item.i) : l);
 
   return (
     <div className="fixed inset-0 bg-[#131F19] flex flex-col">
@@ -278,8 +303,12 @@ export default function Dashboard() {
           <h1 className="font-['Sora'] text-[#F3F7F5] text-3xl sm:text-4xl font-semibold tracking-tight mt-1">{greeting()}</h1>
         </div>
         {!narrow && (
-          <Segmented<LayoutMode> size="sm" value={layoutMode} onChange={setLayoutMode}
-            options={[{ value: 'libre', label: 'Libre' }, { value: 'pousser', label: 'Pousser les autres' }]} />
+          <div className="flex items-center gap-1.5">
+            <Segmented<LayoutMode> size="sm" value={layoutMode} onChange={setLayoutMode}
+              options={[{ value: 'libre', label: 'Libre' }, { value: 'pousser', label: 'Pousser les autres' }]} />
+            <button type="button" onClick={() => saveLayout(compactUp(layout))} title="Remonter les widgets vers le haut, sans chevauchement"
+              className="px-2.5 py-1 rounded-full text-[10px] font-medium bg-[#1B2E25] text-[#B5CBC0] ring-1 ring-[#2F4A3F] hover:ring-[#4E7D68] hover:text-[#F3F7F5] active:scale-95 transition-all">Ranger</button>
+          </div>
         )}
         <button onClick={resetLayout} className="px-3 py-1.5 rounded-xl text-[11px] text-[#7FA895] hover:text-[#F3F7F5] hover:bg-[#1B2E25] transition-colors">Réinitialiser</button>
         <nav className="flex gap-1.5 p-1 rounded-2xl bg-[#22352B] ring-1 ring-[#2F4A3F]">
@@ -294,7 +323,7 @@ export default function Dashboard() {
           isDraggable={!narrow} isResizable={!narrow} preventCollision={false}
           compactType={!narrow && layoutMode === 'pousser' ? 'vertical' : null}
           draggableHandle=".widget-handle" resizeHandles={['n', 'e', 's', 'w', 'ne', 'nw', 'se', 'sw']}
-          onDragStop={(l: Layout[]) => saveLayout(l)} onResizeStop={(l: Layout[]) => saveLayout(l)}>
+          onDragStop={onStop} onResizeStop={onStop}>
 
 
           <div key="live" className="h-full">
