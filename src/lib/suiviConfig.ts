@@ -37,7 +37,9 @@ export function checkPin(entered: string, cfg: SuiviConfig): 'patron' | 'salarie
 interface PinSession { role: 'patron' | 'salarie'; expiresAt: number; }
 
 export function saveSession(role: 'patron' | 'salarie'): void {
-  const s: PinSession = { role, expiresAt: Date.now() + 24 * 60 * 60 * 1000 };
+  // Patron stays signed in for 30 days; the salarié for 24 hours
+  const days = role === 'patron' ? 30 : 1;
+  const s: PinSession = { role, expiresAt: Date.now() + days * 24 * 60 * 60 * 1000 };
   localStorage.setItem(SESSION_KEY, JSON.stringify(s));
 }
 
@@ -60,7 +62,7 @@ export function clearSession(): void {
 const PLANNING_KEY = 'ets_planning_session';
 
 export function savePlanningSession(): void {
-  localStorage.setItem(PLANNING_KEY, JSON.stringify({ expiresAt: Date.now() + 24 * 60 * 60 * 1000 }));
+  localStorage.setItem(PLANNING_KEY, JSON.stringify({ expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000 }));
 }
 
 export function loadPlanningSession(): boolean {

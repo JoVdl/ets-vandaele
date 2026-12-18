@@ -41,8 +41,8 @@ export default function NotesWidget() {
     <div className="flex flex-col gap-3">
       <div className="flex gap-2">
         <input value={texte} onChange={e => setTexte(e.target.value)} onKeyDown={e => e.key === 'Enter' && ajouter()}
-          placeholder="Une idée, un rappel…" className="flex-1 min-w-0 bg-white/[0.05] text-slate-200 text-xs rounded-xl px-3 py-2 outline-none ring-1 ring-white/[0.06] focus:ring-white/20" />
-        <button onClick={ajouter} className="w-9 rounded-xl bg-white/[0.08] text-slate-200 flex items-center justify-center hover:bg-white/[0.14]"><Plus size={14} /></button>
+          placeholder="Une idée, un rappel…" className="flex-1 min-w-0 bg-slate-50 text-slate-800 text-xs rounded-xl px-3 py-2 outline-none ring-1 ring-slate-900/[0.06] focus:ring-[#266E7B]/40" />
+        <button onClick={ajouter} className="w-9 rounded-xl bg-slate-100 text-slate-800 flex items-center justify-center hover:bg-slate-200"><Plus size={14} /></button>
       </div>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={items.map(n => n.id)} strategy={rectSortingStrategy}>
@@ -51,7 +51,7 @@ export default function NotesWidget() {
           </div>
         </SortableContext>
       </DndContext>
-      {items.length === 0 && <p className="text-slate-600 text-xs">Aucune note. Glisse-les pour les réordonner.</p>}
+      {items.length === 0 && <p className="text-slate-400 text-xs">Aucune note. Glisse-les pour les réordonner.</p>}
     </div>
   );
 }

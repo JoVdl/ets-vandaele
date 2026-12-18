@@ -5,7 +5,7 @@ import PlanningPinGate from './components/PlanningPinGate';
 import PinGate from './components/Suivi/PinGate';
 import SuiviView from './components/Suivi/SuiviView';
 import MaterielView from './components/Materiel/MaterielView';
-import { loadSession, loadPlanningSession } from './lib/suiviConfig';
+import { loadSession, loadPlanningSession, saveSession } from './lib/suiviConfig';
 import type { PinRole } from './types/suivi';
 
 type Tool = 'home' | 'planning' | 'suivi' | 'materiel';
@@ -37,7 +37,7 @@ export default function App() {
   }, []);
 
   if (tool === 'planning') {
-    if (!planningOk) return <PlanningPinGate onUnlock={() => setPlanningOk(true)} />;
+    if (!planningOk) return <PlanningPinGate onUnlock={() => { setPlanningOk(true); if (suiviRole !== 'patron') { saveSession('patron'); setSuiviRole('patron'); } }} />;
     return (
       <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
         <PlanDeCharge />
@@ -46,7 +46,7 @@ export default function App() {
   }
 
   if (tool === 'materiel') {
-    if (!planningOk) return <PlanningPinGate onUnlock={() => setPlanningOk(true)} />;
+    if (!planningOk) return <PlanningPinGate onUnlock={() => { setPlanningOk(true); if (suiviRole !== 'patron') { saveSession('patron'); setSuiviRole('patron'); } }} />;
     return <MaterielView onClose={() => { location.hash = ''; }} />;
   }
 
@@ -56,5 +56,5 @@ export default function App() {
   }
 
   // Root is the patron dashboard: the patron code opens it
-  return planningOk ? <Dashboard /> : <PlanningPinGate onUnlock={() => setPlanningOk(true)} />;
+  return planningOk ? <Dashboard /> : <PlanningPinGate onUnlock={() => { setPlanningOk(true); if (suiviRole !== 'patron') { saveSession('patron'); setSuiviRole('patron'); } }} />;
 }
