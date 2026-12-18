@@ -137,10 +137,25 @@ const NO_DRAG = {
   onTouchStart: (e: React.SyntheticEvent) => e.stopPropagation(),
 };
 
-function Card({ title, icon: Icon, children, href, accent = 'text-[#7FA895]' }: {
-  title: string; icon: typeof Radio; children: React.ReactNode; href?: string; accent?: string;
+// Colour per widget, like the icons of a home screen. `bg` is the gradient, `fg` the text colour on it.
+const TONES = {
+  orange: { bg: 'from-[#FF9F43] to-[#D9581A]', fg: 'text-white', chip: 'bg-white/20' },
+  green: { bg: 'from-[#4FB58A] to-[#1F6A4D]', fg: 'text-white', chip: 'bg-white/20' },
+  gold: { bg: 'from-[#F9CF55] to-[#D08A10]', fg: 'text-[#1F1A08]', chip: 'bg-black/10' },
+  violet: { bg: 'from-[#A294FF] to-[#5A44D6]', fg: 'text-white', chip: 'bg-white/20' },
+  blue: { bg: 'from-[#56AEFF] to-[#1D5DC9]', fg: 'text-white', chip: 'bg-white/20' },
+  red: { bg: 'from-[#FF7070] to-[#BE3247]', fg: 'text-white', chip: 'bg-white/20' },
+  lemon: { bg: 'from-[#FFE76E] to-[#E8BD12]', fg: 'text-[#1F1A08]', chip: 'bg-black/10' },
+  teal: { bg: 'from-[#5CD8CB] to-[#15877F]', fg: 'text-white', chip: 'bg-white/20' },
+  pink: { bg: 'from-[#FF84BD] to-[#D0438A]', fg: 'text-white', chip: 'bg-white/20' },
+} as const;
+type Tone = keyof typeof TONES;
+
+function Card({ title, icon: Icon, children, href, tone = 'green' }: {
+  title: string; icon: typeof Radio; children: React.ReactNode; href?: string; tone?: Tone;
 }) {
   const [open, setOpen] = useState(false);
+  const t = TONES[tone];
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
@@ -149,22 +164,22 @@ function Card({ title, icon: Icon, children, href, accent = 'text-[#7FA895]' }: 
   }, [open]);
   return (
     <>
-    <section className="group h-full rounded-3xl bg-gradient-to-b from-[#213A2F] to-[#1B2E25] ring-1 ring-[#2F4A3F] transition-all duration-300 hover:ring-[#4E7D68] p-4 flex flex-col min-h-0">
-      <header className="widget-handle flex items-center gap-2.5 mb-3 cursor-move select-none">
-        <span className={`w-7 h-7 rounded-xl bg-[#2A4035] flex items-center justify-center ${accent}`}><Icon size={14} /></span>
-        <h2 className="text-[#F3F7F5] text-[13px] font-medium tracking-tight flex-1 truncate">{title}</h2>
+    <section className={`group h-full rounded-[28px] bg-gradient-to-br ${t.bg} ${t.fg} shadow-[0_12px_30px_-14px_rgba(0,0,0,.7)] ring-1 ring-white/10 hover:ring-white/35 transition-all duration-300 p-3.5 flex flex-col min-h-0`}>
+      <header className="widget-handle flex items-center gap-2.5 mb-2.5 cursor-move select-none">
+        <span className={`w-7 h-7 rounded-[10px] ${t.chip} flex items-center justify-center`}><Icon size={14} /></span>
+        <h2 className="text-[13px] font-semibold tracking-tight flex-1 truncate">{title}</h2>
         <button {...NO_DRAG} onClick={() => setOpen(true)} title="Agrandir"
-          className="w-7 h-7 rounded-lg flex items-center justify-center text-[#7FA895] opacity-0 group-hover:opacity-100 hover:bg-[#2A4035] transition-all"><Maximize2 size={13} /></button>
-        {href && <a href={href} {...NO_DRAG} className="text-[11px] text-[#7FA895] hover:text-[#E9EFEB] opacity-0 group-hover:opacity-100 transition-opacity">Ouvrir</a>}
+          className="w-7 h-7 rounded-lg flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-black/15 transition-all"><Maximize2 size={13} /></button>
+        {href && <a href={href} {...NO_DRAG} className="text-[11px] font-medium opacity-0 group-hover:opacity-100 hover:opacity-100 transition-opacity">Ouvrir</a>}
       </header>
-      <div className="flex-1 min-h-0 overflow-y-auto pr-1">{children}</div>
+      <div className="flex-1 min-h-0 overflow-y-auto rounded-2xl bg-black/20 backdrop-blur-sm p-3 text-[#E9EFEB]">{children}</div>
     </section>
     {open && createPortal(
       <div className="fixed inset-0 z-[700] bg-[#0E1914]/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setOpen(false)}>
-        <div className="w-full max-w-3xl max-h-[88vh] overflow-y-auto rounded-3xl bg-[#1B2E25] ring-1 ring-[#2F4A3F] p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
+        <div className="w-full max-w-3xl max-h-[88vh] overflow-y-auto rounded-[28px] bg-[#16261F] ring-1 ring-white/10 p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
           <header className="flex items-center gap-2.5 mb-5">
-            <span className={`w-8 h-8 rounded-xl bg-[#2A4035] flex items-center justify-center ${accent}`}><Icon size={15} /></span>
-            <h2 className="text-[#F3F7F5] text-base font-medium flex-1">{title}</h2>
+            <span className={`w-8 h-8 rounded-xl bg-gradient-to-br ${t.bg} ${t.fg} flex items-center justify-center`}><Icon size={15} /></span>
+            <h2 className="text-[#F3F7F5] text-base font-semibold flex-1">{title}</h2>
             <button onClick={() => setOpen(false)} className="w-8 h-8 rounded-lg flex items-center justify-center text-[#7FA895] hover:bg-[#2A4035]"><X size={15} /></button>
           </header>
           {children}
@@ -283,7 +298,7 @@ export default function Dashboard() {
 
 
           <div key="live" className="h-full">
-            <Card title="En direct" icon={Radio} href="#suivi" accent="text-orange-300">
+            <Card title="En direct" icon={Radio} href="#suivi" tone="orange">
             {liveSessions.length === 0 ? (
               <p className="text-[#7FA895] text-xs">Aucune session en cours</p>
             ) : liveSessions.map(l => (
@@ -296,7 +311,7 @@ export default function Dashboard() {
           </div>
 
           <div key="chantiers" className="h-full">
-            <Card title="Chantiers en cours" icon={HardHat} href="#suivi" accent="text-[#8DBBA5]">
+            <Card title="Chantiers en cours" icon={HardHat} href="#suivi" tone="green">
             {lignes.length === 0 ? <p className="text-[#7FA895] text-xs">Aucun chantier en cours</p> : lignes.map(({ c, billing, fin, pct }) => (
               <div key={c.id} className="flex items-center gap-3 py-3 border-b border-[#2F4A3F] last:border-0">
                 {pct != null ? <Ring pct={pct} /> : <div className="w-11 h-11 rounded-full bg-[#2A4035]" />}
@@ -310,7 +325,7 @@ export default function Dashboard() {
           </div>
 
           <div key="compta" className="h-full">
-            <Card title="Compta (chantiers en cours)" icon={Euro} href="#planning" accent="text-[#8DBBA5]">
+            <Card title="Compta (chantiers en cours)" icon={Euro} href="#planning" tone="gold">
             <div className="grid grid-cols-3 gap-2 text-center mb-3">
               <div className="bg-[#22352B] rounded-xl py-2"><p className="text-[#F3F7F5] text-sm font-bold tabular-nums">{eur(totaux.facturable)}</p><p className="text-[9px] text-[#7FA895] uppercase">gagné</p></div>
               <div className="bg-[#22352B] rounded-xl py-2"><p className="text-[#F3F7F5] text-sm font-bold tabular-nums">{eur(totaux.facture)}</p><p className="text-[9px] text-[#7FA895] uppercase">facturé</p></div>
@@ -321,7 +336,7 @@ export default function Dashboard() {
           </div>
 
           <div key="relances" className="h-full">
-            <Card title="Relances clients" icon={PhoneCall} accent="text-violet-300">
+            <Card title="Relances clients" icon={PhoneCall} tone="violet">
             <div className="space-y-1.5 mb-3">
               {relancesOuvertes.length === 0 && <p className="text-[#7FA895] text-xs">Rien à relancer</p>}
               {relancesOuvertes.map(r => {
@@ -352,7 +367,7 @@ export default function Dashboard() {
           </div>
 
           <div key="materiel" className="h-full">
-            <Card title="Matériel" icon={Wrench} href="#materiel" accent="text-amber-300">
+            <Card title="Matériel" icon={Wrench} href="#materiel" tone="blue">
             <div className="flex gap-2 mb-3 text-center">
               <div className="flex-1 bg-[#22352B] rounded-xl py-2"><p className="text-[#F3F7F5] text-sm font-bold">{materiel.length}</p><p className="text-[9px] text-[#7FA895] uppercase">engins</p></div>
               <div className="flex-1 bg-[#2A4035] rounded-xl py-2"><p className="text-[#F3F7F5] text-sm font-bold">{nonUtil.length}</p><p className="text-[9px] text-[#7FA895] uppercase">non utilisables</p></div>
@@ -369,7 +384,7 @@ export default function Dashboard() {
           </div>
 
           <div key="agenda" className="h-full">
-            <Card title="Agenda (7 jours)" icon={CalendarDays} accent="text-sky-300">
+            <Card title="Agenda (7 jours)" icon={CalendarDays} tone="red">
             <FeedBody feed={feeds} empty="Rien d'agendé">
               {(feeds.agenda ?? []).map((a, i) => (
                 <div key={i} className="py-1.5 border-b border-[#2F4A3F] last:border-0 text-xs">
@@ -382,19 +397,19 @@ export default function Dashboard() {
           </div>
 
           <div key="notes" className="h-full">
-            <Card title="Notes" icon={StickyNote} accent="text-yellow-300">
+            <Card title="Notes" icon={StickyNote} tone="lemon">
             <NotesWidget />
           </Card>
           </div>
 
           <div key="reseaux" className="h-full">
-            <Card title="Réseaux sociaux" icon={Share2} accent="text-pink-300">
+            <Card title="Réseaux sociaux" icon={Share2} tone="pink">
             <ReseauxWidget />
           </Card>
           </div>
 
           <div key="mails" className="h-full">
-            <Card title="Derniers mails" icon={Mail} accent="text-rose-300">
+            <Card title="Derniers mails" icon={Mail} tone="teal">
             <FeedBody feed={feeds} empty="Aucun mail">
               {(feeds.mails ?? []).map((m, i) => (
                 <div key={i} className="py-1.5 border-b border-[#2F4A3F] last:border-0 text-xs">
