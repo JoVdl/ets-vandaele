@@ -36,8 +36,10 @@ jobs:
           MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
           AGENDA_ICS_URL: ${{ secrets.AGENDA_ICS_URL }}
           DASHBOARD_KEY: ${{ secrets.DASHBOARD_KEY }}
+          CAMERA_EMAIL: ${{ secrets.CAMERA_EMAIL }}
+          CAMERA_EMAIL_APP_PASSWORD: ${{ secrets.CAMERA_EMAIL_APP_PASSWORD }}
         run: |
-          for name in MAIL_USER MAIL_APP_PASSWORD AGENDA_ICS_URL DASHBOARD_KEY; do
+          for name in MAIL_USER MAIL_APP_PASSWORD AGENDA_ICS_URL DASHBOARD_KEY CAMERA_EMAIL CAMERA_EMAIL_APP_PASSWORD; do
             value="${!name}"
             if [ -z "$value" ]; then
               echo "::warning::$name is not set in GitHub secrets, skipped"
