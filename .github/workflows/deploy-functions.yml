@@ -50,4 +50,4 @@ jobs:
           done
 
       - name: Deploy to Firebase
-        run: npx firebase-tools@16 deploy --only functions --token "$FIREBASE_TOKEN" --project ets-vandaele --non-interactive --force
+        run: npx firebase-tools@16 deploy --only functions:dashboardMails,functions:dashboardAgenda --token "$FIREBASE_TOKEN" --project ets-vandaele --non-interactive --force
