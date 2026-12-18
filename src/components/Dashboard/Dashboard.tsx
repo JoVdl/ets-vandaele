@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
-import { Radio, HardHat, Wrench, Euro, PhoneCall, CalendarDays, Mail, Plus, Trash2, Tractor } from 'lucide-react';
+import { Radio, HardHat, Wrench, Euro, PhoneCall, CalendarDays, Mail, Plus, Trash2 } from 'lucide-react';
 import { useChantiers } from '../../hooks/useChantiers';
 import { useLiveSessions } from '../../hooks/useLiveSessions';
 import { useMateriel } from '../../hooks/useMateriel';
@@ -34,17 +34,22 @@ function useFeeds() {
   return { key, setKey: (k: string) => { setDashboardKey(k); setKey(k.trim()); }, mails, agenda, err };
 }
 
+function greeting(): string {
+  const h = new Date().getHours();
+  return h < 12 ? 'Bonjour' : h < 18 ? 'Bon après-midi' : 'Bonsoir';
+}
+
 const eur = (n: number) => `${n.toLocaleString('fr-FR', { maximumFractionDigits: 0 })} €`;
 
 function Card({ title, icon: Icon, children, href, accent = 'text-slate-300' }: {
   title: string; icon: typeof Radio; children: React.ReactNode; href?: string; accent?: string;
 }) {
   return (
-    <section className="bg-slate-800/70 border border-slate-700/60 rounded-2xl p-4 flex flex-col min-h-0">
-      <header className="flex items-center gap-2 mb-3">
-        <Icon size={15} className={accent} />
-        <h2 className="text-white text-sm font-semibold flex-1">{title}</h2>
-        {href && <a href={href} className="text-[11px] text-slate-400 hover:text-white">Ouvrir →</a>}
+    <section className="group rounded-3xl bg-white/[0.035] ring-1 ring-white/[0.06] hover:bg-white/[0.05] transition-colors p-5 flex flex-col min-h-0">
+      <header className="flex items-center gap-2.5 mb-4">
+        <span className={`w-7 h-7 rounded-xl bg-white/[0.06] flex items-center justify-center ${accent}`}><Icon size={14} /></span>
+        <h2 className="text-slate-100 text-[13px] font-medium tracking-tight flex-1">{title}</h2>
+        {href && <a href={href} className="text-[11px] text-slate-500 hover:text-slate-200 opacity-0 group-hover:opacity-100 transition-opacity">Ouvrir</a>}
       </header>
       <div className="flex-1 min-h-0 overflow-y-auto">{children}</div>
     </section>
@@ -120,21 +125,20 @@ export default function Dashboard() {
 
   return (
     <div className="fixed inset-0 bg-slate-900 flex flex-col">
-      <header className="flex items-center gap-3 px-4 py-3 border-b border-white/[0.07] flex-shrink-0">
-        <div className="w-9 h-9 rounded-xl bg-green-600 flex items-center justify-center"><Tractor size={18} className="text-white" /></div>
+      <header className="px-6 sm:px-10 pt-7 pb-5 flex-shrink-0 flex flex-wrap items-end gap-4">
         <div className="flex-1 min-w-0">
-          <p className="text-white font-bold text-base">ETS Vandaele</p>
-          <p className="text-slate-400 text-[11px] capitalize">{format(new Date(), 'EEEE d MMMM yyyy')}</p>
+          <p className="text-slate-500 text-[11px] uppercase tracking-[0.2em]">{format(new Date(), 'EEEE d MMMM yyyy')}</p>
+          <h1 className="text-white text-3xl sm:text-4xl font-semibold tracking-tight mt-1">{greeting()}</h1>
         </div>
-        <nav className="hidden sm:flex gap-2">
-          <a href="#planning" className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] text-slate-300 text-xs">Plan de charge</a>
-          <a href="#suivi" className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] text-slate-300 text-xs">Suivi chantier</a>
-          <a href="#materiel" className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] text-slate-300 text-xs">Matériel</a>
+        <nav className="flex gap-1.5 p-1 rounded-2xl bg-white/[0.04] ring-1 ring-white/[0.06]">
+          {[['#planning', 'Plan de charge'], ['#suivi', 'Suivi'], ['#materiel', 'Matériel']].map(([h, l]) => (
+            <a key={h} href={h} className="px-3.5 py-1.5 rounded-xl text-xs text-slate-300 hover:bg-white/[0.08] hover:text-white transition-colors">{l}</a>
+          ))}
         </nav>
       </header>
 
-      <div className="flex-1 overflow-y-auto p-3 sm:p-4">
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 auto-rows-min">
+      <div className="flex-1 overflow-y-auto px-4 sm:px-10 pb-10">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 auto-rows-min">
 
           <Card title="En direct" icon={Radio} href="#suivi" accent="text-orange-400">
             {liveSessions.length === 0 ? (
