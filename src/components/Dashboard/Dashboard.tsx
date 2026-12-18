@@ -137,17 +137,17 @@ const NO_DRAG = {
   onTouchStart: (e: React.SyntheticEvent) => e.stopPropagation(),
 };
 
-// Colour per widget, like the icons of a home screen. `bg` is the gradient, `fg` the text colour on it.
+// Colour per widget, taken from the iOS system palette. Used only for the icon badge, so the tiles stay calm.
 const TONES = {
-  orange: { bg: 'from-[#FF9F43] to-[#D9581A]', fg: 'text-white', chip: 'bg-white/20' },
-  green: { bg: 'from-[#4FB58A] to-[#1F6A4D]', fg: 'text-white', chip: 'bg-white/20' },
-  gold: { bg: 'from-[#F9CF55] to-[#D08A10]', fg: 'text-[#1F1A08]', chip: 'bg-black/10' },
-  violet: { bg: 'from-[#A294FF] to-[#5A44D6]', fg: 'text-white', chip: 'bg-white/20' },
-  blue: { bg: 'from-[#56AEFF] to-[#1D5DC9]', fg: 'text-white', chip: 'bg-white/20' },
-  red: { bg: 'from-[#FF7070] to-[#BE3247]', fg: 'text-white', chip: 'bg-white/20' },
-  lemon: { bg: 'from-[#FFE76E] to-[#E8BD12]', fg: 'text-[#1F1A08]', chip: 'bg-black/10' },
-  teal: { bg: 'from-[#5CD8CB] to-[#15877F]', fg: 'text-white', chip: 'bg-white/20' },
-  pink: { bg: 'from-[#FF84BD] to-[#D0438A]', fg: 'text-white', chip: 'bg-white/20' },
+  orange: { bg: 'from-[#FF9F0A] to-[#FF6B00]', fg: 'text-white' },
+  green: { bg: 'from-[#34C759] to-[#248A3D]', fg: 'text-white' },
+  indigo: { bg: 'from-[#7D7AFF] to-[#5E5CE6]', fg: 'text-white' },
+  purple: { bg: 'from-[#D57CFF] to-[#AF52DE]', fg: 'text-white' },
+  blue: { bg: 'from-[#4DA3FF] to-[#0A84FF]', fg: 'text-white' },
+  red: { bg: 'from-[#FF6961] to-[#FF3B30]', fg: 'text-white' },
+  yellow: { bg: 'from-[#FFE066] to-[#FFD60A]', fg: 'text-[#3A2E00]' },
+  teal: { bg: 'from-[#8BE0FF] to-[#5AC8FA]', fg: 'text-[#003449]' },
+  pink: { bg: 'from-[#FF6F8E] to-[#FF2D55]', fg: 'text-white' },
 } as const;
 type Tone = keyof typeof TONES;
 
@@ -164,15 +164,15 @@ function Card({ title, icon: Icon, children, href, tone = 'green' }: {
   }, [open]);
   return (
     <>
-    <section className={`group h-full rounded-[28px] bg-gradient-to-br ${t.bg} ${t.fg} shadow-[0_12px_30px_-14px_rgba(0,0,0,.7)] ring-1 ring-white/10 hover:ring-white/35 transition-all duration-300 p-3.5 flex flex-col min-h-0`}>
+    <section className="group h-full rounded-[26px] bg-white/[0.06] backdrop-blur-xl ring-1 ring-white/10 hover:bg-white/[0.085] transition-colors duration-300 p-3.5 flex flex-col min-h-0 text-[#F2F5F3]">
       <header className="widget-handle flex items-center gap-2.5 mb-2.5 cursor-move select-none">
-        <span className={`w-7 h-7 rounded-[10px] ${t.chip} flex items-center justify-center`}><Icon size={14} /></span>
+        <span className={`w-7 h-7 rounded-[9px] bg-gradient-to-br ${t.bg} ${t.fg} flex items-center justify-center shadow-[0_4px_12px_-4px_rgba(0,0,0,.6)]`}><Icon size={14} strokeWidth={2.2} /></span>
         <h2 className="text-[13px] font-semibold tracking-tight flex-1 truncate">{title}</h2>
         <button {...NO_DRAG} onClick={() => setOpen(true)} title="Agrandir"
-          className="w-7 h-7 rounded-lg flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-black/15 transition-all"><Maximize2 size={13} /></button>
+          className="w-7 h-7 rounded-lg flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-white/10 transition-all"><Maximize2 size={13} /></button>
         {href && <a href={href} {...NO_DRAG} className="text-[11px] font-medium opacity-0 group-hover:opacity-100 hover:opacity-100 transition-opacity">Ouvrir</a>}
       </header>
-      <div className="flex-1 min-h-0 overflow-y-auto rounded-2xl bg-black/20 backdrop-blur-sm p-3 text-[#E9EFEB]">{children}</div>
+      <div className="flex-1 min-h-0 overflow-y-auto rounded-2xl bg-black/20 p-3 text-[#E9EFEB]">{children}</div>
     </section>
     {open && createPortal(
       <div className="fixed inset-0 z-[700] bg-[#0E1914]/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setOpen(false)}>
@@ -325,7 +325,7 @@ export default function Dashboard() {
           </div>
 
           <div key="compta" className="h-full">
-            <Card title="Compta (chantiers en cours)" icon={Euro} href="#planning" tone="gold">
+            <Card title="Compta (chantiers en cours)" icon={Euro} href="#planning" tone="indigo">
             <div className="grid grid-cols-3 gap-2 text-center mb-3">
               <div className="bg-[#22352B] rounded-xl py-2"><p className="text-[#F3F7F5] text-sm font-bold tabular-nums">{eur(totaux.facturable)}</p><p className="text-[9px] text-[#7FA895] uppercase">gagné</p></div>
               <div className="bg-[#22352B] rounded-xl py-2"><p className="text-[#F3F7F5] text-sm font-bold tabular-nums">{eur(totaux.facture)}</p><p className="text-[9px] text-[#7FA895] uppercase">facturé</p></div>
@@ -336,7 +336,7 @@ export default function Dashboard() {
           </div>
 
           <div key="relances" className="h-full">
-            <Card title="Relances clients" icon={PhoneCall} tone="violet">
+            <Card title="Relances clients" icon={PhoneCall} tone="purple">
             <div className="space-y-1.5 mb-3">
               {relancesOuvertes.length === 0 && <p className="text-[#7FA895] text-xs">Rien à relancer</p>}
               {relancesOuvertes.map(r => {
@@ -397,7 +397,7 @@ export default function Dashboard() {
           </div>
 
           <div key="notes" className="h-full">
-            <Card title="Notes" icon={StickyNote} tone="lemon">
+            <Card title="Notes" icon={StickyNote} tone="yellow">
             <NotesWidget />
           </Card>
           </div>
