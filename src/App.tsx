@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import Home from './components/Home';
 import Dashboard from './components/Dashboard/Dashboard';
 import PlanDeCharge from './components/PlanDeCharge';
 import PlanningPinGate from './components/PlanningPinGate';
@@ -56,5 +55,6 @@ export default function App() {
     return <SuiviView role={suiviRole} onLogout={() => setSuiviRole(null)} />;
   }
 
-  return planningOk ? <Dashboard /> : <Home />;
+  // Root is the patron dashboard: the patron code opens it
+  return planningOk ? <Dashboard /> : <PlanningPinGate onUnlock={() => setPlanningOk(true)} />;
 }
