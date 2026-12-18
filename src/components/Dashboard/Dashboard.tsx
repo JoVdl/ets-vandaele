@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
-import { Radio, HardHat, Wrench, Euro, PhoneCall, CalendarDays, Mail, Plus, Trash2 } from 'lucide-react';
+import { Radio, HardHat, Wrench, Euro, PhoneCall, CalendarDays, Mail, Plus, Trash2, StickyNote, Share2 } from 'lucide-react';
 import { useChantiers } from '../../hooks/useChantiers';
 import { useLiveSessions } from '../../hooks/useLiveSessions';
 import { useMateriel } from '../../hooks/useMateriel';
@@ -12,6 +12,8 @@ import { estimateEnd } from '../../lib/estimateEnd';
 import { etatEffectif } from '../../lib/materielStats';
 import { getEffectiveEtat } from '../../lib/etat';
 import { ETATS } from '../../types/materiel';
+import NotesWidget from './NotesWidget';
+import ReseauxWidget from './ReseauxWidget';
 import { fetchMails, fetchAgenda, getDashboardKey, setDashboardKey, type MailItem, type AgendaItem } from '../../lib/dashboardApi';
 
 // Loads mails and agenda, refreshes every 5 minutes; asks for the key once
@@ -226,6 +228,14 @@ export default function Dashboard() {
                 </div>
               ))}
             </FeedBody>
+          </Card>
+
+          <Card title="Notes" icon={StickyNote} accent="text-yellow-300">
+            <NotesWidget />
+          </Card>
+
+          <Card title="Réseaux sociaux" icon={Share2} accent="text-pink-400">
+            <ReseauxWidget />
           </Card>
 
           <Card title="Derniers mails" icon={Mail} accent="text-rose-400">
