@@ -78,3 +78,24 @@ html, body, #root {
 .gantt-block { cursor: grab; user-select: none; }
 .gantt-block:active { cursor: grabbing; }
 .gantt-block .resize-handle { cursor: ew-resize; }
+
+/* ── Brand theme (curagevandaele.fr): dark forest surfaces and green accents ── */
+.bg-slate-950 { background-color: #0E1914 !important; }
+.bg-slate-900 { background-color: #131F19 !important; }
+.bg-slate-800 { background-color: #1B2E25 !important; }
+.bg-slate-700 { background-color: #2F4A3F !important; }
+.bg-slate-600 { background-color: #3A5B4D !important; }
+.border-slate-800, .border-slate-700, .border-slate-600 { border-color: #2F4A3F !important; }
+.ring-slate-700, .ring-slate-800 { --tw-ring-color: #2F4A3F !important; }
+.text-slate-100 { color: #F3F7F5 !important; }
+.text-slate-200 { color: #E0EDE6 !important; }
+.text-slate-300 { color: #C9DCD2 !important; }
+.text-slate-400 { color: #8DBBA5 !important; }
+.text-slate-500 { color: #7FA895 !important; }
+.bg-emerald-600, .bg-green-600 { background-color: #4E7D68 !important; }
+.bg-emerald-700, .bg-green-700 { background-color: #3A5B4D !important; }
+.bg-emerald-500, .bg-green-500 { background-color: #56946F !important; }
+.text-emerald-400, .text-green-400 { color: #8DBBA5 !important; }
+.text-emerald-300, .text-green-300 { color: #B5D6C4 !important; }
+.hover\:bg-emerald-500:hover, .hover\:bg-green-500:hover { background-color: #56946F !important; }
+.focus\:ring-emerald-500:focus, .focus\:ring-green-500:focus { --tw-ring-color: #8DBBA5 !important; }

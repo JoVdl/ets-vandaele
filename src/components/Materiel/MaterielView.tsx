@@ -7,6 +7,7 @@ import { FAMILLES, ETATS, type FamilleMateriel, type EtatMateriel, type Materiel
 import { heuresCompteur, tauxUtilisation, tachesOuvertes, etatEffectif } from '../../lib/materielStats';
 import PhotoCropper from './PhotoCropper';
 import { PhotoView, type Crop } from './PhotoView';
+import Segmented from '../ui/Segmented';
 import { imageToDataUrl } from '../../lib/imageResize';
 import { PELLES_DE_DEPART, TRANSPORT_DE_DEPART, DRAGUES_DE_DEPART } from '../../lib/materielSeed';
 
@@ -393,12 +394,16 @@ function EditSheet({ title, initial, onCancel, onSave }: {
         </div>
         <input className={input} placeholder="Nom (ex. Pelle 8 t)" value={nom} onChange={e => setNom(e.target.value)} />
         <div className="grid grid-cols-2 gap-2">
-          <select className={input} value={famille} onChange={e => setFamille(e.target.value as FamilleMateriel)}>
-            {(Object.keys(FAMILLES) as FamilleMateriel[]).map(f => <option key={f} value={f}>{FAMILLES[f].label}</option>)}
-          </select>
-          <select className={input} value={etat} onChange={e => setEtat(e.target.value as EtatMateriel)}>
-            {(Object.keys(ETATS) as EtatMateriel[]).map(s => <option key={s} value={s}>{ETATS[s].label}</option>)}
-          </select>
+          <div className="col-span-2 space-y-1.5">
+            <p className="text-[10px] uppercase tracking-[0.14em] text-[#7FA895]">Famille</p>
+            <Segmented size="sm" value={famille} onChange={setFamille}
+              options={(Object.keys(FAMILLES) as FamilleMateriel[]).map(f => ({ value: f, label: FAMILLES[f].label.split(' (')[0], dot: FAMILLES[f].color }))} />
+          </div>
+          <div className="col-span-2 space-y-1.5">
+            <p className="text-[10px] uppercase tracking-[0.14em] text-[#7FA895]">État</p>
+            <Segmented size="sm" value={etat} onChange={setEtat}
+              options={(Object.keys(ETATS) as EtatMateriel[]).map(s => ({ value: s, label: ETATS[s].label.replace(' (à remettre en état)', '') }))} />
+          </div>
           <input className={input} placeholder="Marque" value={marque} onChange={e => setMarque(e.target.value)} />
           <input className={input} placeholder="Modèle" value={modele} onChange={e => setModele(e.target.value)} />
           <input className={input} inputMode="numeric" placeholder="Année" value={annee} onChange={e => setAnnee(e.target.value)} />

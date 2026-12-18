@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { differenceInCalendarDays, format } from 'date-fns';
 import { useReseaux, RESEAUX, type Reseau } from '../../hooks/useReseaux';
+import Segmented from '../ui/Segmented';
 
 const CIBLE_JOURS = 3; // rhythm: a post at least every 3 days
 
@@ -61,9 +62,10 @@ export default function ReseauxWidget() {
       </div>
 
       <div className="grid grid-cols-2 gap-2">
-        <select value={reseau} onChange={e => setReseau(e.target.value as Reseau)} className={input}>
-          {(Object.keys(RESEAUX) as Reseau[]).map(r => <option key={r} value={r}>{RESEAUX[r]}</option>)}
-        </select>
+        <div className="col-span-2">
+          <Segmented size="sm" value={reseau} onChange={setReseau}
+            options={(Object.keys(RESEAUX) as Reseau[]).map(r => ({ value: r, label: RESEAUX[r] }))} />
+        </div>
         <input value={abonnes} onChange={e => setAbonnes(e.target.value)} onKeyDown={e => e.key === 'Enter' && enregistrerAbos()} placeholder="Abonnés (nombre)" inputMode="numeric" className={input} />
         <input value={titre} onChange={e => setTitre(e.target.value)} placeholder="Titre du post publié" className={`${input} col-span-2`} />
         <input value={portee} onChange={e => setPortee(e.target.value)} placeholder="Portée (optionnel)" inputMode="numeric" className={input} />
