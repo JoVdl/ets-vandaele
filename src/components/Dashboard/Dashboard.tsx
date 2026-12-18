@@ -12,10 +12,6 @@ const COLS = 24;
 
 // Default arrangement (≈ one screen at 900 px high)
 const DEFAULT_LAYOUT: Layout[] = [
-  { i: 'kpi-chantiers', x: 0, y: 0, w: 6, h: 3, minW: 4, minH: 2 },
-  { i: 'kpi-heures', x: 6, y: 0, w: 6, h: 3, minW: 4, minH: 2 },
-  { i: 'kpi-facturer', x: 12, y: 0, w: 6, h: 3, minW: 4, minH: 2 },
-  { i: 'kpi-relances', x: 18, y: 0, w: 6, h: 3, minW: 4, minH: 2 },
   { i: 'live', x: 0, y: 3, w: 6, h: 9, minW: 4, minH: 4 },
   { i: 'chantiers', x: 6, y: 3, w: 10, h: 9, minW: 6, minH: 5 },
   { i: 'compta', x: 16, y: 3, w: 8, h: 9, minW: 4, minH: 4 },
@@ -31,23 +27,15 @@ const DEFAULT_LAYOUT: Layout[] = [
 const LAYOUT_VERSION = 4;
 type LayoutMode = 'libre' | 'pousser';
 
-// Phone: one column, KPIs two by two; order follows the saved layout, no drag or resize
+// Phone: one column in the saved order, no drag or resize
 function stackLayout(layout: Layout[]): Layout[] {
   const sorted = [...layout].sort((a, b) => a.y - b.y || a.x - b.x);
   let y = 0;
-  let k = 0;
-  const out: Layout[] = [];
-  for (const l of sorted) {
-    if (l.i.startsWith('kpi-')) {
-      out.push({ ...l, x: (k % 2) * 12, y: Math.floor(k / 2) * 4, w: 12, h: 4 });
-      k++;
-      if (k === 4) y = 8;
-    } else {
-      out.push({ ...l, x: 0, y, w: COLS, h: Math.max(l.h, 7) });
-      y += Math.max(l.h, 7);
-    }
-  }
-  return out;
+  return sorted.map(l => {
+    const out = { ...l, x: 0, y, w: COLS, h: Math.max(l.h, 7) };
+    y += out.h;
+    return out;
+  });
 }
 
 // True below 720 px wide (phone); the grid is then shown as a single column
@@ -132,16 +120,6 @@ function Ring({ pct }: { pct: number }) {
         strokeDasharray={c} strokeDashoffset={c * (1 - v / 100)} className="transition-[stroke-dashoffset] duration-700" />
       <text x="22" y="22" dominantBaseline="central" textAnchor="middle" fill="#E9EFEB" fontSize="10" fontWeight="600" transform="rotate(90 22 22)">{Math.round(v)}</text>
     </svg>
-  );
-}
-
-function Kpi({ label, value, hint, tone = 'text-[#F3F7F5]' }: { label: string; value: string; hint?: string; tone?: string }) {
-  return (
-    <div className="h-full rounded-3xl bg-[#1B2E25] ring-1 ring-[#2F4A3F] px-5 py-4 flex flex-col justify-center">
-      <p className="text-[11px] uppercase tracking-[0.14em] text-[#7FA895]">{label}</p>
-      <p className={`mt-1.5 font-['Sora'] text-2xl sm:text-3xl font-semibold tabular-nums ${tone}`}>{value}</p>
-      {hint && <p className="mt-0.5 text-[11px] text-[#7FA895]">{hint}</p>}
-    </div>
   );
 }
 
@@ -302,10 +280,6 @@ export default function Dashboard() {
           compactType={!narrow && layoutMode === 'pousser' ? 'vertical' : null}
           draggableHandle=".widget-handle" resizeHandles={['n', 'e', 's', 'w', 'ne', 'nw', 'se', 'sw']}
           onDragStop={(l: Layout[]) => saveLayout(l)} onResizeStop={(l: Layout[]) => saveLayout(l)}>
-          <div key="kpi-chantiers"><Kpi label="Chantiers" value={String(lignes.length)} hint="en cours" /></div>
-          <div key="kpi-heures"><Kpi label="Heures" value={lignes.reduce((a, l) => a + l.billing.heuresFaites, 0).toFixed(0)} hint="cumulées" /></div>
-          <div key="kpi-facturer"><Kpi label="À facturer" value={eur(totaux.aFacturer)} tone="text-[#8DBBA5]" hint={`${eur(totaux.facture)} déjà facturé`} /></div>
-          <div key="kpi-relances"><Kpi label="Relances" value={String(relancesOuvertes.length)} hint={`${relancesOuvertes.filter(r => r.dateRappel && r.dateRappel < today).length} en retard`} tone={relancesOuvertes.some(r => r.dateRappel && r.dateRappel < today) ? 'text-red-300' : 'text-[#F3F7F5]'} /></div>
 
 
           <div key="live" className="h-full">
