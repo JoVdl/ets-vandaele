@@ -22,9 +22,13 @@ export async function saveSuiviConfig(cfg: SuiviConfig): Promise<void> {
   await setDoc(doc(db, 'config', 'suivi'), cfg, { merge: true });
 }
 
+// Salarié access is paused: new logins with the salarié code are refused. Sessions already open on a
+// device keep working until they expire, so a session in progress is not cut. Set to true to restore.
+export const SALARIE_ACCESS_ENABLED = false;
+
 export function checkPin(entered: string, cfg: SuiviConfig): 'patron' | 'salarie' | null {
   if (entered === cfg.patronPin) return 'patron';
-  if (entered === cfg.salaryPin) return 'salarie';
+  if (SALARIE_ACCESS_ENABLED && entered === cfg.salaryPin) return 'salarie';
   return null;
 }
 
