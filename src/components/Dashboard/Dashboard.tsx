@@ -1,0 +1,188 @@
+import { useEffect, useMemo, useState } from 'react';
+import { format } from 'date-fns';
+import { Radio, HardHat, Wrench, Euro, PhoneCall, CalendarDays, Mail, Plus, Trash2, Tractor } from 'lucide-react';
+import { useChantiers } from '../../hooks/useChantiers';
+import { useLiveSessions } from '../../hooks/useLiveSessions';
+import { useMateriel } from '../../hooks/useMateriel';
+import { useRelances } from '../../hooks/useRelances';
+import { fetchAllChantierSessions } from '../../hooks/useSuiviSessions';
+import type { SuiviSession } from '../../types/suivi';
+import { computeBilling } from '../../lib/billing';
+import { estimateEnd } from '../../lib/estimateEnd';
+import { etatEffectif } from '../../lib/materielStats';
+import { getEffectiveEtat } from '../../lib/etat';
+import { ETATS } from '../../types/materiel';
+
+const eur = (n: number) => `${n.toLocaleString('fr-FR', { maximumFractionDigits: 0 })} €`;
+
+function Card({ title, icon: Icon, children, href, accent = 'text-slate-300' }: {
+  title: string; icon: typeof Radio; children: React.ReactNode; href?: string; accent?: string;
+}) {
+  return (
+    <section className="bg-slate-800/70 border border-slate-700/60 rounded-2xl p-4 flex flex-col min-h-0">
+      <header className="flex items-center gap-2 mb-3">
+        <Icon size={15} className={accent} />
+        <h2 className="text-white text-sm font-semibold flex-1">{title}</h2>
+        {href && <a href={href} className="text-[11px] text-slate-400 hover:text-white">Ouvrir →</a>}
+      </header>
+      <div className="flex-1 min-h-0 overflow-y-auto">{children}</div>
+    </section>
+  );
+}
+
+export default function Dashboard() {
+  const { chantiers } = useChantiers();
+  const { liveSessions } = useLiveSessions();
+  const { items: materiel } = useMateriel();
+  const { items: relances, add: addRelance, update: updateRelance, remove: removeRelance } = useRelances();
+  const [sessionsParChantier, setSessionsParChantier] = useState<Record<string, SuiviSession[]>>({});
+
+  const enCours = useMemo(() => chantiers.filter(c => getEffectiveEtat(c) === 'en_cours'), [chantiers]);
+
+  // All sessions of each active chantier (not just the 50 most recent), for billing and estimates
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all(enCours.map(async c => [c.id, await fetchAllChantierSessions(c.id)] as const))
+      .then(pairs => { if (!cancelled) setSessionsParChantier(Object.fromEntries(pairs)); })
+      .catch(() => { /* offline — keep last */ });
+    return () => { cancelled = true; };
+  }, [enCours]);
+
+  const lignes = useMemo(() => enCours.map(c => {
+    const ss = sessionsParChantier[c.id] ?? [];
+    const billing = computeBilling(c, ss);
+    const fin = c.dureeEstimeeH ? estimateEnd(ss, c.dureeEstimeeH, new Set(c.joursOff ?? [])) : null;
+    const pct = c.dureeEstimeeH ? Math.min(100, (billing.heuresFaites / c.dureeEstimeeH) * 100) : null;
+    return { c, billing, fin, pct };
+  }), [enCours, sessionsParChantier]);
+
+  const totaux = useMemo(() => lignes.reduce((a, l) => ({
+    facturable: a.facturable + l.billing.facturable,
+    facture: a.facture + l.billing.facture,
+    aFacturer: a.aFacturer + l.billing.aFacturer,
+  }), { facturable: 0, facture: 0, aFacturer: 0 }), [lignes]);
+
+  const nonUtil = useMemo(() => materiel.filter(m => etatEffectif(m) === 'non_utilisable'), [materiel]);
+  const bloquants = useMemo(() => materiel.flatMap(m => m.taches.filter(t => !t.fait && t.bloquant).map(t => ({ m, t }))), [materiel]);
+
+  const relancesOuvertes = useMemo(() => relances.filter(r => r.statut !== 'fait')
+    .sort((a, b) => (a.dateRappel ?? '9999').localeCompare(b.dateRappel ?? '9999')), [relances]);
+
+  const [nouvClient, setNouvClient] = useState('');
+  const [nouvSujet, setNouvSujet] = useState('');
+  const [nouvDate, setNouvDate] = useState('');
+  const ajouterRelance = async () => {
+    if (!nouvClient.trim() || !nouvSujet.trim()) return;
+    await addRelance({ client: nouvClient.trim(), sujet: nouvSujet.trim(), dateRappel: nouvDate || undefined, statut: 'a_faire', creeLe: new Date().toISOString() });
+    setNouvClient(''); setNouvSujet(''); setNouvDate('');
+  };
+  const today = format(new Date(), 'yyyy-MM-dd');
+
+  return (
+    <div className="fixed inset-0 bg-slate-900 flex flex-col">
+      <header className="flex items-center gap-3 px-4 py-3 border-b border-white/[0.07] flex-shrink-0">
+        <div className="w-9 h-9 rounded-xl bg-green-600 flex items-center justify-center"><Tractor size={18} className="text-white" /></div>
+        <div className="flex-1 min-w-0">
+          <p className="text-white font-bold text-base">ETS Vandaele</p>
+          <p className="text-slate-400 text-[11px] capitalize">{format(new Date(), 'EEEE d MMMM yyyy')}</p>
+        </div>
+        <nav className="hidden sm:flex gap-2">
+          <a href="#planning" className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] text-slate-300 text-xs">Plan de charge</a>
+          <a href="#suivi" className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] text-slate-300 text-xs">Suivi chantier</a>
+          <a href="#materiel" className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] text-slate-300 text-xs">Matériel</a>
+        </nav>
+      </header>
+
+      <div className="flex-1 overflow-y-auto p-3 sm:p-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 auto-rows-min">
+
+          <Card title="En direct" icon={Radio} href="#suivi" accent="text-orange-400">
+            {liveSessions.length === 0 ? (
+              <p className="text-slate-500 text-xs">Aucune session en cours</p>
+            ) : liveSessions.map(l => (
+              <div key={l.sessionId} className="flex items-center justify-between py-1.5 text-xs">
+                <span className="text-slate-200 truncate"><span className="inline-block w-2 h-2 rounded-full bg-orange-400 mr-2 animate-pulse" />{l.chantierNom}</span>
+                <span className="text-slate-400 tabular-nums">{(l.dureeMinutes / 60).toFixed(1)} h</span>
+              </div>
+            ))}
+          </Card>
+
+          <Card title="Chantiers en cours" icon={HardHat} href="#suivi" accent="text-green-400">
+            {lignes.length === 0 ? <p className="text-slate-500 text-xs">Aucun chantier en cours</p> : lignes.map(({ c, billing, fin, pct }) => (
+              <div key={c.id} className="py-2 border-b border-white/[0.05] last:border-0">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-100 font-medium truncate">{c.nom}</span>
+                  <span className="text-slate-400 tabular-nums">{billing.heuresFaites.toFixed(0)} / {c.dureeEstimeeH ?? '—'} h</span>
+                </div>
+                {pct != null && <div className="h-1.5 mt-1.5 rounded-full bg-white/[0.08] overflow-hidden"><div className="h-full bg-green-500" style={{ width: `${pct}%` }} /></div>}
+                <p className="text-[11px] text-slate-500 mt-1">Fin estimée : {fin ? format(fin.date, 'dd/MM/yyyy') : '—'}</p>
+              </div>
+            ))}
+          </Card>
+
+          <Card title="Compta (chantiers en cours)" icon={Euro} href="#planning" accent="text-cyan-400">
+            <div className="grid grid-cols-3 gap-2 text-center mb-3">
+              <div className="bg-white/[0.04] rounded-xl py-2"><p className="text-white text-sm font-bold tabular-nums">{eur(totaux.facturable)}</p><p className="text-[9px] text-slate-500 uppercase">gagné</p></div>
+              <div className="bg-white/[0.04] rounded-xl py-2"><p className="text-white text-sm font-bold tabular-nums">{eur(totaux.facture)}</p><p className="text-[9px] text-slate-500 uppercase">facturé</p></div>
+              <div className="bg-emerald-900/30 rounded-xl py-2"><p className="text-emerald-300 text-sm font-bold tabular-nums">{eur(totaux.aFacturer)}</p><p className="text-[9px] text-emerald-500 uppercase">à facturer</p></div>
+            </div>
+            <p className="text-[10px] text-slate-600">Calcul à partir des tarifs saisis dans Suivi (Facturation). Les factures émises par Henrri ne sont pas encore reliées.</p>
+          </Card>
+
+          <Card title="Relances clients" icon={PhoneCall} accent="text-violet-400">
+            <div className="space-y-1.5 mb-3">
+              {relancesOuvertes.length === 0 && <p className="text-slate-500 text-xs">Rien à relancer</p>}
+              {relancesOuvertes.map(r => {
+                const enRetard = r.dateRappel && r.dateRappel < today;
+                return (
+                  <div key={r.id} className="flex items-center gap-2 text-xs py-1">
+                    <button onClick={() => updateRelance(r.id, { statut: 'fait' })} title="Marquer fait" className="w-4 h-4 rounded border border-slate-500 flex-shrink-0 hover:border-emerald-400" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-slate-100 truncate">{r.client} · <span className="text-slate-400">{r.sujet}</span></p>
+                      <p className={`text-[10px] ${enRetard ? 'text-red-400' : 'text-slate-500'}`}>
+                        {r.dateRappel ? `à rappeler le ${format(new Date(r.dateRappel), 'dd/MM')}${enRetard ? ' (en retard)' : ''}` : 'sans date'}
+                        {r.statut === 'en_attente' ? ' · en attente' : ''}
+                      </p>
+                    </div>
+                    <button onClick={() => updateRelance(r.id, { statut: r.statut === 'en_attente' ? 'a_faire' : 'en_attente' })} className="text-[10px] text-slate-400 hover:text-white">{r.statut === 'en_attente' ? 'Reprendre' : 'Attente'}</button>
+                    <button onClick={() => removeRelance(r.id)} className="text-slate-600 hover:text-red-400"><Trash2 size={12} /></button>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <input value={nouvClient} onChange={e => setNouvClient(e.target.value)} placeholder="Client" className="bg-white/[0.06] text-slate-200 text-xs rounded-lg px-2 py-1.5 border border-white/[0.08]" />
+              <input value={nouvSujet} onChange={e => setNouvSujet(e.target.value)} placeholder="Sujet (ex. devis, appel)" className="bg-white/[0.06] text-slate-200 text-xs rounded-lg px-2 py-1.5 border border-white/[0.08]" />
+              <input type="date" value={nouvDate} onChange={e => setNouvDate(e.target.value)} className="bg-white/[0.06] text-slate-200 text-xs rounded-lg px-2 py-1.5 border border-white/[0.08]" />
+              <button onClick={ajouterRelance} className="flex items-center justify-center gap-1 rounded-lg bg-violet-600 text-white text-xs font-semibold"><Plus size={12} />Ajouter</button>
+            </div>
+          </Card>
+
+          <Card title="Matériel" icon={Wrench} href="#materiel" accent="text-amber-400">
+            <div className="flex gap-2 mb-3 text-center">
+              <div className="flex-1 bg-white/[0.04] rounded-xl py-2"><p className="text-white text-sm font-bold">{materiel.length}</p><p className="text-[9px] text-slate-500 uppercase">engins</p></div>
+              <div className="flex-1 bg-slate-600/30 rounded-xl py-2"><p className="text-slate-100 text-sm font-bold">{nonUtil.length}</p><p className="text-[9px] text-slate-400 uppercase">non utilisables</p></div>
+              <div className="flex-1 bg-red-900/30 rounded-xl py-2"><p className="text-red-300 text-sm font-bold">{bloquants.length}</p><p className="text-[9px] text-red-400 uppercase">bloquants</p></div>
+            </div>
+            {bloquants.slice(0, 5).map(({ m, t }) => (
+              <p key={t.id} className="text-xs text-red-300 truncate py-0.5">⚠ {m.nom} · {t.texte}</p>
+            ))}
+            {materiel.length > 0 && (
+              <p className="text-[10px] text-slate-600 mt-2">{materiel.filter(m => etatEffectif(m) === 'operationnel').length} opérationnels · {ETATS.operationnel.label}</p>
+            )}
+            {materiel.length === 0 && <p className="text-slate-500 text-xs">Aucun engin enregistré</p>}
+          </Card>
+
+          <Card title="Agenda" icon={CalendarDays} accent="text-sky-400">
+            <p className="text-slate-400 text-xs">Non relié pour l'instant. Le calendrier Google peut être affiché ici : il faut une connexion sécurisée côté serveur.</p>
+          </Card>
+
+          <Card title="Mails" icon={Mail} accent="text-rose-400">
+            <p className="text-slate-400 text-xs">Non relié pour l'instant. La messagerie (derniers mails) demande une connexion sécurisée côté serveur, comme pour les factures Henrri.</p>
+          </Card>
+
+        </div>
+      </div>
+    </div>
+  );
+}
