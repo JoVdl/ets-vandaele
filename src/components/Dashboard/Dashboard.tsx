@@ -1,4 +1,45 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useCallback } from 'react';
+import RGL, { WidthProvider, type Layout } from 'react-grid-layout';
+import 'react-grid-layout/css/styles.css';
+import 'react-resizable/css/styles.css';
+import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { db } from '../../lib/firebase';
+
+const GridLayout = WidthProvider(RGL);
+
+// Default arrangement of the widgets (12 columns, rows of 28 px)
+const DEFAULT_LAYOUT: Layout[] = [
+  { i: 'kpi-chantiers', x: 0, y: 0, w: 3, h: 3, minW: 2, minH: 2 },
+  { i: 'kpi-heures', x: 3, y: 0, w: 3, h: 3, minW: 2, minH: 2 },
+  { i: 'kpi-facturer', x: 6, y: 0, w: 3, h: 3, minW: 2, minH: 2 },
+  { i: 'kpi-relances', x: 9, y: 0, w: 3, h: 3, minW: 2, minH: 2 },
+  { i: 'live', x: 0, y: 3, w: 4, h: 8, minW: 3, minH: 4 },
+  { i: 'chantiers', x: 4, y: 3, w: 5, h: 12, minW: 3, minH: 6 },
+  { i: 'compta', x: 9, y: 3, w: 3, h: 8, minW: 2, minH: 4 },
+  { i: 'relances', x: 0, y: 11, w: 4, h: 12, minW: 3, minH: 6 },
+  { i: 'materiel', x: 4, y: 15, w: 4, h: 11, minW: 3, minH: 6 },
+  { i: 'agenda', x: 9, y: 11, w: 3, h: 8, minW: 2, minH: 4 },
+  { i: 'mails', x: 9, y: 19, w: 3, h: 8, minW: 2, minH: 4 },
+  { i: 'notes', x: 0, y: 23, w: 4, h: 12, minW: 2, minH: 4 },
+  { i: 'reseaux', x: 4, y: 26, w: 8, h: 12, minW: 4, minH: 6 },
+];
+
+// Saved arrangement (Firestore config/dashboard), filled with defaults for any new widget
+function useLayout() {
+  const [layout, setLayout] = useState<Layout[]>(DEFAULT_LAYOUT);
+  useEffect(() => onSnapshot(doc(db, 'config', 'dashboard'), snap => {
+    const saved = snap.data()?.layout as Layout[] | undefined;
+    if (!saved?.length) return;
+    const byId = new Map(saved.map(l => [l.i, l]));
+    setLayout(DEFAULT_LAYOUT.map(d => ({ ...d, ...(byId.get(d.i) ?? {}), minW: d.minW, minH: d.minH })));
+  }, () => { /* offline */ }), []);
+  const save = useCallback((next: Layout[]) => {
+    setLayout(next);
+    setDoc(doc(db, 'config', 'dashboard'), { layout: next.map(({ i, x, y, w, h }) => ({ i, x, y, w, h })) }, { merge: true }).catch(() => undefined);
+  }, []);
+  const reset = useCallback(() => save(DEFAULT_LAYOUT), [save]);
+  return { layout, save, reset };
+}
 import { format } from 'date-fns';
 import { Radio, HardHat, Wrench, Euro, PhoneCall, CalendarDays, Mail, Plus, Trash2, StickyNote, Share2 } from 'lucide-react';
 import { useChantiers } from '../../hooks/useChantiers';
@@ -50,7 +91,7 @@ function Ring({ pct }: { pct: number }) {
 
 function Kpi({ label, value, hint, tone = 'text-[#F3F7F5]' }: { label: string; value: string; hint?: string; tone?: string }) {
   return (
-    <div className="rounded-3xl bg-[#1B2E25] ring-1 ring-[#2F4A3F] px-5 py-4">
+    <div className="h-full rounded-3xl bg-[#1B2E25] ring-1 ring-[#2F4A3F] px-5 py-4 flex flex-col justify-center">
       <p className="text-[11px] uppercase tracking-[0.14em] text-[#7FA895]">{label}</p>
       <p className={`mt-1.5 font-['Sora'] text-2xl sm:text-3xl font-semibold tabular-nums ${tone}`}>{value}</p>
       {hint && <p className="mt-0.5 text-[11px] text-[#7FA895]">{hint}</p>}
@@ -69,13 +110,13 @@ function Card({ title, icon: Icon, children, href, accent = 'text-[#7FA895]' }: 
   title: string; icon: typeof Radio; children: React.ReactNode; href?: string; accent?: string;
 }) {
   return (
-    <section className="group rounded-3xl bg-gradient-to-b from-[#213A2F] to-[#1B2E25] ring-1 ring-[#2F4A3F] transition-all duration-300 hover:ring-[#4E7D68] p-5 flex flex-col min-h-0">
-      <header className="flex items-center gap-2.5 mb-4">
+    <section className="group h-full rounded-3xl bg-gradient-to-b from-[#213A2F] to-[#1B2E25] ring-1 ring-[#2F4A3F] transition-all duration-300 hover:ring-[#4E7D68] p-5 flex flex-col min-h-0">
+      <header className="widget-handle flex items-center gap-2.5 mb-4 cursor-move select-none">
         <span className={`w-7 h-7 rounded-xl bg-[#2A4035] flex items-center justify-center ${accent}`}><Icon size={14} /></span>
         <h2 className="text-[#F3F7F5] text-[13px] font-medium tracking-tight flex-1">{title}</h2>
         {href && <a href={href} className="text-[11px] text-[#7FA895] hover:text-[#E9EFEB] opacity-0 group-hover:opacity-100 transition-opacity">Ouvrir</a>}
       </header>
-      <div className="flex-1 min-h-0 overflow-y-auto">{children}</div>
+      <div className="flex-1 min-h-0 overflow-y-auto pr-1">{children}</div>
     </section>
   );
 }
@@ -97,6 +138,16 @@ function FeedBody({ feed, empty, children }: { feed: ReturnType<typeof useFeeds>
   const count = Array.isArray(children) ? children.length : children ? 1 : 0;
   return count ? <>{children}</> : <p className="text-[#7FA895] text-xs">{empty}</p>;
 }
+
+const GRID_CSS = `
+.dash-grid .react-grid-placeholder { background: rgba(141,187,165,.16) !important; border-radius: 24px; opacity: 1 !important; }
+.dash-grid .react-grid-item { transition: transform 200ms ease, width 200ms ease, height 200ms ease; }
+.dash-grid .react-grid-item.react-draggable-dragging, .dash-grid .react-grid-item.resizing { z-index: 50; transition: none; }
+.dash-grid .react-grid-item.react-draggable-dragging > section { box-shadow: 0 24px 60px -20px rgba(0,0,0,.6); }
+.dash-grid .react-resizable-handle { opacity: 0; transition: opacity .2s; }
+.dash-grid .react-grid-item:hover .react-resizable-handle { opacity: .7; }
+.dash-grid .react-resizable-handle::after { border-color: #8DBBA5 !important; }
+`;
 
 export default function Dashboard() {
   const { chantiers } = useChantiers();
@@ -137,6 +188,7 @@ export default function Dashboard() {
     .sort((a, b) => (a.dateRappel ?? '9999').localeCompare(b.dateRappel ?? '9999')), [relances]);
 
   const feeds = useFeeds();
+  const { layout, save: saveLayout, reset: resetLayout } = useLayout();
   const [nouvClient, setNouvClient] = useState('');
   const [nouvSujet, setNouvSujet] = useState('');
   const [nouvDate, setNouvDate] = useState('');
@@ -149,11 +201,13 @@ export default function Dashboard() {
 
   return (
     <div className="fixed inset-0 bg-[#131F19] flex flex-col">
+      <style>{GRID_CSS}</style>
       <header className="px-6 sm:px-10 pt-7 pb-5 flex-shrink-0 flex flex-wrap items-end gap-4">
         <div className="flex-1 min-w-0">
           <p className="text-[#7FA895] text-[11px] uppercase tracking-[0.2em]">{format(new Date(), 'EEEE d MMMM yyyy')}</p>
           <h1 className="font-['Sora'] text-[#F3F7F5] text-3xl sm:text-4xl font-semibold tracking-tight mt-1">{greeting()}</h1>
         </div>
+        <button onClick={resetLayout} className="px-3 py-1.5 rounded-xl text-[11px] text-[#7FA895] hover:text-[#F3F7F5] hover:bg-[#1B2E25] transition-colors">Réinitialiser</button>
         <nav className="flex gap-1.5 p-1 rounded-2xl bg-[#22352B] ring-1 ring-[#2F4A3F]">
           {[['#planning', 'Plan de charge'], ['#suivi', 'Suivi'], ['#materiel', 'Matériel']].map(([h, l]) => (
             <a key={h} href={h} className="px-3.5 py-1.5 rounded-xl text-xs text-[#7FA895] hover:bg-[#2A4035] hover:text-white transition-colors">{l}</a>
@@ -162,15 +216,16 @@ export default function Dashboard() {
       </header>
 
       <div className="flex-1 overflow-y-auto px-4 sm:px-10 pb-10">
-        <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 mb-4">
-          <Kpi label="Chantiers" value={String(lignes.length)} hint="en cours" />
-          <Kpi label="Heures" value={lignes.reduce((a, l) => a + l.billing.heuresFaites, 0).toFixed(0)} hint="cumulées" />
-          <Kpi label="À facturer" value={eur(totaux.aFacturer)} tone="text-[#8DBBA5]" hint={`${eur(totaux.facture)} déjà facturé`} />
-          <Kpi label="Relances" value={String(relancesOuvertes.length)} hint={`${relancesOuvertes.filter(r => r.dateRappel && r.dateRappel < today).length} en retard`} tone={relancesOuvertes.some(r => r.dateRappel && r.dateRappel < today) ? 'text-red-300' : 'text-[#F3F7F5]'} />
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 auto-rows-min">
+        <GridLayout className="dash-grid" layout={layout} cols={12} rowHeight={28} margin={[14, 14]} containerPadding={[0, 0]}
+          draggableHandle=".widget-handle" resizeHandles={['n', 'e', 's', 'w', 'ne', 'nw', 'se', 'sw']} compactType="vertical"
+          onDragStop={(l: Layout[]) => saveLayout(l)} onResizeStop={(l: Layout[]) => saveLayout(l)}>
+          <div key="kpi-chantiers"><Kpi label="Chantiers" value={String(lignes.length)} hint="en cours" /></div>
+          <div key="kpi-heures"><Kpi label="Heures" value={lignes.reduce((a, l) => a + l.billing.heuresFaites, 0).toFixed(0)} hint="cumulées" /></div>
+          <div key="kpi-facturer"><Kpi label="À facturer" value={eur(totaux.aFacturer)} tone="text-[#8DBBA5]" hint={`${eur(totaux.facture)} déjà facturé`} /></div>
+          <div key="kpi-relances"><Kpi label="Relances" value={String(relancesOuvertes.length)} hint={`${relancesOuvertes.filter(r => r.dateRappel && r.dateRappel < today).length} en retard`} tone={relancesOuvertes.some(r => r.dateRappel && r.dateRappel < today) ? 'text-red-300' : 'text-[#F3F7F5]'} /></div>
 
-          <Card title="En direct" icon={Radio} href="#suivi" accent="text-orange-300">
+
+          <Card key="live" title="En direct" icon={Radio} href="#suivi" accent="text-orange-300">
             {liveSessions.length === 0 ? (
               <p className="text-[#7FA895] text-xs">Aucune session en cours</p>
             ) : liveSessions.map(l => (
@@ -181,7 +236,7 @@ export default function Dashboard() {
             ))}
           </Card>
 
-          <Card title="Chantiers en cours" icon={HardHat} href="#suivi" accent="text-[#8DBBA5]">
+          <Card key="chantiers" title="Chantiers en cours" icon={HardHat} href="#suivi" accent="text-[#8DBBA5]">
             {lignes.length === 0 ? <p className="text-[#7FA895] text-xs">Aucun chantier en cours</p> : lignes.map(({ c, billing, fin, pct }) => (
               <div key={c.id} className="flex items-center gap-3 py-3 border-b border-[#2F4A3F] last:border-0">
                 {pct != null ? <Ring pct={pct} /> : <div className="w-11 h-11 rounded-full bg-[#2A4035]" />}
@@ -193,7 +248,7 @@ export default function Dashboard() {
             ))}
           </Card>
 
-          <Card title="Compta (chantiers en cours)" icon={Euro} href="#planning" accent="text-[#8DBBA5]">
+          <Card key="compta" title="Compta (chantiers en cours)" icon={Euro} href="#planning" accent="text-[#8DBBA5]">
             <div className="grid grid-cols-3 gap-2 text-center mb-3">
               <div className="bg-[#22352B] rounded-xl py-2"><p className="text-[#F3F7F5] text-sm font-bold tabular-nums">{eur(totaux.facturable)}</p><p className="text-[9px] text-[#7FA895] uppercase">gagné</p></div>
               <div className="bg-[#22352B] rounded-xl py-2"><p className="text-[#F3F7F5] text-sm font-bold tabular-nums">{eur(totaux.facture)}</p><p className="text-[9px] text-[#7FA895] uppercase">facturé</p></div>
@@ -202,7 +257,7 @@ export default function Dashboard() {
             <p className="text-[10px] text-[#7FA895]">Calcul à partir des tarifs saisis dans Suivi (Facturation). Les factures émises par Henrri ne sont pas encore reliées.</p>
           </Card>
 
-          <Card title="Relances clients" icon={PhoneCall} accent="text-violet-300">
+          <Card key="relances" title="Relances clients" icon={PhoneCall} accent="text-violet-300">
             <div className="space-y-1.5 mb-3">
               {relancesOuvertes.length === 0 && <p className="text-[#7FA895] text-xs">Rien à relancer</p>}
               {relancesOuvertes.map(r => {
@@ -231,7 +286,7 @@ export default function Dashboard() {
             </div>
           </Card>
 
-          <Card title="Matériel" icon={Wrench} href="#materiel" accent="text-amber-300">
+          <Card key="materiel" title="Matériel" icon={Wrench} href="#materiel" accent="text-amber-300">
             <div className="flex gap-2 mb-3 text-center">
               <div className="flex-1 bg-[#22352B] rounded-xl py-2"><p className="text-[#F3F7F5] text-sm font-bold">{materiel.length}</p><p className="text-[9px] text-[#7FA895] uppercase">engins</p></div>
               <div className="flex-1 bg-[#2A4035] rounded-xl py-2"><p className="text-[#F3F7F5] text-sm font-bold">{nonUtil.length}</p><p className="text-[9px] text-[#7FA895] uppercase">non utilisables</p></div>
@@ -246,7 +301,7 @@ export default function Dashboard() {
             {materiel.length === 0 && <p className="text-[#7FA895] text-xs">Aucun engin enregistré</p>}
           </Card>
 
-          <Card title="Agenda (7 jours)" icon={CalendarDays} accent="text-sky-300">
+          <Card key="agenda" title="Agenda (7 jours)" icon={CalendarDays} accent="text-sky-300">
             <FeedBody feed={feeds} empty="Rien d'agendé">
               {(feeds.agenda ?? []).map((a, i) => (
                 <div key={i} className="py-1.5 border-b border-[#2F4A3F] last:border-0 text-xs">
@@ -257,15 +312,15 @@ export default function Dashboard() {
             </FeedBody>
           </Card>
 
-          <Card title="Notes" icon={StickyNote} accent="text-yellow-300">
+          <Card key="notes" title="Notes" icon={StickyNote} accent="text-yellow-300">
             <NotesWidget />
           </Card>
 
-          <Card title="Réseaux sociaux" icon={Share2} accent="text-pink-300">
+          <Card key="reseaux" title="Réseaux sociaux" icon={Share2} accent="text-pink-300">
             <ReseauxWidget />
           </Card>
 
-          <Card title="Derniers mails" icon={Mail} accent="text-rose-300">
+          <Card key="mails" title="Derniers mails" icon={Mail} accent="text-rose-300">
             <FeedBody feed={feeds} empty="Aucun mail">
               {(feeds.mails ?? []).map((m, i) => (
                 <div key={i} className="py-1.5 border-b border-[#2F4A3F] last:border-0 text-xs">
@@ -276,7 +331,7 @@ export default function Dashboard() {
             </FeedBody>
           </Card>
 
-        </div>
+        </GridLayout>
       </div>
     </div>
   );
