@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MapContainer, TileLayer, Polygon, Polyline, Tooltip, useMap } from 'react-leaflet';
+import L from 'leaflet';
 import { ArrowLeft, RotateCcw } from 'lucide-react';
 import { format } from 'date-fns';
 import type { SuiviSession } from '../../types/suivi';
@@ -9,6 +10,17 @@ import { HIST_PALETTE } from './incidentUtils';
 import EditableZone from './EditableZone';
 import { overlapM2 } from '../../lib/alignedVolumes';
 import { filterGpsTrack, keepMainCluster } from '../../lib/geo';
+
+// Metric scale bar, so a screenshot of the map shows distances (used to read surfaces from zones)
+function ScaleBar() {
+  const map = useMap();
+  useEffect(() => {
+    const control = L.control.scale({ metric: true, imperial: false, maxWidth: 160, position: 'bottomleft' });
+    control.addTo(map);
+    return () => { control.remove(); };
+  }, [map]);
+  return null;
+}
 
 function FitAll({ bounds }: { bounds: [[number, number], [number, number]] | null }) {
   const map = useMap();
@@ -88,6 +100,7 @@ export default function ZoneEditor({ sessions, rectOf, isEditable, onSave, onClo
             maxZoom={20}
           />
           <FitAll bounds={bounds} />
+          <ScaleBar />
           {items.map(({ s, i, rect }) => {
             const color = HIST_PALETTE[i % HIST_PALETTE.length];
             const active = s.id === selectedId;
