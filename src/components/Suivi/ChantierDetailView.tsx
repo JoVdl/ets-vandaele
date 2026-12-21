@@ -6,7 +6,9 @@ import { ArrowLeft, AlertTriangle, Clock, ChevronDown, FileText } from 'lucide-r
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import type { SuiviSession } from '../../types/suivi';
-import type { Chantier } from '../../types';
+import type { Chantier, ChantierEtat } from '../../types';
+import { getEffectiveEtat, ETAT_LABELS } from '../../lib/etat';
+import Segmented from '../ui/Segmented';
 import { formatDuration, formatArea, smoothPoints, centroid, filterGpsTrack } from '../../lib/geo';
 import type { AlignedRect } from '../../lib/alignedVolumes';
 import { INCIDENT_LABELS, INCIDENT_COLORS, HIST_PALETTE, GlobalTimeline, SessionTimeline } from './incidentUtils';
@@ -45,6 +47,7 @@ interface Props {
   volumeOf:        (s: SuiviSession) => number;
   rectOf:          (s: SuiviSession) => AlignedRect | undefined;
   onSaveZone?:     (id: string, corners: [number, number][] | null) => void;
+  onSetEtat?:      (etat: ChantierEtat) => void;
   isPatron?:       boolean;
   liveMinutes?:    number;
   isZoneEditable?: (id: string) => boolean;
@@ -54,7 +57,7 @@ interface Props {
   onSessionClick?: (session: SuiviSession) => void;
 }
 
-export default function ChantierDetailView({ chantier, sessions, isDragage, volumeOf, rectOf, machineParams, onSaveZone, isZoneEditable, isPatron = false, liveMinutes = 0, salarieName = 'Hugo', onClose, onSessionClick }: Props) {
+export default function ChantierDetailView({ chantier, sessions, isDragage, volumeOf, rectOf, machineParams, onSaveZone, onSetEtat, isZoneEditable, isPatron = false, liveMinutes = 0, salarieName = 'Hugo', onClose, onSessionClick }: Props) {
   const [showReport, setShowReport] = useState(false);
   const [showZones, setShowZones] = useState(false);
   const ordered = useMemo(
@@ -192,6 +195,12 @@ export default function ChantierDetailView({ chantier, sessions, isDragage, volu
           <FileText size={13} /> Rapport
         </button>
       </div>
+      {onSetEtat && (
+        <div className="px-3 py-2 border-b border-white/[0.07] flex-shrink-0">
+          <Segmented<ChantierEtat> size="sm" value={getEffectiveEtat(chantier)} onChange={onSetEtat}
+            options={(['a_venir', 'en_cours', 'termine'] as const).map(e => ({ value: e, label: ETAT_LABELS[e] }))} />
+        </div>
+      )}
       {showZones && onSaveZone && isZoneEditable && (
         <ZoneEditor sessions={sessions} rectOf={rectOf} isEditable={isZoneEditable} onSave={onSaveZone} onClose={() => setShowZones(false)} />
       )}

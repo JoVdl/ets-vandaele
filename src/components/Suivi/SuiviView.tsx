@@ -2312,6 +2312,7 @@ export default function SuiviView({ role, onLogout }: Props) {
           volumeOf={volOf}
           rectOf={rectOf}
           onSaveZone={setZoneOverride}
+          onSetEtat={etat => { updateChantier(selectedChantier.id, { etat }).catch(() => {}); }}
           isZoneEditable={isZoneEditable}
           isPatron={role === 'patron'}
           liveMinutes={liveSessions.filter(l => l.chantierId === selectedChantier.id).reduce((a, l) => a + (l.dureeMinutes ?? 0), 0)}
