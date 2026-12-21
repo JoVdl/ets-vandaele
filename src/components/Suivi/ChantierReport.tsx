@@ -9,6 +9,7 @@ import { chantierZones, type AlignedRect } from '../../lib/alignedVolumes';
 import { estimateEnd, type EndEstimate } from '../../lib/estimateEnd';
 import { formatDuration } from '../../lib/geo';
 import { CHANTIER_TYPES } from '../../lib/constants';
+import { getEffectiveEtat } from '../../lib/etat';
 import { INCIDENT_LABELS, HIST_PALETTE } from './incidentUtils';
 
 type MachineParams = { vitesseMaxKmh: number; largeurTravailM: number; smoothAlpha: number };
@@ -123,6 +124,9 @@ export function buildHtml(args: {
   const debitMoy = debits.length ? debits.reduce((a, b) => a + b, 0) / debits.length : null;
   const first = sessions[0], last = sessions[sessions.length - 1];
   const budgetH = chantier.dureeEstimeeH ?? 0;
+  // Finished chantier: show the real end and the real budget use, not an estimate
+  const finished = getEffectiveEtat(chantier) === 'termine';
+  const joursTravailles = new Set(sessions.map(s => s.dateDebut.slice(0, 10))).size;
 
   const parts: string[] = [];
   const h2 = (t: string) => `<p class="label">${t}</p>`;
@@ -139,11 +143,13 @@ export function buildHtml(args: {
     if (summaryItems.has('avancement')) cards.push(kpi('Avancement cumulé', advTotal > 0 ? `${advTotal.toFixed(0)} m` : '—'));
     if (summaryItems.has('incidents'))  cards.push(kpi('Incidents', `${incCount} · ${incMin} min`));
     if (summaryItems.has('budget') && budgetH > 0) cards.push(kpi('Budget', `${formatDuration(totalMin)} / ${budgetH} h`));
-    if (summaryItems.has('budget') && estimate) cards.push(kpi(`Fin estimée (${budgetH} h prévues)`, format(estimate.date, 'dd/MM/yyyy')));
+    if (finished && summaryItems.has('budget') && last) cards.push(kpi('Fin des travaux', format(new Date(last.dateDebut), 'dd/MM/yyyy')));
+    if (finished && summaryItems.has('sessions') && joursTravailles > 0) cards.push(kpi('Jours travaillés', String(joursTravailles)));
+    if (!finished && summaryItems.has('budget') && estimate) cards.push(kpi(`Fin estimée (${budgetH} h prévues)`, format(estimate.date, 'dd/MM/yyyy')));
     const dates = summaryItems.has('dates')
       ? `<p class="muted">Première session : ${first ? esc(format(new Date(first.dateDebut), 'dd/MM/yyyy')) : '—'} · Dernière : ${last ? esc(format(new Date(last.dateDebut), 'dd/MM/yyyy')) : '—'}</p>`
       : '';
-    parts.push(`${h2('Synthèse')}${cards.length ? `<div class="kpis">${cards.join('')}</div>` : ''}${dates}`);
+    parts.push(`${h2(finished ? 'Bilan final' : 'Synthèse')}${cards.length ? `<div class="kpis">${cards.join('')}</div>` : ''}${dates}`);
   }
 
   if (sections.has('plan')) {
