@@ -17,6 +17,7 @@ type MachineParams = { vitesseMaxKmh: number; largeurTravailM: number; smoothAlp
 const SECTIONS = [
   { key: 'summary',   label: 'Synthèse du chantier' },
   { key: 'plan',      label: 'Plan des zones travaillées' },
+  { key: 'zones',     label: 'Zones : surface, profondeur et volume' },
   { key: 'daily',     label: 'Récapitulatif par journée' },
   { key: 'sessions',  label: 'Tableau des sessions' },
   { key: 'incidents', label: 'Incidents' },
@@ -82,14 +83,18 @@ function buildRows(sessions: SuiviSession[], rects: Map<string, AlignedRect>, hi
 
 function planMap(sessions: SuiviSession[], rectMap: Map<string, AlignedRect>): string {
   const zones = sessions
+    .filter(s => rectMap.has(s.id))
     .map((s, i) => {
-      const rect = rectMap.get(s.id);
-      if (!rect) return null;
+      const rect = rectMap.get(s.id)!;
       const color = HIST_PALETTE[i % HIST_PALETTE.length];
-      const label = `${format(new Date(s.dateDebut), 'dd/MM HH:mm')} · ${fmt1(rect.volumeM3 ?? s.volumeM3 ?? 0)} m³`;
-      return { color, label, poly: rect.polygon };
-    })
-    .filter((z): z is { color: string; label: string; poly: [number, number][] } => z !== null);
+      const P = s.profondeurDragageM ?? 0;
+      const n = Math.max(1, s.nbPassesParPosition ?? 1);
+      const parts = [`Zone ${i + 1}`, `${rect.areaM2.toFixed(0)} m²`];
+      if (P > 0) parts.push(`${(P * n).toFixed(2)} m`);
+      const vol = rect.volumeM3 ?? s.volumeM3;
+      if (vol != null && vol > 0) parts.push(`${fmt1(vol)} m³`);
+      return { color, label: parts.join(' · '), poly: rect.polygon };
+    });
   if (zones.length === 0) return '';
   const json = JSON.stringify(zones).replace(/</g, '\\u003c');
   return `<div id="plan" style="height:440px;border-radius:8px;overflow:hidden"></div>
@@ -101,9 +106,11 @@ function planMap(sessions: SuiviSession[], rectMap: Map<string, AlignedRect>): s
     maxZoom: 19, attribution: '&copy; <a href="https://www.ign.fr">IGN</a> – Géoplateforme'
   }).addTo(map);
   var group = L.featureGroup(zones.map(function(z){
-    return L.polygon(z.poly, { color: z.color, fillColor: z.color, fillOpacity: 0.4, weight: 2 }).bindTooltip(z.label);
+    return L.polygon(z.poly, { color: z.color, fillColor: z.color, fillOpacity: 0.4, weight: 2 })
+      .bindTooltip(z.label, { permanent: true, direction: 'center', className: 'zone-label' });
   })).addTo(map);
   map.fitBounds(group.getBounds(), { padding: [20, 20] });
+  L.control.scale({ metric: true, imperial: false, maxWidth: 160 }).addTo(map);
 })();
 </script>`;
 }
@@ -155,6 +162,33 @@ export function buildHtml(args: {
   if (sections.has('plan')) {
     const map = planMap(sessions, rects);
     parts.push(`${h2('Plan des zones travaillées')}${map || '<p class="muted">Aucune zone calculée (chantier non drague ou sessions sans trace GPS).</p>'}`);
+  }
+
+  if (sections.has('zones')) {
+    const zoneRows = rows.filter(r => rects.has(r.s.id));
+    if (zoneRows.length === 0) {
+      parts.push(`${h2('Zones')}<p class="muted">Aucune zone calculée.</p>`);
+    } else {
+      let areaSum = 0, volSum = 0;
+      const lines = zoneRows.map((r, i) => {
+        const rect = rects.get(r.s.id)!;
+        const P = r.s.profondeurDragageM ?? 0;
+        const n = Math.max(1, r.s.nbPassesParPosition ?? 1);
+        areaSum += rect.areaM2;
+        volSum += r.vol;
+        return `<tr><td>${i + 1}</td><td>${esc(format(new Date(r.s.dateDebut), 'dd/MM/yyyy HH:mm'))}</td>`
+          + `<td style="text-align:right">${rect.areaM2.toFixed(0)}</td>`
+          + `<td style="text-align:right">${P > 0 ? P.toFixed(2) : '—'}</td>`
+          + `<td style="text-align:right">${n}</td>`
+          + `<td style="text-align:right">${P > 0 ? (P * n).toFixed(2) : '—'}</td>`
+          + `<td style="text-align:right">${r.vol > 0 ? fmt1(r.vol) : '—'}</td></tr>`;
+      }).join('');
+      parts.push(`${h2('Zones : surface, profondeur et volume')}`
+        + `<p class="muted">Profondeur totale = profondeur par passe × nombre de passes. Volume = surface × profondeur totale.</p>`
+        + `<table><thead><tr><th>Zone</th><th>Date / heure</th><th>Surface (m²)</th><th>Prof. par passe (m)</th><th>Passes</th><th>Prof. totale (m)</th><th>Volume (m³)</th></tr></thead>`
+        + `<tbody>${lines}</tbody>`
+        + `<tfoot><tr><th colspan="2">Total</th><th style="text-align:right">${areaSum.toFixed(0)}</th><th colspan="3"></th><th style="text-align:right">${fmt1(volSum)}</th></tr></tfoot></table>`);
+    }
   }
 
   if (sections.has('daily')) {
