@@ -10,7 +10,7 @@ import { estimateEnd, type EndEstimate } from '../../lib/estimateEnd';
 import { formatDuration } from '../../lib/geo';
 import { CHANTIER_TYPES } from '../../lib/constants';
 import { getEffectiveEtat } from '../../lib/etat';
-import { INCIDENT_LABELS, HIST_PALETTE } from './incidentUtils';
+import { INCIDENT_LABELS } from './incidentUtils';
 
 type MachineParams = { vitesseMaxKmh: number; largeurTravailM: number; smoothAlpha: number };
 
@@ -81,23 +81,38 @@ function buildRows(sessions: SuiviSession[], rects: Map<string, AlignedRect>, hi
   });
 }
 
+// Blue (shallow) → yellow → red (deep), as in a heat map
+function depthColor(t: number): string {
+  const stops = [[69, 117, 180], [254, 224, 144], [215, 48, 39]];
+  const seg = t <= 0.5 ? 0 : 1;
+  const u = t <= 0.5 ? t * 2 : (t - 0.5) * 2;
+  const a = stops[seg], b = stops[seg + 1];
+  return `rgb(${a.map((v, k) => Math.round(v + (b[k] - v) * u)).join(',')})`;
+}
+
 function planMap(sessions: SuiviSession[], rectMap: Map<string, AlignedRect>): string {
-  const zones = sessions
-    .filter(s => rectMap.has(s.id))
-    .map((s, i) => {
-      const rect = rectMap.get(s.id)!;
-      const color = HIST_PALETTE[i % HIST_PALETTE.length];
-      const P = s.profondeurDragageM ?? 0;
-      const n = Math.max(1, s.nbPassesParPosition ?? 1);
-      const parts = [`Zone ${i + 1}`, `${rect.areaM2.toFixed(0)} m²`];
-      if (P > 0) parts.push(`${(P * n).toFixed(2)} m`);
-      const vol = rect.volumeM3 ?? s.volumeM3;
-      if (vol != null && vol > 0) parts.push(`${fmt1(vol)} m³`);
-      return { color, label: parts.join(' · '), poly: rect.polygon };
-    });
+  const withRect = sessions.filter(s => rectMap.has(s.id));
+  const depthOf = (s: SuiviSession) => (s.profondeurDragageM ?? 0) * Math.max(1, s.nbPassesParPosition ?? 1);
+  const depths = withRect.map(depthOf).filter(d => d > 0);
+  const dMin = depths.length ? Math.min(...depths) : 0;
+  const dMax = depths.length ? Math.max(...depths) : 0;
+  const zones = withRect.map((s, i) => {
+    const rect = rectMap.get(s.id)!;
+    const d = depthOf(s);
+    const color = d > 0 ? depthColor(dMax > dMin ? (d - dMin) / (dMax - dMin) : 0.5) : '#9AA5A0';
+    const parts = [`Zone ${i + 1}`, `${rect.areaM2.toFixed(0)} m²`];
+    if (d > 0) parts.push(`${d.toFixed(2)} m`);
+    const vol = rect.volumeM3 ?? s.volumeM3;
+    if (vol != null && vol > 0) parts.push(`${fmt1(vol)} m³`);
+    return { color, label: parts.join(' · '), poly: rect.polygon };
+  });
   if (zones.length === 0) return '';
   const json = JSON.stringify(zones).replace(/</g, '\\u003c');
-  return `<div id="plan" style="height:440px;border-radius:8px;overflow:hidden"></div>
+  const legend = depths.length === 0 ? '' : dMax > dMin
+    ? `<div style="margin-top:8px;font-size:11px;color:#555"><div style="height:10px;border-radius:5px;background:linear-gradient(to right, ${depthColor(0)}, ${depthColor(0.5)}, ${depthColor(1)})"></div>`
+      + `<div style="display:flex;justify-content:space-between;margin-top:3px"><span>${dMin.toFixed(2)} m</span><span>Profondeur totale</span><span>${dMax.toFixed(2)} m</span></div></div>`
+    : `<div style="margin-top:8px;font-size:11px;color:#555">Profondeur totale de toutes les zones : ${dMin.toFixed(2)} m</div>`;
+  return `<div id="plan" style="height:440px;border-radius:8px;overflow:hidden"></div>${legend}
 <script>
 (function(){
   var zones = ${json};
@@ -106,8 +121,8 @@ function planMap(sessions: SuiviSession[], rectMap: Map<string, AlignedRect>): s
     maxZoom: 19, attribution: '&copy; <a href="https://www.ign.fr">IGN</a> – Géoplateforme'
   }).addTo(map);
   var group = L.featureGroup(zones.map(function(z){
-    return L.polygon(z.poly, { color: z.color, fillColor: z.color, fillOpacity: 0.4, weight: 2 })
-      .bindTooltip(z.label, { permanent: true, direction: 'center', className: 'zone-label' });
+    return L.polygon(z.poly, { color: '#ffffff', fillColor: z.color, fillOpacity: 0.7, weight: 1 })
+      .bindTooltip(z.label, { sticky: true });
   })).addTo(map);
   map.fitBounds(group.getBounds(), { padding: [20, 20] });
   L.control.scale({ metric: true, imperial: false, maxWidth: 160 }).addTo(map);
@@ -178,16 +193,14 @@ export function buildHtml(args: {
         volSum += r.vol;
         return `<tr><td>${i + 1}</td><td>${esc(format(new Date(r.s.dateDebut), 'dd/MM/yyyy HH:mm'))}</td>`
           + `<td style="text-align:right">${rect.areaM2.toFixed(0)}</td>`
-          + `<td style="text-align:right">${P > 0 ? P.toFixed(2) : '—'}</td>`
-          + `<td style="text-align:right">${n}</td>`
           + `<td style="text-align:right">${P > 0 ? (P * n).toFixed(2) : '—'}</td>`
           + `<td style="text-align:right">${r.vol > 0 ? fmt1(r.vol) : '—'}</td></tr>`;
       }).join('');
       parts.push(`${h2('Zones : surface, profondeur et volume')}`
-        + `<p class="muted">Profondeur totale = profondeur par passe × nombre de passes. Volume = surface × profondeur totale.</p>`
-        + `<table><thead><tr><th>Zone</th><th>Date / heure</th><th>Surface (m²)</th><th>Prof. par passe (m)</th><th>Passes</th><th>Prof. totale (m)</th><th>Volume (m³)</th></tr></thead>`
+        + `<p class="muted">Volume = surface × profondeur (profondeur par passe × nombre de passes).</p>`
+        + `<table><thead><tr><th>Zone</th><th>Date / heure</th><th>Surface (m²)</th><th>Profondeur (m)</th><th>Volume (m³)</th></tr></thead>`
         + `<tbody>${lines}</tbody>`
-        + `<tfoot><tr><th colspan="2">Total</th><th style="text-align:right">${areaSum.toFixed(0)}</th><th colspan="3"></th><th style="text-align:right">${fmt1(volSum)}</th></tr></tfoot></table>`);
+        + `<tfoot><tr><th colspan="2">Total</th><th style="text-align:right">${areaSum.toFixed(0)}</th><th></th><th style="text-align:right">${fmt1(volSum)}</th></tr></tfoot></table>`);
     }
   }
 
