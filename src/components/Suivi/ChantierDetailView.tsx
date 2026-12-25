@@ -13,6 +13,7 @@ import { formatDuration, formatArea, smoothPoints, centroid, filterGpsTrack } fr
 import type { AlignedRect } from '../../lib/alignedVolumes';
 import { INCIDENT_LABELS, INCIDENT_COLORS, HIST_PALETTE, GlobalTimeline, SessionTimeline } from './incidentUtils';
 import ChantierReport from './ChantierReport';
+import { zonesFrom, zonesGeoJSON, zonesCsv, downloadText } from '../../lib/curageExport';
 import ZoneEditor from './ZoneEditor';
 import FuelPanel from './FuelPanel';
 import BillingPanel from './BillingPanel';
@@ -194,6 +195,20 @@ export default function ChantierDetailView({ chantier, sessions, isDragage, volu
         <button onClick={() => setShowReport(true)} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/[0.06] text-slate-300 text-xs flex-shrink-0">
           <FileText size={13} /> Rapport
         </button>
+        {isDragage && (
+          <>
+            <button title="Zones curées au format GeoJSON (SIG / CAO)"
+              onClick={() => { const zs = zonesFrom(sessions, rectOf); downloadText(`${chantier.nom}-curage.geojson`, zonesGeoJSON(zs, chantier.nom), 'application/geo+json'); }}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/[0.06] text-slate-300 text-xs flex-shrink-0">
+              GeoJSON
+            </button>
+            <button title="Zones curées au format tableur (CSV, séparateur ;)"
+              onClick={() => { const zs = zonesFrom(sessions, rectOf); downloadText(`${chantier.nom}-curage.csv`, zonesCsv(zs), 'text/csv'); }}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/[0.06] text-slate-300 text-xs flex-shrink-0">
+              CSV
+            </button>
+          </>
+        )}
       </div>
       {onSetEtat && (
         <div className="px-3 py-2 border-b border-white/[0.07] flex-shrink-0">

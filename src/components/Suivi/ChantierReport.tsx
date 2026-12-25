@@ -10,6 +10,7 @@ import { estimateEnd, type EndEstimate } from '../../lib/estimateEnd';
 import { formatDuration } from '../../lib/geo';
 import { CHANTIER_TYPES } from '../../lib/constants';
 import { getEffectiveEtat } from '../../lib/etat';
+import { depthColor, zonesFrom, curage3dSvg, depthRange } from '../../lib/curageExport';
 import { INCIDENT_LABELS } from './incidentUtils';
 
 type MachineParams = { vitesseMaxKmh: number; largeurTravailM: number; smoothAlpha: number };
@@ -18,6 +19,7 @@ const SECTIONS = [
   { key: 'summary',   label: 'Synthèse du chantier' },
   { key: 'plan',      label: 'Plan des zones travaillées' },
   { key: 'zones',     label: 'Zones : surface, profondeur et volume' },
+  { key: 'bathy',     label: 'Visuel 3D du curage (pour le relevé)' },
   { key: 'daily',     label: 'Récapitulatif par journée' },
   { key: 'sessions',  label: 'Tableau des sessions' },
   { key: 'incidents', label: 'Incidents' },
@@ -79,15 +81,6 @@ function buildRows(sessions: SuiviSession[], rects: Map<string, AlignedRect>, hi
       netH, incMin,
     };
   });
-}
-
-// Blue (shallow) → yellow → red (deep), as in a heat map
-function depthColor(t: number): string {
-  const stops = [[69, 117, 180], [254, 224, 144], [215, 48, 39]];
-  const seg = t <= 0.5 ? 0 : 1;
-  const u = t <= 0.5 ? t * 2 : (t - 0.5) * 2;
-  const a = stops[seg], b = stops[seg + 1];
-  return `rgb(${a.map((v, k) => Math.round(v + (b[k] - v) * u)).join(',')})`;
 }
 
 function planMap(sessions: SuiviSession[], rectMap: Map<string, AlignedRect>): string {
@@ -201,6 +194,18 @@ export function buildHtml(args: {
         + `<table><thead><tr><th>Zone</th><th>Date / heure</th><th>Surface (m²)</th><th>Profondeur (m)</th><th>Volume (m³)</th></tr></thead>`
         + `<tbody>${lines}</tbody>`
         + `<tfoot><tr><th colspan="2">Total</th><th style="text-align:right">${areaSum.toFixed(0)}</th><th></th><th style="text-align:right">${fmt1(volSum)}</th></tr></tfoot></table>`);
+    }
+  }
+
+  if (sections.has('bathy')) {
+    const zs = zonesFrom(sessions, s => rects.get(s.id));
+    if (zs.length === 0) {
+      parts.push(`${h2('Visuel 3D du curage')}<p class="muted">Aucune zone calculée.</p>`);
+    } else {
+      const { min, max } = depthRange(zs);
+      parts.push(`${h2('Visuel 3D du curage')}`
+        + `<p class="muted">Zones curées, colorées selon la profondeur sous le plan d'eau (${min.toFixed(2)} m à ${max.toFixed(2)} m). Les données (GeoJSON, CSV) sont téléchargeables depuis la fiche du chantier.</p>`
+        + curage3dSvg(zs));
     }
   }
 
