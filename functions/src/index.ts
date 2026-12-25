@@ -234,3 +234,4 @@ export const onChantierEvent = onDocumentCreated(
 );
 
 export { dashboardMails, dashboardAgenda } from './dashboard';
+export { metricoolSchedule } from './metricool';

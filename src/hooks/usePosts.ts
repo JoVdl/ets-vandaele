@@ -5,13 +5,15 @@ import { db } from '../lib/firebase';
 const COL = 'posts';
 
 export type StatutPost = 'brouillon' | 'a_valider' | 'programme' | 'publie';
-export const PLATEFORMES = ['Facebook', 'Instagram', 'LinkedIn'] as const;
+export const PLATEFORMES = ['Facebook', 'Instagram', 'TikTok', 'LinkedIn'] as const;
 
 export interface Post {
   id: string;
   texte: string;
   plateformes: string[];
   date?: string;        // yyyy-MM-dd, date prévue
+  media?: string[];     // public image URLs (required for Instagram and TikTok)
+  metricoolId?: string; // id returned by Metricool once the post is sent
   statut: StatutPost;
   creeLe: string;       // ISO
 }

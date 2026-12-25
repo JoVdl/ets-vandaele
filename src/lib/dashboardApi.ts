@@ -21,5 +21,17 @@ async function call<T>(fn: string): Promise<T> {
   return body as T;
 }
 
+// Sends a prepared post to the Metricool planner (validation happens in the Metricool app)
+export async function scheduleOnMetricool(post: { texte: string; plateformes: string[]; date: string; media?: string[] }): Promise<{ id: string | null; plannerUrl: string | null }> {
+  const key = getDashboardKey();
+  if (!key) throw new Error('clé non saisie');
+  const r = await fetch(`${BASE}/metricoolSchedule?key=${encodeURIComponent(key)}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(post),
+  });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.error ?? `erreur ${r.status}`);
+  return body;
+}
+
 export const fetchMails = () => call<{ items: MailItem[] }>('dashboardMails');
 export const fetchAgenda = () => call<{ items: AgendaItem[] }>('dashboardAgenda');

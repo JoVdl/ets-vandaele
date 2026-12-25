@@ -64,3 +64,11 @@ export function uploadMaterielPhoto(
     );
   });
 }
+
+// Picture for a social post. Stored in Storage so Metricool can fetch it by its public URL.
+export async function uploadPostImage(file: File): Promise<{ url: string; storagePath: string }> {
+  const storagePath = `posts/${crypto.randomUUID()}-${file.name}`;
+  const task = uploadBytesResumable(ref(storage, storagePath), file, { contentType: file.type });
+  await new Promise<void>((resolve, reject) => task.on('state_changed', undefined, reject, () => resolve()));
+  return { url: await getDownloadURL(task.snapshot.ref), storagePath };
+}
