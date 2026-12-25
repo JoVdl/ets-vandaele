@@ -5,10 +5,11 @@ import PlanningPinGate from './components/PlanningPinGate';
 import PinGate from './components/Suivi/PinGate';
 import SuiviView from './components/Suivi/SuiviView';
 import MaterielView from './components/Materiel/MaterielView';
+import GestionView from './components/Gestion/GestionView';
 import { loadSession, loadPlanningSession, saveSession } from './lib/suiviConfig';
 import type { PinRole } from './types/suivi';
 
-type Tool = 'home' | 'planning' | 'suivi' | 'materiel';
+type Tool = 'home' | 'planning' | 'suivi' | 'materiel' | 'gestion';
 
 function isPwa(): boolean {
   return window.matchMedia('(display-mode: standalone)').matches
@@ -20,6 +21,7 @@ function getToolFromHash(): Tool {
   if (h === '#planning') return 'planning';
   if (h === '#suivi')    return 'suivi';
   if (h === '#materiel') return 'materiel';
+  if (h === '#gestion') return 'gestion';
   // When launched from home screen (PWA), go directly to suivi
   if (isPwa()) return 'suivi';
   return 'home';
@@ -48,6 +50,11 @@ export default function App() {
   if (tool === 'materiel') {
     if (!planningOk) return <PlanningPinGate onUnlock={() => { setPlanningOk(true); if (suiviRole !== 'patron') { saveSession('patron'); setSuiviRole('patron'); } }} />;
     return <MaterielView onClose={() => { location.hash = ''; }} />;
+  }
+
+  if (tool === 'gestion') {
+    if (!planningOk) return <PlanningPinGate onUnlock={() => { setPlanningOk(true); if (suiviRole !== 'patron') { saveSession('patron'); setSuiviRole('patron'); } }} />;
+    return <GestionView onClose={() => { location.hash = ''; }} />;
   }
 
   if (tool === 'suivi') {
