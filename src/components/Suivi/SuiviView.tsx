@@ -3,7 +3,7 @@ import {
   Play, Pause, Square, MapPin, Wifi, WifiOff, LocateFixed,
   ChevronUp, ChevronDown, History, Settings, Ruler, Trash2, Check, X, LogOut,
   BarChart2, Home, Navigation, Satellite, Map as MapIcon, Layers, SlidersHorizontal, Radio, Wrench,
-  AlertTriangle, CalendarDays, Camera,
+  AlertTriangle, CalendarDays,
 } from 'lucide-react';
 import SuiviMap, { type ChantierZone } from './SuiviMap';
 import SessionDetailView from './SessionDetailView';
@@ -37,7 +37,6 @@ import type { Chantier } from '../../types';
 import { INCIDENT_LABELS, HIST_PALETTE, SessionTimeline, GlobalTimeline } from './incidentUtils';
 import ChantierDetailView from './ChantierDetailView';
 import CalendarView from './CalendarView';
-import CameraView from './CameraView';
 
 interface Props {
   role: PinRole;
@@ -74,7 +73,6 @@ export default function SuiviView({ role, onLogout }: Props) {
   const [expandedHistoDays, setExpandedHistoDays] = useState<Set<string>>(new Set());
   const [expandedChantierDays, setExpandedChantierDays] = useState<Set<string>>(new Set());
   const [showChantierDetail, setShowChantierDetail] = useState(false);
-  const [showCamera, setShowCamera] = useState(false);
   const [salarieName, setSalarieName] = useState('Hugo');
   const [showIncidentModal, setShowIncidentModal] = useState(false);
   const [sessionIncidents, setSessionIncidents]   = useState<SuiviIncident[]>([]);
@@ -1007,15 +1005,6 @@ export default function SuiviView({ role, onLogout }: Props) {
             <Settings size={16} />
           </button>
         )}
-        {role === 'patron' && (
-          <button
-            onClick={() => setShowCamera(c => !c)}
-            className={`p-1.5 rounded-lg active:scale-95 transition-all ${showCamera ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-white'}`}
-            title={showCamera ? 'Masquer la caméra' : 'Afficher la caméra'}
-          >
-            <Camera size={16} />
-          </button>
-        )}
         <button onClick={handleLogout} className="p-1.5 rounded-lg text-slate-500 hover:text-slate-300">
           <LogOut size={15} />
         </button>
@@ -1201,9 +1190,6 @@ export default function SuiviView({ role, onLogout }: Props) {
               </div>
             )}
           </div>
-
-          {/* Camera panel: sibling of map div so it sits above Leaflet's z-index stacking */}
-          {showCamera && <CameraView onClose={() => setShowCamera(false)} />}
 
           {/* ── Bottom panel ──────────────────────────────────────────── */}
           <div className="flex-shrink-0 bg-slate-900/80 backdrop-blur-xl border-t border-white/[0.07]">
