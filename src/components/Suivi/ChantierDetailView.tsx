@@ -13,8 +13,9 @@ import { formatDuration, formatArea, smoothPoints, centroid, filterGpsTrack } fr
 import type { AlignedRect } from '../../lib/alignedVolumes';
 import { INCIDENT_LABELS, INCIDENT_COLORS, HIST_PALETTE, GlobalTimeline, SessionTimeline } from './incidentUtils';
 import ChantierReport from './ChantierReport';
-import { zonesFrom, zonesGeoJSON, zonesCsv, downloadText } from '../../lib/curageExport';
+import { zonesFrom, zonesGeoJSON, zonesCsv, downloadText, type CurageZone } from '../../lib/curageExport';
 import ZoneEditor from './ZoneEditor';
+import CurageVisual from './CurageVisual';
 import FuelPanel from './FuelPanel';
 import BillingPanel from './BillingPanel';
 
@@ -60,6 +61,7 @@ interface Props {
 
 export default function ChantierDetailView({ chantier, sessions, isDragage, volumeOf, rectOf, machineParams, onSaveZone, onSetEtat, isZoneEditable, isPatron = false, liveMinutes = 0, salarieName = 'Hugo', onClose, onSessionClick }: Props) {
   const [showReport, setShowReport] = useState(false);
+  const [visuel, setVisuel] = useState<CurageZone[] | null>(null);
   const [showZones, setShowZones] = useState(false);
   const ordered = useMemo(
     () => [...sessions].sort((a, b) => new Date(a.dateDebut).getTime() - new Date(b.dateDebut).getTime()),
@@ -176,11 +178,11 @@ export default function ChantierDetailView({ chantier, sessions, isDragage, volu
   return (
     <div className="fixed inset-0 z-[300] bg-slate-950 flex flex-col">
       {/* Header */}
-      <div className="flex items-center gap-3 px-3 py-2.5 border-b border-white/[0.07] flex-shrink-0">
+      <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 border-b border-white/[0.07] flex-shrink-0">
         <button onClick={onClose} className="p-1.5 -ml-1 text-slate-400 hover:text-white active:scale-95 transition-all">
           <ArrowLeft size={20} />
         </button>
-        <div className="flex-1 min-w-0">
+        <div className="flex-1 min-w-[140px]">
           <p className="text-white font-bold text-sm truncate">{chantier.nom}</p>
           {chantier.lieu && <p className="text-slate-500 text-[10px]">{chantier.lieu}</p>}
         </div>
@@ -197,6 +199,10 @@ export default function ChantierDetailView({ chantier, sessions, isDragage, volu
         </button>
         {isDragage && (
           <>
+            <button onClick={() => setVisuel(zonesFrom(sessions.filter(s => volumeOf(s) > 0), rectOf))} title="Plan 2D et vue 3D du curage"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/[0.06] text-slate-300 text-xs flex-shrink-0">
+              Visuel 2D / 3D
+            </button>
             <button title="Zones curées au format GeoJSON (SIG / CAO)"
               onClick={() => { const zs = zonesFrom(sessions, rectOf); downloadText(`${chantier.nom}-curage.geojson`, zonesGeoJSON(zs, chantier.nom), 'application/geo+json'); }}
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/[0.06] text-slate-300 text-xs flex-shrink-0">
@@ -219,6 +225,7 @@ export default function ChantierDetailView({ chantier, sessions, isDragage, volu
       {showZones && onSaveZone && isZoneEditable && (
         <ZoneEditor sessions={sessions} rectOf={rectOf} isEditable={isZoneEditable} onSave={onSaveZone} onClose={() => setShowZones(false)} />
       )}
+      {visuel && <CurageVisual zones={visuel} chantier={chantier.nom} lieu={chantier.lieu || chantier.adresse} onClose={() => setVisuel(null)} />}
       {showReport && (
         <ChantierReport chantier={chantier} machineParams={machineParams} onClose={() => setShowReport(false)} />
       )}
