@@ -1,7 +1,7 @@
 import { onRequest } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import { ImapFlow } from 'imapflow';
-import { simpleParser } from 'mailparser';
+import { parseIcs } from './ics';
 
 // Secrets: set once with `firebase functions:secrets:set <NAME>` (never in the code).
 const MAIL_USER = defineSecret('MAIL_USER');              // the patron's Gmail address
@@ -60,37 +60,6 @@ export const dashboardMails = onRequest(
     }
   },
 );
-
-// Parse a private iCal feed: events between today and in seven days
-function parseIcs(text: string, from: Date, to: Date): { title: string; start: string; end?: string }[] {
-  const unfolded = text.replace(/\r?\n[ \t]/g, '');
-  const events: { title: string; start: string; end?: string }[] = [];
-  for (const block of unfolded.split('BEGIN:VEVENT').slice(1)) {
-    const body = block.split('END:VEVENT')[0];
-    const get = (name: string) => {
-      const m = body.match(new RegExp(`^${name}[^:]*:(.*)$`, 'm'));
-      return m ? m[1].trim() : undefined;
-    };
-    const dt = (raw?: string): Date | null => {
-      if (!raw) return null;
-      if (/^\d{8}$/.test(raw)) return new Date(`${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}T00:00:00`);
-      const m = raw.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)$/);
-      if (!m) return null;
-      const iso = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}${m[7] || ''}`;
-      return new Date(iso);
-    };
-    const start = dt(get('DTSTART'));
-    if (!start || Number.isNaN(start.getTime())) continue;
-    if (start < from || start > to) continue;
-    const end = dt(get('DTEND'));
-    events.push({
-      title: (get('SUMMARY') ?? '(sans titre)').replace(/\\,/g, ',').replace(/\\n/g, ' '),
-      start: start.toISOString(),
-      end: end && !Number.isNaN(end.getTime()) ? end.toISOString() : undefined,
-    });
-  }
-  return events.sort((a, b) => a.start.localeCompare(b.start));
-}
 
 // Next seven days from the private agenda feed
 export const dashboardAgenda = onRequest(
