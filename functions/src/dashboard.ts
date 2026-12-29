@@ -53,8 +53,10 @@ export const dashboardMails = onRequest(
       res.json({ items: items.slice(0, 8) });
     } catch (err) {
       console.error('dashboardMails', err);
-      const refused = (err as { authenticationFailed?: boolean }).authenticationFailed === true;
-      res.status(503).json({ error: refused ? 'Gmail refuse la connexion : vérifier MAIL_USER et MAIL_APP_PASSWORD' : 'Boîte mail injoignable' });
+      const { authenticationFailed, responseText } = err as { authenticationFailed?: boolean; responseText?: string };
+      // responseText is Gmail's own reason (e.g. "Invalid credentials"); it holds no secret
+      const reason = responseText ? ` (réponse de Gmail : ${responseText.slice(0, 160)})` : '';
+      res.status(503).json({ error: authenticationFailed ? `Gmail refuse la connexion : vérifier MAIL_USER et MAIL_APP_PASSWORD${reason}` : 'Boîte mail injoignable' });
     } finally {
       await client.logout().catch(() => undefined);
     }
