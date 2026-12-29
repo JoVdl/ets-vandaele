@@ -4,6 +4,7 @@ import { addMonths, endOfMonth, format, startOfMonth } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
+import { loadSuiviConfig } from '../../lib/suiviConfig';
 import { fetchSessionsBetween } from '../../hooks/useSuiviSessions';
 import { useSaisies, useToday } from '../../hooks/useMetier';
 import { feuille, hhmm, lundiDe, parSemaine, TYPES_HEURES, type JourHeures, type SaisieHeures, type TypeHeures } from '../../lib/heures';
@@ -20,7 +21,7 @@ const jourFr = (d: string, f = 'EEEE d') => format(new Date(`${d}T12:00:00`), f,
 export default function HeuresView() {
   const today = useToday();
   const [mois, setMois] = useState(() => startOfMonth(new Date()));
-  const [nom, setNom] = useState('Salarié');
+  const [nom, setNom] = useState('');
   const [reglages, setReglages] = useState<Reglages>({ pauseMin: 0 });
   const [regler, setRegler] = useState(false);
   const [saisir, setSaisir] = useState<{ date: string; saisie?: SaisieHeures } | null>(null);
@@ -29,7 +30,7 @@ export default function HeuresView() {
   const debut = iso(mois), fin = iso(endOfMonth(mois)), d0 = lundiDe(debut), d1 = plusJours(lundiDe(fin), 6);
   const [data, setData] = useState<{ cle: string; sessions: SuiviSession[]; erreur?: boolean }>({ cle: '', sessions: [] });
 
-  useEffect(() => onSnapshot(doc(db, 'config', 'suivi'), s => { if (s.data()?.salarieName) setNom(s.data()!.salarieName); }, () => undefined), []);
+  useEffect(() => { loadSuiviConfig().then(c => { if (c.salarieName) setNom(c.salarieName); }); }, []);
   useEffect(() => onSnapshot(doc(db, 'config', 'heures'), s => { const x = s.data(); if (x) setReglages({ pauseMin: x.pauseMin ?? 0, comptable: x.comptable }); }, () => undefined), []);
   useEffect(() => {
     let stale = false;
@@ -54,7 +55,7 @@ export default function HeuresView() {
   const corps = `Bonjour,\n\nVoici les heures de ${nom} pour ${titre} :\n\n${duMois.filter(j => j.travail || j.absence).map(j => `${jourFr(j.date, 'EEE d')} : ${j.travail ? hhmm(j.travail) : ''}${j.absence ? ` ${j.saisies.filter(s => !TYPES_HEURES[s.type].travail).map(s => TYPES_HEURES[s.type].label.toLowerCase()).join(', ')} ${hhmm(j.absence)}` : ''}`.trimEnd()).join('\n')}\n\nTotal : ${hhmm(total)}\nHeures à +25 % : ${hhmm(sup25)}, à +50 % : ${hhmm(sup50)} (à valider)\n\nCordialement,\nETS Vandaele Marcel et Fils`;
 
   return (
-    <Page title="Heures" subtitle={`Feuille de ${nom} pour la paie`} icon={Clock} tone="teal"
+    <Page title="Heures" subtitle={nom ? `Feuille de ${nom} pour la paie` : 'Feuille pour la paie'} icon={Clock} tone="teal"
       actions={<><Button kind="soft" icon={SlidersHorizontal} aria-label="Réglages" onClick={() => setRegler(true)} /><Button kind="primary" icon={Plus} onClick={() => setSaisir({ date: today >= debut && today <= fin ? today : debut })}>Heures</Button></>}
       toolbar={<div className="flex items-center gap-2"><Button kind="soft" icon={ChevronLeft} aria-label="Mois précédent" onClick={() => setMois(m => addMonths(m, -1))} /><p className="font-bold text-lg min-w-[150px] text-center first-letter:uppercase">{titre}</p><Button kind="soft" icon={ChevronRight} aria-label="Mois suivant" onClick={() => setMois(m => addMonths(m, 1))} /></div>}>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
