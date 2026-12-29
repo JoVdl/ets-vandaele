@@ -232,7 +232,7 @@ export default function ChantierDetailView({ chantier, sessions, isDragage, volu
 
       <div className="flex-1 overflow-y-auto">
 
-        {isPatron && <BillingPanel chantier={chantier} sessions={sessions} liveMinutes={liveMinutes} />}
+        {isPatron && <BillingPanel chantier={chantier} sessions={sessions} liveMinutes={liveMinutes} volumeOf={isDragage ? volumeOf : undefined} />}
         {isDragage && <FuelPanel chantierId={chantier.id} sessions={sessions} />}
 
         {/* Map */}

@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getFirestore } from 'firebase/firestore';
+import { initializeFirestore, connectFirestoreEmulator } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 
 const firebaseConfig = {
@@ -12,5 +12,8 @@ const firebaseConfig = {
 };
 
 export const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app);
+// Empty optional fields (undefined) are dropped instead of making the whole write fail
+export const db = initializeFirestore(app, { ignoreUndefinedProperties: true });
+// Test builds only (VITE_EMULATOR=1): local database, never the real one
+if (import.meta.env.VITE_EMULATOR) connectFirestoreEmulator(db, '127.0.0.1', 8080);
 export const storage = getStorage(app);

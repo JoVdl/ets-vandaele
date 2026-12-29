@@ -5,7 +5,7 @@ import type { Materiel } from '../types/materiel';
 
 const COL = 'materiel';
 
-// Firestore rejects undefined values: drop them before writing.
+// Top-level empty fields are left as they are in the record
 function clean<T extends object>(o: T): Record<string, unknown> {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 }

@@ -21,7 +21,7 @@ messaging.onBackgroundMessage(payload => {
   const body  = payload.notification?.body  ?? '';
   self.registration.showNotification(title, {
     body,
-    icon: '/ets-vandaele/favicon.svg',
+    icon: '/ets-vandaele/icon-192.png',
     tag:  'ets-chantier',
   });
 });

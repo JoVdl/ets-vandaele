@@ -33,6 +33,15 @@ export interface MaterielTache {
   fait: boolean;
 }
 
+export interface Entretien {
+  id: string;
+  libelle: string;            // "Vidange moteur"
+  toutesLesH?: number;
+  tousLesMois?: number;
+  dernierLe: string;          // yyyy-MM-dd
+  dernierH: number;           // hour meter at that time
+}
+
 export interface Materiel {
   id: string;
   nom: string;
@@ -49,4 +58,6 @@ export interface Materiel {
   specs?: Record<string, string>; // poids, largeur, etc.
   journal: MaterielJournal[];
   taches: MaterielTache[];
+  entretiens?: Entretien[];
+  ordre?: number;             // position chosen by dragging, inside its family
 }

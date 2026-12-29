@@ -1,3 +1,4 @@
+import PopSelect from './ui/PopSelect';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Dialog } from '@headlessui/react';
 import { X, Trash2, CheckCircle, MapPin, Loader2, AlertTriangle, Lock, LockOpen, HardHat, Copy, Receipt, LocateFixed, Paperclip } from 'lucide-react';
@@ -253,7 +254,7 @@ export default function ChantierModal({ isOpen, onClose, chantier, defaultDateDe
               </label>
               <label className="block">
                 <span className="text-[10px] font-medium text-slate-500 uppercase tracking-wide">Client</span>
-                <input value={form.client ?? ''} onChange={e => set('client', e.target.value)}
+                <input list="planning-clients" value={form.client ?? ''} onChange={e => set('client', e.target.value)}
                   className="mt-0.5 w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
               </label>
             </div>
@@ -320,25 +321,14 @@ export default function ChantierModal({ isOpen, onClose, chantier, defaultDateDe
 
             {/* Type & Status */}
             <div className="grid grid-cols-2 gap-2">
-              <label className="block">
+              <div>
                 <span className="text-[10px] font-medium text-slate-500 uppercase tracking-wide">Type</span>
-                <select value={form.type} onChange={e => set('type', e.target.value as ChantierType)}
-                  className="mt-0.5 w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
-                  {Object.entries(CHANTIER_TYPES).map(([k, v]) => (
-                    <option key={k} value={k}>{v.label}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
+                <div className="mt-0.5"><PopSelect<ChantierType> block label="Type" value={form.type} onChange={v => set('type', v)} options={(Object.keys(CHANTIER_TYPES) as ChantierType[]).map(k => ({ value: k, label: CHANTIER_TYPES[k].label, dot: CHANTIER_TYPES[k].color }))} /></div>
+              </div>
+              <div>
                 <span className="text-[10px] font-medium text-slate-500 uppercase tracking-wide">Statut</span>
-                <select value={form.status} onChange={e => set('status', e.target.value as ChantierStatus)}
-                  className="mt-0.5 w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
-                  <option value="potentiel">Potentiel</option>
-                  <option value="confirme">Confirmé</option>
-                  <option value="refuse">Refusé</option>
-                  <option value="annule">Annulé</option>
-                </select>
-              </label>
+                <div className="mt-0.5"><PopSelect<ChantierStatus> block label="Statut" value={form.status} onChange={v => set('status', v)} options={[{ value: 'potentiel', label: 'Potentiel', dot: '#F59E0B' }, { value: 'confirme', label: 'Confirmé', dot: '#22C55E' }, { value: 'refuse', label: 'Refusé', dot: '#EF4444' }, { value: 'annule', label: 'Annulé', dot: '#94A3B8' }]} /></div>
+              </div>
             </div>
 
             {/* État d'avancement */}
@@ -689,15 +679,10 @@ export default function ChantierModal({ isOpen, onClose, chantier, defaultDateDe
 
               {meta.hasPrepBassin && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-200">
-                  <label className="block">
+                  <div>
                     <span className="text-xs text-slate-500">Pelle prépa bassin</span>
-                    <select value={form.pellePrepaBassin ?? '8t'}
-                      onChange={e => set('pellePrepaBassin', e.target.value as '8t' | '16t')}
-                      className="mt-0.5 w-full px-2 py-1.5 border border-slate-200 rounded-lg text-sm bg-white">
-                      <option value="8t">8t</option>
-                      <option value="16t">16t</option>
-                    </select>
-                  </label>
+                    <div className="mt-0.5"><PopSelect<'8t' | '16t'> block label="Pelle" value={form.pellePrepaBassin ?? '8t'} onChange={v => set('pellePrepaBassin', v)} options={[{ value: '8t', label: '8 t' }, { value: '16t', label: '16 t' }]} /></div>
+                  </div>
                   <label className="block">
                     <span className="text-xs text-slate-500">Jours de prépa</span>
                     <input type="number" min="0" value={form.nombreJoursPrepa ?? 0}

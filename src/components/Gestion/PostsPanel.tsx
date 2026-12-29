@@ -1,155 +1,110 @@
 import { useMemo, useState } from 'react';
-import { Trash2, Check, Send, ImagePlus, X } from 'lucide-react';
+import { Trash2, Check, Copy, ImagePlus, X, Megaphone, Share2 } from 'lucide-react';
 import { format } from 'date-fns';
-import Segmented from '../ui/Segmented';
+import { fr } from 'date-fns/locale';
 import { usePosts, PLATEFORMES, type Post, type StatutPost } from '../../hooks/usePosts';
+import { useChantiers } from '../../hooks/useChantiers';
+import { useToday } from '../../hooks/useMetier';
 import { uploadPostImage } from '../../lib/storage';
-import { scheduleOnMetricool } from '../../lib/dashboardApi';
+import { CHANTIER_TYPES } from '../../lib/constants';
+import { getEffectiveEtat } from '../../lib/etat';
+import type { Chantier } from '../../types';
+import Segmented from '../ui/Segmented';
+import ReseauxWidget from '../Dashboard/ReseauxWidget';
+import { attempt, Button, ConfirmButton, Empty, FIELD, MUTED, Pill, Section, toast, toastError } from '../ui/kit';
 
-const STATUTS: { key: StatutPost; label: string }[] = [
-  { key: 'brouillon', label: 'Brouillon' }, { key: 'a_valider', label: 'À valider' },
-  { key: 'programme', label: 'Programmé' }, { key: 'publie', label: 'Publié' },
-];
-const SUIVANT: Partial<Record<StatutPost, { to: StatutPost; label: string }>> = {
-  brouillon: { to: 'a_valider', label: 'Prêt à valider' },
-  a_valider: { to: 'programme', label: 'Valider' },
-  programme: { to: 'publie', label: 'Marquer publié' },
+const STATUTS: Record<StatutPost, { label: string; tone: 'gray' | 'orange' | 'blue' | 'green'; suivant?: { to: StatutPost; label: string } }> = {
+  brouillon: { label: 'Brouillon', tone: 'gray', suivant: { to: 'programme', label: 'Prêt à publier' } },
+  a_valider: { label: 'À valider', tone: 'orange', suivant: { to: 'programme', label: 'Prêt à publier' } },
+  programme: { label: 'Prêt', tone: 'blue', suivant: { to: 'publie', label: 'Publié' } },
+  publie: { label: 'Publié', tone: 'green' },
+};
+const TAGS: Partial<Record<Chantier['type'], string>> = {
+  curage_aspiration: '#curage #drague #étang #zoneshumides', curage_mecanique: '#curage #pelleteuse #étang #fossé', faucardage: '#faucardage #rivière #milieuxaquatiques',
+  broyage_chenillette_sans: '#broyage #marais #zoneshumides', broyage_chenillette_avec: '#broyage #marais #zoneshumides', broyage_forestier: '#broyageforestier #entretien', defenses_berges: '#berges #géniecologique #rivière',
 };
 
-// Starting points for an earthworks company; the text is edited before saving.
-const IDEES = [
-  'Chantier en cours : où en est-on cette semaine ? [lieu], [avancement].',
-  'Avant / après : la zone curée sur [lieu], le résultat en photos.',
-  'Notre équipe et nos engins sur le terrain aujourd\'hui.',
-  'Recrutement : nous recherchons [poste] pour renforcer l\'équipe.',
-];
+// Draft texts made from the real jobs; brackets are left for what only the patron knows
+function idees(chantiers: Chantier[]): { titre: string; texte: string }[] {
+  const ok = chantiers.filter(c => c.status === 'confirme');
+  const cours = ok.find(c => getEffectiveEtat(c) === 'en_cours');
+  const fini = ok.filter(c => getEffectiveEtat(c) === 'termine').sort((a, b) => b.dateFin.localeCompare(a.dateFin))[0];
+  const venir = ok.filter(c => getEffectiveEtat(c) === 'a_venir').sort((a, b) => a.dateDebut.localeCompare(b.dateDebut))[0];
+  const t = (c: Chantier) => CHANTIER_TYPES[c.type]?.label.toLowerCase() ?? 'travaux';
+  const lieu = (c: Chantier) => c.lieu || c.adresse?.split(',').pop()?.trim() || '[lieu]';
+  return [
+    ...(cours ? [{ titre: `En ce moment : ${cours.nom}`, texte: `Chantier de ${t(cours)} en cours à ${lieu(cours)}.\n\n[Ce qu'on voit sur la photo, l'avancement.]\n\n${TAGS[cours.type] ?? '#travaux'} #Vandaele` }] : []),
+    ...(fini ? [{ titre: `Avant / après : ${fini.nom}`, texte: `Avant / après : chantier de ${t(fini)} terminé à ${lieu(fini)}.\n\n[Le résultat, ce que ça change pour le site.]\n\nUn étang, un fossé ou des berges à remettre en état ? Contactez-nous : curagevandaele.fr\n\n${TAGS[fini.type] ?? '#travaux'} #Vandaele` }] : []),
+    ...(venir ? [{ titre: `Bientôt : ${venir.nom}`, texte: `Prochain départ : chantier de ${t(venir)} à ${lieu(venir)}.\n\n[Les engins qui partent, la préparation.]\n\n${TAGS[venir.type] ?? '#travaux'} #Vandaele` }] : []),
+    { titre: 'Un engin à la loupe', texte: 'Zoom sur [engin] : [poids, largeur, ce qu\'il sait faire là où les autres ne passent pas].\n\n#matériel #TP #zoneshumides #Vandaele' },
+    { titre: 'Conseil', texte: 'Pourquoi curer un étang ? [Vase, eau qui verdit, poissons qui manquent d\'oxygène : les signes à surveiller.]\n\n#étang #curage #conseil #Vandaele' },
+  ];
+}
 
 export default function PostsPanel() {
   const { items, add, update, remove } = usePosts();
-  const [filtre, setFiltre] = useState<StatutPost | 'tous'>('tous');
+  const { chantiers } = useChantiers();
+  const today = useToday();
+  const [vue, setVue] = useState<'encours' | 'publies'>('encours');
   const [texte, setTexte] = useState('');
   const [plates, setPlates] = useState<string[]>(['Facebook', 'Instagram']);
   const [date, setDate] = useState('');
-  const [image, setImage] = useState<{ url: string; storagePath: string; name: string } | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ id: string; text: string; ok: boolean } | null>(null);
+  const [image, setImage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const suggestions = useMemo(() => idees(chantiers), [chantiers]);
+  const visibles = items.filter(p => (p.statut === 'publie') === (vue === 'publies')).sort((a, b) => (vue === 'publies' ? -1 : 1) * (a.date ?? '9999').localeCompare(b.date ?? '9999'));
 
-  const visibles = useMemo(() => items
-    .filter(p => filtre === 'tous' || p.statut === filtre)
-    .sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999')), [items, filtre]);
-
-  const choisirImage = async (file: File | undefined) => {
+  const choisir = async (file?: File) => {
     if (!file) return;
-    setBusy('image');
-    try {
-      const up = await uploadPostImage(file);
-      setImage({ ...up, name: file.name });
-    } catch {
-      setMsg({ id: 'form', text: 'Envoi de la photo impossible. Réessayez.', ok: false });
-    } finally { setBusy(null); }
+    setBusy(true);
+    try { setImage((await uploadPostImage(file)).url); } catch { toastError('Envoi de la photo impossible'); } finally { setBusy(false); }
   };
-
   const enregistrer = async () => {
-    if (!texte.trim()) return;
-    setBusy('save');
-    try {
-      await add({
-        texte: texte.trim(), plateformes: plates, date: date || undefined,
-        media: image ? [image.url] : undefined, statut: 'brouillon', creeLe: new Date().toISOString(),
-      });
-      setTexte(''); setDate(''); setImage(null);
-    } finally { setBusy(null); }
+    const ok = await attempt(() => add({ texte: texte.trim(), plateformes: plates, date: date || undefined, media: image ? [image] : undefined, statut: 'brouillon', creeLe: new Date().toISOString() }), 'Post enregistré');
+    if (ok) { setTexte(''); setDate(''); setImage(null); setVue('encours'); }
   };
-
-  const envoyerMetricool = async (p: Post) => {
-    if (!p.date) { setMsg({ id: p.id, text: 'Indiquez une date avant d\'envoyer.', ok: false }); return; }
-    setBusy(p.id); setMsg(null);
+  // Text and photo in one go through the phone's share sheet, else the text is copied
+  const partager = async (p: Post) => {
     try {
-      const r = await scheduleOnMetricool({ texte: p.texte, plateformes: p.plateformes, date: p.date, media: p.media });
-      await update(p.id, { metricoolId: r.id ?? 'envoyé' });
-      setMsg({ id: p.id, text: 'Envoyé à Metricool : validez-le dans l\'application Metricool.', ok: true });
-    } catch (e) {
-      setMsg({ id: p.id, text: e instanceof Error ? e.message : 'Envoi impossible', ok: false });
-    } finally { setBusy(null); }
+      const files: File[] = [];
+      if (p.media?.[0]) { try { const b = await (await fetch(p.media[0])).blob(); files.push(new File([b], 'photo.jpg', { type: b.type })); } catch { /* photo kept in the app only */ } }
+      await navigator.clipboard?.writeText(p.texte).catch(() => undefined);
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) { await navigator.share(files.length && navigator.canShare?.({ files }) ? { files, text: p.texte } : { text: p.texte }); return; }
+      toast('Texte copié, colle-le dans ton réseau');
+    } catch { /* the person closed the share sheet */ }
   };
-
-  const togglePlate = (p: string) => setPlates(prev => prev.includes(p) ? prev.filter(x => x !== p) : [...prev, p]);
-  const needsImage = plates.some(p => p === 'Instagram' || p === 'TikTok');
-
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl bg-white/[0.05] p-3 space-y-2.5">
-        <p className="text-xs text-slate-400">Idées à adapter</p>
-        <div className="flex flex-wrap gap-1.5">
-          {IDEES.map(i => (
-            <button key={i} onClick={() => setTexte(i)} className="text-left text-[11px] px-2.5 py-1.5 rounded-full bg-white/[0.07] text-slate-200 hover:bg-white/15">
-              {i.length > 48 ? i.slice(0, 48) + '…' : i}
-            </button>
-          ))}
+      <Section title="Nouveau post">
+        <div className="flex gap-1.5 overflow-x-auto pb-2 -mx-1 px-1">{suggestions.map(i => <button key={i.titre} onClick={() => setTexte(i.texte)} className="flex-shrink-0 text-xs font-medium px-3 py-1.5 rounded-full bg-[#FF2D55]/10 text-[#A8123A]">{i.titre}</button>)}</div>
+        <textarea value={texte} onChange={e => setTexte(e.target.value)} rows={texte ? 7 : 3} placeholder="Choisis une idée ou écris ton texte" className={`${FIELD} leading-relaxed`} />
+        {image && <div className="relative mt-2 w-32"><img src={image} alt="" className="w-32 h-24 object-cover rounded-xl" /><button aria-label="Retirer la photo" onClick={() => setImage(null)} className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/60 text-white flex items-center justify-center"><X size={13} /></button></div>}
+        <div className="flex flex-wrap items-center gap-2 mt-3">
+          {PLATEFORMES.map(p => <button key={p} aria-pressed={plates.includes(p)} onClick={() => setPlates(x => (x.includes(p) ? x.filter(y => y !== p) : [...x, p]))} className={`px-3 py-1.5 rounded-full text-xs font-semibold ${plates.includes(p) ? 'bg-[#1C1C1E] text-white' : 'bg-black/[0.06]'}`}>{p}</button>)}
+          <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/[0.06] text-xs font-semibold cursor-pointer"><ImagePlus size={14} />{busy ? 'Envoi…' : 'Photo'}<input type="file" accept="image/*" className="hidden" onChange={e => { choisir(e.target.files?.[0]); e.target.value = ''; }} /></label>
+          <input type="date" aria-label="Date de publication" min={today} value={date} onChange={e => setDate(e.target.value)} className={`${FIELD} !w-40 !py-1.5`} />
+          <Button kind="primary" className="ml-auto" disabled={busy || !texte.trim()} onClick={enregistrer}>Enregistrer</Button>
         </div>
-        <textarea value={texte} onChange={e => setTexte(e.target.value)} rows={3} placeholder="Texte de la publication"
-          className="w-full rounded-xl bg-[#0F1C16] text-slate-100 text-sm p-2.5 border border-white/10 focus:outline-none focus:ring-1 focus:ring-emerald-400" />
-        <div className="flex flex-wrap items-center gap-2">
-          {PLATEFORMES.map(p => (
-            <button key={p} type="button" onClick={() => togglePlate(p)}
-              className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all ${plates.includes(p) ? 'bg-emerald-300 text-[#0E1914]' : 'bg-white/[0.07] text-slate-300'}`}>{p}</button>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.07] text-xs text-slate-200 cursor-pointer hover:bg-white/15">
-            <ImagePlus size={13} /> {image ? image.name : 'Ajouter une photo'}
-            <input type="file" accept="image/*" className="hidden" onChange={e => choisirImage(e.target.files?.[0])} />
-          </label>
-          {image && <button onClick={() => setImage(null)} className="p-1 text-slate-400 hover:text-white"><X size={14} /></button>}
-          <input type="date" value={date} onChange={e => setDate(e.target.value)}
-            className="ml-auto rounded-xl bg-[#0F1C16] text-slate-100 text-xs px-2.5 py-1.5 border border-white/10" />
-          <button onClick={enregistrer} disabled={busy !== null || !texte.trim()}
-            className="px-3.5 py-1.5 rounded-xl bg-emerald-400 text-[#0E1914] text-xs font-semibold disabled:opacity-40">Ajouter</button>
-        </div>
-        {needsImage && !image && <p className="text-[11px] text-amber-200">Instagram et TikTok demandent une photo ou une vidéo.</p>}
-        {msg?.id === 'form' && <p className="text-[11px] text-red-300">{msg.text}</p>}
-        <p className="text-[10px] text-slate-500">Rien n'est publié sans votre accord : Metricool vous demande de valider chaque post.</p>
-      </div>
-
-      <Segmented<StatutPost | 'tous'> size="sm" value={filtre} onChange={setFiltre}
-        options={[{ value: 'tous', label: 'Tous' }, ...STATUTS.map(s => ({ value: s.key, label: s.label }))]} />
-
-      {visibles.length === 0 && <p className="text-sm text-slate-400">Aucun post dans cette étape.</p>}
-      <ul className="space-y-2">
-        {visibles.map((p: Post) => {
-          const next = SUIVANT[p.statut];
-          const aEnvoyer = p.statut === 'programme' && !p.metricoolId;
-          return (
-            <li key={p.id} className="rounded-2xl bg-white/[0.05] p-3">
-              <div className="flex items-center gap-2 text-[11px] text-slate-400">
-                <span>{p.date ? format(new Date(p.date), 'dd/MM/yyyy') : 'Sans date'}</span>
-                <span className="text-slate-600">·</span>
-                <span className="truncate">{p.plateformes.join(', ') || '—'}</span>
-                <span className="ml-auto px-2 py-0.5 rounded-full bg-white/10 text-slate-200">{STATUTS.find(s => s.key === p.statut)?.label}</span>
-              </div>
-              {p.media?.[0] && <img src={p.media[0]} alt="" className="mt-2 w-full max-h-48 object-cover rounded-xl" />}
-              <p className="text-sm text-slate-100 whitespace-pre-wrap mt-2">{p.texte}</p>
-              {msg?.id === p.id && <p className={`text-[11px] mt-2 ${msg.ok ? 'text-emerald-200' : 'text-red-300'}`}>{msg.text}</p>}
-              <div className="flex items-center gap-2 mt-2.5 flex-wrap">
-                {next && (
-                  <button onClick={() => update(p.id, { statut: next.to })}
-                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-400/20 text-emerald-200 text-xs hover:bg-emerald-400/30">
-                    <Check size={12} /> {next.label}
-                  </button>
-                )}
-                {aEnvoyer && (
-                  <button onClick={() => envoyerMetricool(p)} disabled={busy === p.id}
-                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-sky-400/20 text-sky-200 text-xs hover:bg-sky-400/30 disabled:opacity-50">
-                    <Send size={12} /> {busy === p.id ? 'Envoi…' : 'Envoyer à Metricool'}
-                  </button>
-                )}
-                {p.metricoolId && <span className="text-[11px] text-slate-400">Dans Metricool</span>}
-                <button onClick={() => remove(p.id)} className="ml-auto p-1.5 text-slate-500 hover:text-red-300"><Trash2 size={14} /></button>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+        {plates.some(p => p === 'Instagram' || p === 'TikTok') && texte && !image && <p className={`text-xs ${MUTED} mt-2`}>Instagram et TikTok demandent une photo.</p>}
+      </Section>
+      <Segmented light value={vue} onChange={setVue} options={[{ value: 'encours', label: 'À publier' }, { value: 'publies', label: 'Publiés' }]} />
+      <Section flush>
+        {visibles.length === 0 ? <Empty icon={Megaphone} title={vue === 'encours' ? 'Aucun post en préparation' : 'Rien de publié pour l\'instant'}>{vue === 'encours' && 'Les idées ci-dessus partent de tes vrais chantiers.'}</Empty> : (
+          <ul className="divide-y divide-black/[0.07]">{visibles.map(p => { const s = STATUTS[p.statut]; return (
+            <li key={p.id} className="p-4 flex gap-3">
+              {p.media?.[0] && <img src={p.media[0]} alt="" loading="lazy" className="w-20 h-20 object-cover rounded-xl flex-shrink-0" />}
+              <div className="flex-1 min-w-0">
+                <p className="flex flex-wrap gap-1.5 mb-1.5"><Pill tone={s.tone}>{s.label}</Pill>{p.date && <Pill tone={p.statut !== 'publie' && p.date <= today ? 'orange' : 'gray'}>{format(new Date(`${p.date}T12:00`), 'EEE d MMM', { locale: fr })}</Pill>}<span className={`text-xs ${MUTED}`}>{p.plateformes.join(', ')}</span></p>
+                <p className="text-sm whitespace-pre-wrap line-clamp-5">{p.texte}</p>
+                <div className="flex flex-wrap gap-2 mt-3">
+                  {p.statut !== 'publie' && <Button icon={Share2} onClick={() => partager(p)}>Publier</Button>}
+                  {s.suivant && <Button icon={Check} onClick={() => attempt(() => update(p.id, { statut: s.suivant!.to }), s.suivant!.to === 'publie' ? 'Bravo, publié' : 'Prêt')}>{s.suivant.label}</Button>}
+                  {p.statut === 'publie' && <Button icon={Copy} onClick={() => { navigator.clipboard?.writeText(p.texte).then(() => toast('Texte copié'), () => toastError('Copie refusée')); }}>Copier</Button>}
+                  <ConfirmButton onConfirm={() => attempt(() => remove(p.id), 'Supprimé')}><Trash2 size={14} /></ConfirmButton>
+                </div>
+              </div></li>); })}</ul>)}
+      </Section>
+      <Section title="Rythme et abonnés"><ReseauxWidget /></Section>
     </div>
   );
 }

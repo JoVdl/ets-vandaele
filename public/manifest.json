@@ -1,24 +1,26 @@
 {
-  "name": "ETS Vandaele – Suivi",
+  "name": "ETS Vandaele",
   "short_name": "Vandaele",
-  "description": "Suivi chantier ETS Vandaele",
+  "description": "Gestion et suivi de chantier, ETS Vandaele",
+  "lang": "fr",
+  "id": "/ets-vandaele/",
   "start_url": "./",
-  "scope": "/ets-vandaele/",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
-  "orientation": "portrait",
+  "background_color": "#DCEBE1",
+  "theme_color": "#DCEBE1",
   "icons": [
     {
-      "src": "/favicon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "/icon-512.png",
-      "sizes": "300x98",
-      "type": "image/png"
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ]
 }

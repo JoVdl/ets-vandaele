@@ -11,17 +11,17 @@ export function PhotoView({ src, crop, fill = false, className = '' }: { src?: s
   const aspect = crop?.aspect ?? (crop ? 4 / 3 : DEFAULT_ASPECT);
   const style = fill ? undefined : { aspectRatio: String(aspect) };
   if (!src) return (
-    <div className={`${frame} bg-slate-800 flex items-center justify-center ${className}`} style={style}>
-      <Camera size={18} className="text-slate-600" />
+    <div className={`${frame} bg-[#DDE6E1] flex items-center justify-center ${className}`} style={style}>
+      <Camera size={18} className="text-[#8B9791]" />
     </div>
   );
   if (!crop) return (
-    <div className={`${frame} bg-slate-800 overflow-hidden ${className}`} style={style}>
+    <div className={`${frame} bg-[#DDE6E1] overflow-hidden ${className}`} style={style}>
       <img src={src} alt="" className="w-full h-full object-cover" />
     </div>
   );
   return (
-    <div className={`${frame} bg-slate-800 overflow-hidden relative ${className}`} style={style}>
+    <div className={`${frame} bg-[#DDE6E1] overflow-hidden relative ${className}`} style={style}>
       <img src={src} alt="" draggable={false} className="absolute max-w-none"
         style={{
           width: `${100 / crop.w}%`,

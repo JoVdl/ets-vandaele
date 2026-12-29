@@ -79,26 +79,26 @@ html, body, #root {
 .gantt-block:active { cursor: grabbing; }
 .gantt-block .resize-handle { cursor: ew-resize; }
 
-/* ── Brand theme (curagevandaele.fr): dark forest surfaces and green accents ── */
-.bg-slate-950 { background-color: #0E1914 !important; }
-.bg-slate-900 { background-color: #131F19 !important; }
-.bg-slate-800 { background-color: #1B2E25 !important; }
-.bg-slate-700 { background-color: #2F4A3F !important; }
-.bg-slate-600 { background-color: #3A5B4D !important; }
-.border-slate-800, .border-slate-700, .border-slate-600 { border-color: #2F4A3F !important; }
-.ring-slate-700, .ring-slate-800 { --tw-ring-color: #2F4A3F !important; }
-.text-slate-100 { color: #F3F7F5 !important; }
-.text-slate-200 { color: #E0EDE6 !important; }
-.text-slate-300 { color: #C9DCD2 !important; }
-.text-slate-400 { color: #8DBBA5 !important; }
-.text-slate-500 { color: #7FA895 !important; }
-.bg-emerald-600, .bg-green-600 { background-color: #4E7D68 !important; }
-.bg-emerald-700, .bg-green-700 { background-color: #3A5B4D !important; }
-.bg-emerald-500, .bg-green-500 { background-color: #56946F !important; }
-.text-emerald-400, .text-green-400 { color: #8DBBA5 !important; }
-.text-emerald-300, .text-green-300 { color: #B5D6C4 !important; }
-.hover\:bg-emerald-500:hover, .hover\:bg-green-500:hover { background-color: #56946F !important; }
-.focus\:ring-emerald-500:focus, .focus\:ring-green-500:focus { --tw-ring-color: #8DBBA5 !important; }
+/* ── Brand theme (curagevandaele.fr): dark forest surfaces and green accents ── (only on the dark screens: the light ones keep their own contrast) */
+[data-ui="dark"] .bg-slate-950 { background-color: #0E1914 !important; }
+[data-ui="dark"] .bg-slate-900 { background-color: #131F19 !important; }
+[data-ui="dark"] .bg-slate-800 { background-color: #1B2E25 !important; }
+[data-ui="dark"] .bg-slate-700 { background-color: #2F4A3F !important; }
+[data-ui="dark"] .bg-slate-600 { background-color: #3A5B4D !important; }
+[data-ui="dark"] .border-slate-800, [data-ui="dark"] .border-slate-700, [data-ui="dark"] .border-slate-600 { border-color: #2F4A3F !important; }
+[data-ui="dark"] .ring-slate-700, [data-ui="dark"] .ring-slate-800 { --tw-ring-color: #2F4A3F !important; }
+[data-ui="dark"] .text-slate-100 { color: #F3F7F5 !important; }
+[data-ui="dark"] .text-slate-200 { color: #E0EDE6 !important; }
+[data-ui="dark"] .text-slate-300 { color: #C9DCD2 !important; }
+[data-ui="dark"] .text-slate-400 { color: #8DBBA5 !important; }
+[data-ui="dark"] .text-slate-500 { color: #7FA895 !important; }
+[data-ui="dark"] .bg-emerald-600, [data-ui="dark"] .bg-green-600 { background-color: #4E7D68 !important; }
+[data-ui="dark"] .bg-emerald-700, [data-ui="dark"] .bg-green-700 { background-color: #3A5B4D !important; }
+[data-ui="dark"] .bg-emerald-500, [data-ui="dark"] .bg-green-500 { background-color: #56946F !important; }
+[data-ui="dark"] .text-emerald-400, [data-ui="dark"] .text-green-400 { color: #8DBBA5 !important; }
+[data-ui="dark"] .text-emerald-300, [data-ui="dark"] .text-green-300 { color: #B5D6C4 !important; }
+[data-ui="dark"] .hover\:bg-emerald-500:hover, [data-ui="dark"] .hover\:bg-green-500:hover { background-color: #56946F !important; }
+[data-ui="dark"] .focus\:ring-emerald-500:focus, [data-ui="dark"] .focus\:ring-green-500:focus { --tw-ring-color: #8DBBA5 !important; }
 
 /* Scale bar on the zone map: legible on the orthophoto in screenshots */
 .leaflet-control-scale-line {
@@ -111,3 +111,22 @@ html, body, #root {
   padding: 2px 6px;
   text-shadow: 0 1px 2px #000;
 }
+
+/* ── Light screens: iPad-like wallpaper, frosted tiles and dock ── */
+.ui { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', Inter, system-ui, sans-serif; color: #1C1C1E; -webkit-tap-highlight-color: transparent; }
+.ui-wall { background: radial-gradient(90% 70% at 12% 0%, #F4F8EC 0%, transparent 60%), radial-gradient(80% 80% at 100% 10%, #C3DFEA 0%, transparent 60%), linear-gradient(170deg, #DCEBE1 0%, #B4D3C2 60%, #93BDA8 100%); }
+.ui-tile { background: rgba(255,255,255,.74); -webkit-backdrop-filter: blur(24px) saturate(1.5); backdrop-filter: blur(24px) saturate(1.5); box-shadow: 0 1px 2px rgba(20,50,35,.06), 0 10px 28px -14px rgba(20,50,35,.35); }
+.ui-card { background: rgba(255,255,255,.86); box-shadow: 0 1px 2px rgba(20,50,35,.06), 0 8px 22px -14px rgba(20,50,35,.3); }
+.ui-dock { background: rgba(255,255,255,.55); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 14px 34px -14px rgba(20,50,35,.5); }
+.ui-backdrop { animation: ui-in .18s ease-out; }
+.ui-sheet { animation: ui-up .28s cubic-bezier(.2,.8,.2,1); }
+.ui-toast { animation: ui-up .22s ease-out; }
+@keyframes ui-in { from { opacity: 0 } }
+@keyframes ui-up { from { transform: translateY(28px) scale(.98); opacity: 0 } }
+.ui input::-webkit-date-and-time-value { text-align: left; }
+@media (prefers-reduced-motion: reduce) { .ui-backdrop, .ui-sheet, .ui-toast { animation: none } }
+
+/* Planning on its light theme: the pale greys were hard to read */
+html[data-ui="light"]:not(.dark) .text-slate-400 { color: #5F6E82; }
+html[data-ui="light"]:not(.dark) .text-slate-300 { color: #7D8A9C; }
+html[data-ui="light"]:not(.dark) .text-amber-500 { color: #A35A00; }

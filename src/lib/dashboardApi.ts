@@ -9,29 +9,24 @@ export function setDashboardKey(k: string): void {
   try { localStorage.setItem(KEY_NAME, k.trim()); } catch { /* storage unavailable */ }
 }
 
-export interface MailItem { from: string; subject: string; date: string; unseen: boolean }
+export interface MailItem { uid?: number; from: string; address?: string; subject: string; date: string; unseen: boolean }
+export interface MailComplet { from: string; address: string; subject: string; date: string; text: string; files: { piece: number; name: string; type: string; size: number }[] }
 export interface AgendaItem { title: string; start: string; end?: string }
 
-async function call<T>(fn: string): Promise<T> {
+async function request(fn: string, params: Record<string, string | number> = {}): Promise<Response> {
   const key = getDashboardKey();
   if (!key) throw new Error('clé non saisie');
-  const r = await fetch(`${BASE}/${fn}?key=${encodeURIComponent(key)}`);
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body.error ?? `erreur ${r.status}`);
-  return body as T;
+  const q = new URLSearchParams({ key, ...Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])) });
+  let r: Response;
+  try { r = await fetch(`${BASE}/${fn}?${q}`); } catch { throw new Error('Connexion impossible. Vérifie ton réseau.'); }
+  if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(b.error ?? `erreur ${r.status}`); }
+  return r;
 }
+const json = async <T>(fn: string, params?: Record<string, string | number>) => (await request(fn, params)).json() as Promise<T>;
 
-// Sends a prepared post to the Metricool planner (validation happens in the Metricool app)
-export async function scheduleOnMetricool(post: { texte: string; plateformes: string[]; date: string; media?: string[] }): Promise<{ id: string | null; plannerUrl: string | null }> {
-  const key = getDashboardKey();
-  if (!key) throw new Error('clé non saisie');
-  const r = await fetch(`${BASE}/metricoolSchedule?key=${encodeURIComponent(key)}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(post),
-  });
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body.error ?? `erreur ${r.status}`);
-  return body;
+export const fetchMails = (limit = 8) => json<{ items: MailItem[] }>('dashboardMails', { limit });
+export const fetchMail = (uid: number) => json<MailComplet>('dashboardMails', { uid });
+export const fetchAgenda = () => json<{ items: AgendaItem[] }>('dashboardAgenda');
+export async function fetchPiece(uid: number, f: { piece: number; name: string; type: string }): Promise<File> {
+  return new File([await (await request('dashboardMails', { uid, piece: f.piece })).arrayBuffer()], f.name, { type: f.type });
 }
-
-export const fetchMails = () => call<{ items: MailItem[] }>('dashboardMails');
-export const fetchAgenda = () => call<{ items: AgendaItem[] }>('dashboardAgenda');

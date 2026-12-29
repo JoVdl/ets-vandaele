@@ -37,6 +37,7 @@ import type { Chantier } from '../../types';
 import { INCIDENT_LABELS, HIST_PALETTE, SessionTimeline, GlobalTimeline } from './incidentUtils';
 import ChantierDetailView from './ChantierDetailView';
 import CalendarView from './CalendarView';
+import PopSelect from '../ui/PopSelect';
 
 interface Props {
   role: PinRole;
@@ -2955,15 +2956,7 @@ function MachineTypeEdit({
 
         {/* Type select */}
         <label className="block text-slate-400 text-xs uppercase tracking-wide mb-1.5">Activité</label>
-        <select
-          value={type}
-          onChange={e => setType(e.target.value)}
-          className="w-full bg-white/[0.08] border border-white/[0.10] text-white text-sm rounded-xl px-3 py-2.5 mb-4 outline-none focus:ring-2 focus:ring-green-500/60"
-        >
-          {MACHINE_TYPE_OPTIONS.map(o => (
-            <option key={o.value} value={o.value}>{o.label}</option>
-          ))}
-        </select>
+        <div className="mb-4"><PopSelect block dark label="Type de machine" value={type} onChange={setType} options={MACHINE_TYPE_OPTIONS} /></div>
 
         {/* Drague toggle */}
         <button

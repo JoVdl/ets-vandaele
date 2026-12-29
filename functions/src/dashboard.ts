@@ -1,6 +1,7 @@
 import { onRequest } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import { ImapFlow } from 'imapflow';
+import { simpleParser } from 'mailparser';
 import { parseIcs } from './ics';
 
 // Secrets: set once with `firebase functions:secrets:set <NAME>` (never in the code).
@@ -20,29 +21,60 @@ function authorized(req: { query: Record<string, unknown>; headers: Record<strin
   return key.length > 0 && key === DASHBOARD_KEY.value().trim();
 }
 
-// Latest mails in the inbox: sender, subject and date only (no bodies stored or returned)
+// Inbox, read only: nothing is stored, marked as read, moved or sent.
+//   (no parameter)      latest mails: sender, subject, date
+//   ?limit=40           longer list (50 at most)
+//   ?uid=123            one mail: text and names of its attachments
+//   ?uid=123&piece=0    one attachment, as a file
 export const dashboardMails = onRequest(
-  { region: 'europe-west1', secrets: [MAIL_USER, MAIL_APP_PASSWORD, DASHBOARD_KEY], cors: [CORS_ORIGIN], timeoutSeconds: 30 },
+  { region: 'europe-west1', secrets: [MAIL_USER, MAIL_APP_PASSWORD, DASHBOARD_KEY], cors: [CORS_ORIGIN], timeoutSeconds: 60, memory: '512MiB' },
   async (req, res) => {
     if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
     if (!authorized(req)) { res.status(403).json({ error: 'clé invalide' }); return; }
+    const uid = Number(req.query.uid) || 0;
+    const limit = Math.min(50, Math.max(1, Math.floor(Number(req.query.limit) || 8)));
     const client = new ImapFlow({
       host: 'imap.gmail.com', port: 993, secure: true,
       // Google displays the app password in groups of four: the spaces are not part of it
       auth: { user: MAIL_USER.value().trim(), pass: MAIL_APP_PASSWORD.value().replace(/\s/g, '') }, logger: false,
     });
+    client.on('error', err => console.error('imap', err)); // a dropped connection must not crash the instance
     try {
       await client.connect();
       await client.mailboxOpen('INBOX', { readOnly: true });
+      if (uid > 0) {
+        const msg = await client.fetchOne(String(uid), { source: true }, { uid: true });
+        if (!msg || !msg.source) { res.status(404).json({ error: 'Mail introuvable (déplacé ou supprimé)' }); return; }
+        const mail = await simpleParser(msg.source as Buffer);
+        const files = mail.attachments.filter(x => !x.related);
+        if (req.query.piece !== undefined) {
+          const f = files[Number(req.query.piece)];
+          if (!f) { res.status(404).json({ error: 'Pièce jointe introuvable' }); return; }
+          // never rendered as a page from this address
+          res.set('Content-Type', 'application/octet-stream');
+          res.set('X-Content-Type-Options', 'nosniff');
+          res.set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(f.filename ?? 'piece-jointe')}`);
+          res.send(f.content);
+          return;
+        }
+        const from = mail.from?.value[0];
+        res.json({
+          from: from?.name || from?.address || '', address: from?.address ?? '', subject: mail.subject ?? '(sans objet)',
+          date: mail.date?.toISOString() ?? '', text: (mail.text ?? '').trim().slice(0, 30000),
+          files: files.map((f, i) => ({ piece: i, name: f.filename ?? `pièce ${i + 1}`, type: f.contentType, size: f.size })),
+        });
+        return;
+      }
       const total = Number(client.mailbox && typeof client.mailbox === 'object' ? client.mailbox.exists ?? 0 : 0);
-      const items: { from: string; subject: string; date: string; unseen: boolean }[] = [];
+      const items: { uid: number; from: string; address: string; subject: string; date: string; unseen: boolean }[] = [];
       if (total > 0) {
-        const from = Math.max(1, total - 9);
-        for await (const msg of client.fetch(`${from}:*`, { envelope: true, flags: true })) {
+        for await (const msg of client.fetch(`${Math.max(1, total - limit - 1)}:*`, { envelope: true, flags: true })) {
           const env = msg.envelope;
           if (!env) continue;
           items.push({
+            uid: msg.uid,
             from: env.from?.[0]?.name || env.from?.[0]?.address || '',
+            address: env.from?.[0]?.address ?? '',
             subject: env.subject ?? '(sans objet)',
             date: env.date ? new Date(env.date).toISOString() : '',
             unseen: !(msg.flags?.has('\\Seen')),
@@ -50,7 +82,7 @@ export const dashboardMails = onRequest(
         }
       }
       items.sort((a, b) => b.date.localeCompare(a.date));
-      res.json({ items: items.slice(0, 8) });
+      res.json({ items: items.slice(0, limit) });
     } catch (err) {
       console.error('dashboardMails', err);
       const { authenticationFailed, responseText } = err as { authenticationFailed?: boolean; responseText?: string };

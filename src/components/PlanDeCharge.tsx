@@ -15,7 +15,8 @@ import ChantierModal from './ChantierModal';
 import ImportButton from './ImportButton';
 import MapView from './MapView';
 import CalendarView from './CalendarView';
-import FacturationView from './FacturationView';
+import { FacturesPanel } from './Factures/FacturesView';
+import PopSelect from './ui/PopSelect';
 import type { Chantier } from '../types';
 import { CHANTIER_TYPES, MONTH_FR } from '../lib/constants';
 import { reorganize, type ReorganizeMode } from '../lib/reorganize';
@@ -104,15 +105,14 @@ function computeEquipUtilization(chantiers: Chantier[], periodStart: Date, perio
   return lines;
 }
 
-export default function PlanDeCharge() {
+export default function PlanDeCharge({ openId }: { openId?: string }) {
   const { chantiers, loading, error, addChantier, updateChantier, deleteChantier, confirmChantier } = useChantiers();
 
   const [currentMonth, setCurrentMonth] = useState(new Date());
-  const [zoomPreset, setZoomPreset]     = useState<ZoomPreset>('year');
+  const [zoomPreset, setZoomPreset]     = useState<ZoomPreset>(() => (window.innerWidth < 640 ? 2 : 3)) /* the next months, whatever the time of year */;
   const [dayWidth, setDayWidth]         = useState(() => {
     const start = startOfMonth(new Date());
-    const end   = new Date(new Date().getFullYear(), 11, 31);
-    const numDays = differenceInCalendarDays(end, start) + 1;
+    const numDays = differenceInCalendarDays(endOfMonth(addMonths(start, window.innerWidth < 640 ? 1 : 2)), start) + 1;
     return Math.max(3, (window.innerWidth - GANTT_SIDEBAR) / numDays);
   });
   const [activeTab, setActiveTab]       = useState<ViewTab>('gantt');
@@ -543,6 +543,15 @@ export default function PlanDeCharge() {
     return () => document.removeEventListener('mousedown', handleClick);
   }, []);
 
+  // "#planning/<id>" opens that job, from the search or the to-do list
+  const openedRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!openId || loading || openedRef.current === openId) return;
+    const c = chantiers.find(x => x.id === openId);
+    openedRef.current = openId;
+    if (c) openEdit(c);
+  }, [openId, loading, chantiers]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // ── Auto-reorg des confirmés au démarrage si certains sont dans le passé ─────
   useEffect(() => {
     if (loading || autoReorgDone.current || !chantiers.length) return;
@@ -677,6 +686,7 @@ export default function PlanDeCharge() {
       onPointerCancel={e => onPanUp(e)}
       style={{ cursor: isPanning ? 'grabbing' : undefined, touchAction: 'pan-y pinch-zoom' }}
     >
+      <datalist id="planning-clients">{clientList.map(cl => <option key={cl} value={cl} />)}</datalist>
 
       {/* ── Battement global — desktop only (mobile badge is in the header row) ── */}
       {slackAnalysis && (
@@ -722,7 +732,7 @@ export default function PlanDeCharge() {
           <span>
             <span className="font-semibold">{autoReorgBanner.moved} chantier{autoReorgBanner.moved > 1 ? 's' : ''} confirmé{autoReorgBanner.moved > 1 ? 's' : ''}</span> repositionné{autoReorgBanner.moved > 1 ? 's' : ''} automatiquement (dates passées détectées).
             {autoReorgBanner.warnings.length > 0 && (
-              <span className="ml-1 text-amber-700"> ⚠ {autoReorgBanner.warnings.join(' — ')}</span>
+              <details className="inline text-amber-800"><summary className="inline cursor-pointer font-semibold underline decoration-dotted ml-1">{autoReorgBanner.warnings.length} hors de leur période conseillée</summary><span className="block mt-1">{autoReorgBanner.warnings.map((w, i) => <span key={i} className="block">{w.replace(/^⚠\s*/, '')}</span>)}</span></details>
             )}
           </span>
           <button onClick={() => setAutoReorgBanner(null)} className="ml-auto flex-shrink-0 opacity-60 hover:opacity-100 transition-opacity">✕</button>
@@ -733,7 +743,7 @@ export default function PlanDeCharge() {
       <div className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 flex-shrink-0">
 
         {/* Row 1 — Title + CA (desktop) + actions */}
-        <div className="flex items-center gap-2 px-3 sm:px-6 py-2 sm:py-3 border-b border-slate-100 dark:border-slate-700/50">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-3 sm:px-6 py-2 sm:py-3 border-b border-slate-100 dark:border-slate-700/50">
           {/* Logo + title */}
           <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
             <a href="#"
@@ -745,7 +755,7 @@ export default function PlanDeCharge() {
               <BarChart2 size={14} className="text-white" />
             </div>
             <div>
-              <h1 className="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100">Plan de charge</h1>
+              <h1 className="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100">Planning</h1>
               <p className="text-[10px] text-slate-400 hidden sm:block">ETS Vandaele</p>
             </div>
           </div>
@@ -769,7 +779,7 @@ export default function PlanDeCharge() {
           <div className="flex-1 min-w-0" />
 
           {/* CA summary — desktop only, scoped to current period */}
-          <div className="hidden sm:flex items-center gap-4">
+          <div className="hidden sm:flex items-center gap-4 whitespace-nowrap overflow-x-auto max-w-full">
             {/* Period label as context */}
             <div className="text-right">
               <p className="text-[9px] text-slate-300 uppercase tracking-wide mb-0.5">{periodLabel}</p>
@@ -867,24 +877,15 @@ export default function PlanDeCharge() {
           </div>
 
           {/* Desktop action buttons */}
-          <div className="hidden sm:flex items-center gap-2">
+          <div className="hidden sm:flex flex-wrap items-center gap-2 w-full">
+            <button onClick={() => openNew()}
+              className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-full hover:bg-blue-700 transition-colors">
+              <Plus size={15} /> Nouveau chantier
+            </button>
             {/* Client filter */}
             {clientList.length > 0 && (
               <div className="flex items-center gap-1">
-                <select
-                  value={clientFilter}
-                  onChange={e => setClient(e.target.value)}
-                  className={`text-xs font-medium rounded-lg border px-2 py-1.5 outline-none cursor-pointer transition-colors ${
-                    clientFilter
-                      ? 'bg-indigo-600 text-white border-indigo-500'
-                      : 'bg-white dark:bg-slate-700 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600'
-                  }`}
-                >
-                  <option value="">Tous les clients</option>
-                  {clientList.map(cl => (
-                    <option key={cl} value={cl}>{cl}</option>
-                  ))}
-                </select>
+                <PopSelect label="Client" value={clientFilter} onChange={setClient} options={[{ value: '', label: 'Tous les clients' }, ...clientList.map(cl => ({ value: cl, label: cl }))]} />
               </div>
             )}
             <div className="flex rounded-lg border border-slate-200 dark:border-slate-600 overflow-hidden text-xs">
@@ -914,15 +915,8 @@ export default function PlanDeCharge() {
                 ? <><Loader2 size={14} className="animate-spin"/> {geocoding.done}/{geocoding.total}</>
                 : <><MapPin size={14}/> Géolocaliser</>}
             </button>
-            <div className="flex items-center rounded-lg overflow-hidden border border-violet-600">
-              <select
-                value={reorganizeMode}
-                onChange={e => setReorganizeMode(e.target.value as ReorganizeMode)}
-                className="text-xs font-medium bg-violet-50 text-violet-700 px-2 py-1.5 border-none outline-none cursor-pointer">
-                <option value="potentiel">Potentiels</option>
-                <option value="confirme">Confirmés</option>
-                <option value="all">Tous</option>
-              </select>
+            <div className="flex items-center gap-1.5">
+              <PopSelect<ReorganizeMode> label="À réorganiser" value={reorganizeMode} onChange={setReorganizeMode} options={[{ value: 'potentiel', label: 'Les potentiels' }, { value: 'confirme', label: 'Les confirmés' }, { value: 'all', label: 'Tous' }]} />
               <div className="flex items-center">
                 <button
                   onClick={handleReorganize}
@@ -945,10 +939,6 @@ export default function PlanDeCharge() {
                 </button>
               </div>
             </div>
-            <button onClick={() => openNew()}
-              className="flex items-center gap-1.5 px-4 py-1.5 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors">
-              <Plus size={15} /> Nouveau chantier
-            </button>
           </div>
 
           {/* Mobile: + button + menu (tabs are in Row 2 below) */}
@@ -1315,7 +1305,7 @@ export default function PlanDeCharge() {
         })()}
 
         {/* Navigation + zoom + tabs — always desktop, toggled on mobile */}
-        <div className={`items-center gap-1.5 sm:gap-3 px-3 sm:px-6 py-2 ${showNav ? 'flex' : 'hidden sm:flex'}`}>
+        <div className={`flex-wrap items-center gap-1.5 sm:gap-x-3 sm:gap-y-2 px-3 sm:px-6 py-2 ${showNav ? 'flex' : 'hidden sm:flex'}`}>
           {/* Prev / Today / Next */}
           <div className="flex items-center gap-0.5 sm:gap-1">
             <button onClick={prevPeriod} className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors">
@@ -1493,6 +1483,7 @@ export default function PlanDeCharge() {
               { key: 'gantt',        icon: <BarChart2 size={13}/>,    label: 'Gantt' },
               { key: 'carte',        icon: <Map size={13}/>,           label: 'Carte' },
               { key: 'calendrier',   icon: <CalendarDays size={13}/>,  label: 'Calendrier' },
+              { key: 'liste',        icon: <List size={13}/>,          label: 'Liste' },
               { key: 'facturation',  icon: <Receipt size={13}/>,       label: 'Facturation' },
             ] as const).map(({ key, icon, label }) => (
               <button key={key} onClick={() => setActiveTab(key)}
@@ -1548,7 +1539,7 @@ export default function PlanDeCharge() {
         />
       ) : activeTab === 'facturation' ? (
         /* ── Facturation ─────────────────────────────────────────────── */
-        <FacturationView chantiers={chantiers} onClickChantier={openEdit} onUpdateChantier={updateChantier} />
+        <div className="ui ui-wall flex-1 overflow-y-auto p-4 sm:p-6"><div className="mx-auto max-w-[1400px]"><FacturesPanel chantiers={chantiers} loading={loading} onUpdateChantier={updateChantier} onOpenChantier={openEdit} /></div></div>
       ) : (
         /* ── Liste mobile ──────────────────────────────────────────────── */
         <div className="flex-1 overflow-y-auto px-3 py-2 space-y-2 bg-slate-50 dark:bg-slate-900">

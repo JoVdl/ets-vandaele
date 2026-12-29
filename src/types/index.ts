@@ -26,6 +26,17 @@ export interface ChantierDocument {
   uploadedAt: string;
 }
 
+export interface Facture {
+  id: string;
+  date: string;          // yyyy-MM-dd
+  montant: number;       // € tax included; negative for a credit note
+  note?: string;
+  numero?: string;
+  echeance?: string;     // yyyy-MM-dd; 30 days after the invoice when absent
+  payeLe?: string;       // yyyy-MM-dd
+  relances?: string[];   // dates of the reminders sent
+}
+
 export interface Chantier {
   id: string;
   nom: string;
@@ -61,8 +72,11 @@ export interface Chantier {
   facturation?: {                // patron-only billing data
     tarifHoraire?: number;        // € per hour sold
     montantTotal?: number;        // € total sold (alternative to tarifHoraire)
-    factures?: { id: string; date: string; montant: number; note?: string }[];
+    // Sold by the day, billed pro rata of the hours done (all amounts before tax)
+    prorata?: { prixJourHT: number; heuresJour: number; fraisFixesHT?: number; tvaPct?: number };
+    factures?: Facture[];
   };
+  chiffrageId?: string;          // estimate this chantier was created from
 
   // Polygones délimitant les zones de travail (plusieurs zones possibles par chantier)
   polygon?: { lat: number; lng: number }[][];

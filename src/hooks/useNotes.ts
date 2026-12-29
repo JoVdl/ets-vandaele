@@ -17,7 +17,7 @@ export function useNotes() {
 
   const add = useCallback(async (texte: string) => {
     const ordre = items.length ? Math.max(...items.map(n => n.ordre)) + 1 : 0;
-    await addDoc(collection(db, COL), { texte, couleur: COULEURS_NOTE[ordre % COULEURS_NOTE.length], ordre, creeLe: new Date().toISOString() });
+    return (await addDoc(collection(db, COL), { texte, couleur: COULEURS_NOTE[ordre % COULEURS_NOTE.length], ordre, creeLe: new Date().toISOString() })).id;
   }, [items]);
   const update = useCallback(async (id: string, patch: Partial<Omit<Note, 'id'>>) => { await updateDoc(doc(db, COL, id), patch); }, []);
   const remove = useCallback(async (id: string) => { await deleteDoc(doc(db, COL, id)); }, []);

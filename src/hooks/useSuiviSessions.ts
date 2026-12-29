@@ -44,7 +44,7 @@ export function useSuiviSessions() {
 
   // ── Real-time listener — re-souscrit au retour au premier plan ──────────
   useEffect(() => {
-    const q = query(collection(db, COL), orderBy('dateDebut', 'desc'), limit(50));
+    const q = query(collection(db, COL), orderBy('dateDebut', 'desc'), limit(100));
 
     const subscribe = () => onSnapshot(q, snap => {
       setAllSessions(snap.docs.map(d => sessionFromFirestore(d.id, d.data() as Record<string, unknown>)));
@@ -155,4 +155,12 @@ export function useSuiviSessions() {
   );
 
   return { sessions, trashedSessions, saveSession, deleteSession, restoreSession, purgeSession, updateSession, syncing };
+}
+
+// Sessions started between two days (local time, both included), for the time sheet
+export async function fetchSessionsBetween(debut: string, fin: string): Promise<SuiviSession[]> {
+  const a = new Date(`${debut}T00:00:00`), b = new Date(`${fin}T00:00:00`);
+  b.setDate(b.getDate() + 1);
+  const snap = await getDocs(query(collection(db, COL), where('dateDebut', '>=', Timestamp.fromDate(a)), where('dateDebut', '<', Timestamp.fromDate(b))));
+  return snap.docs.map(d => sessionFromFirestore(d.id, d.data() as Record<string, unknown>)).filter(s => !s.deletedAt);
 }

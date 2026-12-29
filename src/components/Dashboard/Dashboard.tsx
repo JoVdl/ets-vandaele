@@ -14,25 +14,26 @@ const COLS = 24;
 const ROWS = 24;
 const GAP = 14;
 const DEFAULT_LAYOUT: Layout[] = [
-  { i: 'chantiers', x: 0, y: 0, w: 10, h: 8, minW: 6, minH: 5 },
-  { i: 'agenda', x: 10, y: 0, w: 8, h: 8, minW: 5, minH: 5 },
-  { i: 'live', x: 18, y: 0, w: 6, h: 8, minW: 4, minH: 4 },
-  { i: 'relances', x: 0, y: 8, w: 8, h: 8, minW: 5, minH: 4 },
-  { i: 'mails', x: 8, y: 8, w: 10, h: 8, minW: 5, minH: 4 },
-  { i: 'compta', x: 18, y: 8, w: 6, h: 8, minW: 4, minH: 4 },
-  { i: 'materiel', x: 0, y: 16, w: 8, h: 8, minW: 5, minH: 4 },
-  { i: 'notes', x: 8, y: 16, w: 10, h: 8, minW: 4, minH: 4 },
-  { i: 'reseaux', x: 18, y: 16, w: 6, h: 8, minW: 5, minH: 4 },
+  { i: 'actions', x: 0, y: 0, w: 8, h: 16, minW: 5, minH: 5 },
+  { i: 'chantiers', x: 8, y: 0, w: 9, h: 8, minW: 6, minH: 5 },
+  { i: 'agenda', x: 17, y: 0, w: 7, h: 8, minW: 5, minH: 5 },
+  { i: 'mails', x: 8, y: 8, w: 9, h: 8, minW: 5, minH: 4 },
+  { i: 'compta', x: 17, y: 8, w: 7, h: 8, minW: 4, minH: 4 },
+  { i: 'live', x: 0, y: 16, w: 4, h: 8, minW: 4, minH: 4 },
+  { i: 'meteo', x: 4, y: 16, w: 4, h: 8, minW: 4, minH: 4 },
+  { i: 'materiel', x: 8, y: 16, w: 5, h: 8, minW: 4, minH: 4 },
+  { i: 'notes', x: 13, y: 16, w: 6, h: 8, minW: 4, minH: 4 },
+  { i: 'reseaux', x: 19, y: 16, w: 5, h: 8, minW: 4, minH: 4 },
 ];
 
 // Bump when the grid resolution changes so older saved arrangements do not override the new defaults
-const LAYOUT_VERSION = 5;
+const LAYOUT_VERSION = 6;
 type LayoutMode = 'libre' | 'pousser';
 
 // Phone: like an iPhone home screen, two small tiles side by side then full-width ones
 const PHONE: [string, number, number][] = [
-  ['live', 12, 5], ['compta', 12, 5], ['chantiers', 24, 7], ['agenda', 24, 7], ['relances', 24, 7],
-  ['mails', 24, 8], ['materiel', 24, 7], ['notes', 24, 7], ['reseaux', 24, 7],
+  ['actions', 24, 11], ['live', 12, 6], ['meteo', 12, 6], ['chantiers', 24, 7], ['agenda', 24, 7],
+  ['compta', 24, 7], ['mails', 24, 8], ['materiel', 24, 6], ['notes', 24, 6], ['reseaux', 24, 6],
 ];
 const PHONE_LAYOUT: Layout[] = (() => {
   let x = 0, y = 0;
@@ -122,22 +123,30 @@ function useLayout() {
 }
 import { format, isSameDay } from 'date-fns';
 import { fr } from 'date-fns/locale';
-import { Radio, HardHat, Wrench, Euro, PhoneCall, CalendarDays, CalendarRange, Mail, Plus, Trash2, StickyNote, Share2, X, Inbox, SlidersHorizontal } from 'lucide-react';
-import { createPortal } from 'react-dom';
+import { Radio, HardHat, Wrench, CalendarDays, Mail, StickyNote, Share2, SlidersHorizontal, ReceiptEuro, Search, ListChecks, CloudSun, AlarmClock, Check, ChevronRight } from 'lucide-react';
 import { useChantiers } from '../../hooks/useChantiers';
 import { useLiveSessions } from '../../hooks/useLiveSessions';
 import { useMateriel } from '../../hooks/useMateriel';
 import { useRelances } from '../../hooks/useRelances';
-import { fetchAllChantierSessions } from '../../hooks/useSuiviSessions';
-import type { SuiviSession } from '../../types/suivi';
+import { usePosts } from '../../hooks/usePosts';
+import { useChiffrages, useClients, useDelai, useSessionsDe, useToday } from '../../hooks/useMetier';
 import { computeBilling } from '../../lib/billing';
 import { estimateEnd } from '../../lib/estimateEnd';
 import { etatEffectif } from '../../lib/materielStats';
 import { getEffectiveEtat } from '../../lib/etat';
+import { aTraiter, type ActionItem } from '../../lib/actions';
+import { chantiersAFacturer, lignesFactures, plusJours } from '../../lib/factures';
+import { regrouper } from '../../lib/clients';
+import { DEPOT_LAT, DEPOT_LON } from '../../lib/constants';
 import Segmented from '../ui/Segmented';
 import KeyForm from '../ui/KeyForm';
+import { Badge, eur, Kpi, MUTED, Pill, Sheet, toastError, type Tone } from '../ui/kit';
+import RelancesPanel from '../Gestion/RelancesPanel';
 import NotesWidget from './NotesWidget';
 import ReseauxWidget from './ReseauxWidget';
+import MeteoWidget from './MeteoWidget';
+import Recherche from './Recherche';
+import { APPS } from './tools';
 import { useNotes } from '../../hooks/useNotes';
 import { fetchMails, fetchAgenda, getDashboardKey, setDashboardKey, type MailItem, type AgendaItem } from '../../lib/dashboardApi';
 
@@ -183,41 +192,21 @@ function greeting(): string {
   return h < 12 ? 'Bonjour' : h < 18 ? 'Bon après-midi' : 'Bonsoir';
 }
 
-const eur = (n: number) => `${n.toLocaleString('fr-FR', { maximumFractionDigits: 0 })} €`;
-
-// Icon badge colours, from the iOS system palette
-const TONES = {
-  orange: 'from-[#FFB340] to-[#FF9500]', green: 'from-[#5DDB7C] to-[#30B853]', indigo: 'from-[#7D7AFF] to-[#5856D6]',
-  purple: 'from-[#D07BF5] to-[#AF52DE]', blue: 'from-[#4DA3FF] to-[#007AFF]', red: 'from-[#FF6961] to-[#FF3B30]',
-  yellow: 'from-[#FFDD55] to-[#FFC400]', teal: 'from-[#5AC8FA] to-[#1E9BE0]', pink: 'from-[#FF6F8E] to-[#FF2D55]',
-  gray: 'from-[#A5ADA9] to-[#7B8580]',
-} as const;
-type Tone = keyof typeof TONES;
-
-const MUTED = 'text-[#56635D]';
-const FIELD = 'min-w-0 bg-black/[0.06] text-[#1C1C1E] placeholder:text-[#6B7671] text-base sm:text-sm rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-[#0A6CFF]/40';
-
 // A widget: the tile shows the essentials, a tap opens a sheet with everything and the actions.
 // While arranging, the tile itself is the drag handle and its content is inert.
 function Card({ title, icon: Icon, children, detail, href, linkLabel, tone, count, editing }: {
-  title: string; icon: typeof Radio; children: React.ReactNode; detail: React.ReactNode;
+  title: string; icon: typeof HardHat; children: React.ReactNode; detail: React.ReactNode;
   href?: string; linkLabel?: string; tone: Tone; count?: number; editing: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
   const onTile = (e: React.MouseEvent) => {
     if (!editing && !(e.target as HTMLElement).closest('button, a, input, form')) setOpen(true);
   };
   return (
     <>
-      <section onClick={onTile} className={`dash-tile h-full rounded-[24px] p-4 flex flex-col min-h-0 text-[#1C1C1E] ${editing ? 'widget-handle cursor-move select-none touch-none' : 'cursor-pointer active:scale-[.985]'}`}>
+      <section onClick={onTile} className={`dash-tile ui-tile h-full rounded-[24px] p-4 flex flex-col min-h-0 text-[#1C1C1E] ${editing ? 'widget-handle cursor-move select-none touch-none' : 'cursor-pointer active:scale-[.985]'}`}>
         <header className="flex items-center gap-2 mb-2.5 flex-shrink-0">
-          <span className={`w-6 h-6 rounded-[7px] bg-gradient-to-b ${TONES[tone]} text-white flex items-center justify-center flex-shrink-0`}><Icon size={13} strokeWidth={2.4} /></span>
+          <Badge icon={Icon} tone={tone} size={24} />
           <h2 className="flex-1 min-w-0 text-[13px] font-semibold tracking-tight">
             <button type="button" disabled={editing} onClick={() => setOpen(true)} className="block w-full text-left truncate">{title}</button>
           </h2>
@@ -225,19 +214,7 @@ function Card({ title, icon: Icon, children, detail, href, linkLabel, tone, coun
         </header>
         <div className={`dash-fade flex-1 min-h-0 overflow-hidden ${editing ? 'pointer-events-none' : ''}`}>{children}</div>
       </section>
-      {open && createPortal(
-        <div className="dash-font dash-backdrop fixed inset-0 z-[700] bg-black/30 backdrop-blur-md flex items-end sm:items-center justify-center sm:p-6" onClick={() => setOpen(false)}>
-          <div role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()}
-            className="dash-sheet w-full sm:max-w-2xl max-h-[90vh] flex flex-col rounded-t-[28px] sm:rounded-[28px] bg-[#F6F9F7] text-[#1C1C1E] shadow-2xl">
-            <header className="flex items-center gap-3 px-5 pt-5 pb-4 flex-shrink-0">
-              <span className={`w-9 h-9 rounded-[10px] bg-gradient-to-b ${TONES[tone]} text-white flex items-center justify-center`}><Icon size={18} strokeWidth={2.2} /></span>
-              <h2 className="text-xl font-bold tracking-tight flex-1">{title}</h2>
-              {href && <a href={href} className="px-3.5 py-1.5 rounded-full bg-[#0A6CFF] text-white text-sm font-medium">{linkLabel ?? 'Ouvrir'}</a>}
-              <button onClick={() => setOpen(false)} aria-label="Fermer" className="w-9 h-9 rounded-full bg-black/[0.07] flex items-center justify-center text-[#4A5751]"><X size={17} /></button>
-            </header>
-            <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-8">{detail}</div>
-          </div>
-        </div>, document.body)}
+      {open && <Sheet title={title} icon={Icon} tone={tone} onClose={() => setOpen(false)} actions={href && <a href={href} className="px-3.5 py-2 rounded-full bg-[#0A6CFF] text-white text-sm font-semibold whitespace-nowrap">{linkLabel ?? 'Ouvrir'}</a>}>{detail}</Sheet>}
     </>
   );
 }
@@ -255,15 +232,6 @@ function Empty({ children }: { children: React.ReactNode }) {
   return <p className={`${MUTED} text-[13px]`}>{children}</p>;
 }
 
-function Stat({ value, label, tone = '' }: { value: string; label: string; tone?: string }) {
-  return (
-    <div className="flex-1 rounded-2xl bg-black/[0.04] px-3 py-3">
-      <p className={`text-xl font-bold tabular-nums tracking-tight ${tone}`}>{value}</p>
-      <p className={`text-xs ${MUTED}`}>{label}</p>
-    </div>
-  );
-}
-
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 function heure(iso: string): string {
   const d = new Date(iso);
@@ -274,23 +242,20 @@ function jour(d: Date): string {
   return isSameDay(d, new Date()) ? "Aujourd'hui" : isSameDay(d, demain) ? 'Demain' : cap(format(d, 'EEEE d MMMM', { locale: fr }));
 }
 
-const APPS: { href: string; label: string; icon: typeof Radio; tone: Tone }[] = [
-  { href: '#suivi', label: 'Suivi', icon: Radio, tone: 'orange' },
-  { href: '#planning', label: 'Planning', icon: CalendarRange, tone: 'blue' },
-  { href: '#materiel', label: 'Matériel', icon: Wrench, tone: 'gray' },
-  { href: '#gestion', label: 'Gestion', icon: Inbox, tone: 'indigo' },
-];
+const POINT = ['bg-[#E0231C]', 'bg-[#FF9500]', 'bg-[#0A6CFF]'];
+
+function AppIcon({ a: { href, label, icon: Icon, tone } }: { a: typeof APPS[number] }) {
+  return (
+    <a href={href} className="flex flex-col items-center gap-1 active:scale-90 transition-transform">
+      <span className="rounded-[13px] shadow-md"><Badge icon={Icon} tone={tone} size={48} /></span>
+      <span className="text-[11px] font-medium text-[#25332D]">{label}</span>
+    </a>
+  );
+}
 
 const GRID_CSS = `
-.dash-font { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', Inter, system-ui, sans-serif; }
-.dash-wall { background: radial-gradient(90% 70% at 12% 0%, #F4F8EC 0%, transparent 60%), radial-gradient(80% 80% at 100% 10%, #C3DFEA 0%, transparent 60%), linear-gradient(170deg, #DCEBE1 0%, #B4D3C2 60%, #93BDA8 100%); }
-.dash-tile { background: rgba(255,255,255,.74); -webkit-backdrop-filter: blur(24px) saturate(1.5); backdrop-filter: blur(24px) saturate(1.5); box-shadow: 0 1px 2px rgba(20,50,35,.06), 0 10px 28px -14px rgba(20,50,35,.35); transition: transform .2s ease, background-color .2s ease; }
+.dash-tile { transition: transform .2s ease, background-color .2s ease; }
 .dash-fade { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent); }
-.dash-dock { background: rgba(255,255,255,.5); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 14px 34px -14px rgba(20,50,35,.5); }
-.dash-backdrop { animation: dash-in .18s ease-out; }
-.dash-sheet { animation: dash-up .28s cubic-bezier(.2,.8,.2,1); }
-@keyframes dash-in { from { opacity: 0 } }
-@keyframes dash-up { from { transform: translateY(28px) scale(.98); opacity: 0 } }
 .dash-grid .react-grid-placeholder { background: rgba(10,108,255,.18) !important; border-radius: 24px; opacity: 1 !important; }
 .dash-grid .react-grid-item.react-draggable-dragging, .dash-grid .react-grid-item.resizing { z-index: 50; transition: none; }
 .dash-grid .react-grid-item.react-draggable-dragging > section { transform: scale(1.02); box-shadow: 0 28px 60px -20px rgba(20,50,35,.6); }
@@ -299,15 +264,19 @@ const GRID_CSS = `
 .dash-grid .react-resizable-handle::after { border-color: transparent !important; }
 .dash-grid .react-resizable-handle-se { width: 30px; height: 30px; }
 .dash-grid .react-resizable-handle-se::after { right: 9px; bottom: 9px; width: 11px; height: 11px; border-right: 3px solid #0A6CFF !important; border-bottom: 3px solid #0A6CFF !important; border-radius: 0 0 9px 0; }
-@media (prefers-reduced-motion: reduce) { .dash-backdrop, .dash-sheet { animation: none } .dash-tile, .dash-grid .react-grid-item { transition: none } }
+@media (prefers-reduced-motion: reduce) { .dash-tile, .dash-grid .react-grid-item { transition: none } }
 `;
 
 export default function Dashboard() {
   const { chantiers } = useChantiers();
   const { liveSessions } = useLiveSessions();
   const { items: materiel } = useMateriel();
-  const { items: relances, add: addRelance, update: updateRelance, remove: removeRelance } = useRelances();
-  const [sessionsParChantier, setSessionsParChantier] = useState<Record<string, SuiviSession[]>>({});
+  const { items: relances } = useRelances();
+  const { items: posts } = usePosts();
+  const { items: fiches } = useClients();
+  const { items: chiffrages } = useChiffrages();
+  const today = useToday();
+  const delaiDe = useDelai(fiches);
 
   const enCours = useMemo(() => chantiers.filter(c => getEffectiveEtat(c) === 'en_cours'), [chantiers]);
 
@@ -318,14 +287,8 @@ export default function Dashboard() {
     .filter(c => getEffectiveEtat(c) === 'a_venir' && c.status !== 'refuse' && c.status !== 'annule')
     .sort((a, b) => a.dateDebut.localeCompare(b.dateDebut)).slice(0, 6), [chantiers]);
 
-  // All sessions of each followed chantier (not just the 50 most recent), for billing and estimates
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all(suivis.map(async c => [c.id, await fetchAllChantierSessions(c.id)] as const))
-      .then(pairs => { if (!cancelled) setSessionsParChantier(Object.fromEntries(pairs)); })
-      .catch(() => { /* offline — keep last */ });
-    return () => { cancelled = true; };
-  }, [suivis]);
+  // All sessions of each followed chantier, for billing and estimates
+  const sessionsParChantier = useSessionsDe(suivis);
 
   const lignes = useMemo(() => enCours.map(c => {
     const ss = sessionsParChantier[c.id] ?? [];
@@ -335,46 +298,60 @@ export default function Dashboard() {
     return { c, billing, fin, pct };
   }), [enCours, sessionsParChantier]);
 
-  const factures = useMemo(() => suivis.map(c => ({ c, billing: computeBilling(c, sessionsParChantier[c.id] ?? []) })), [suivis, sessionsParChantier]);
-  const totaux = useMemo(() => factures.reduce((a, l) => ({
-    facturable: a.facturable + l.billing.facturable,
-    facture: a.facture + l.billing.facture,
-    aFacturer: a.aFacturer + l.billing.aFacturer,
-  }), { facturable: 0, facture: 0, aFacturer: 0 }), [factures]);
+  // Money: work done and not invoiced, invoices sent and not paid
+  const factures = useMemo(() => lignesFactures(chantiers, today, delaiDe), [chantiers, today, delaiDe]);
+  const facturableDe = useCallback((c: typeof chantiers[number]) => (c.facturation?.prorata && sessionsParChantier[c.id] ? computeBilling(c, sessionsParChantier[c.id]).facturable : undefined), [sessionsParChantier]);
+  const aFacturer = useMemo(() => chantiersAFacturer(chantiers, today, facturableDe), [chantiers, today, facturableDe]);
+  const argent = useMemo(() => ({
+    facturer: aFacturer.reduce((a, x) => a + x.reste, 0),
+    retard: factures.filter(l => l.statut === 'retard').reduce((a, l) => a + l.reste, 0),
+    pointer: factures.filter(l => l.statut === 'verifier').reduce((a, l) => a + l.reste, 0),
+    attente: factures.filter(l => l.statut === 'attente').reduce((a, l) => a + l.reste, 0),
+  }), [aFacturer, factures]);
+
+  const [masques, setMasques] = useState<Record<string, string>>({});
+  useEffect(() => onSnapshot(doc(db, 'config', 'dashboard'), s => setMasques(s.data()?.masques ?? {}), () => undefined), []);
+  const actions = useMemo(() => aTraiter({ chantiers, materiel, relances, posts, chiffrages, today, facturableDe, delaiDe }).filter(a => !(masques[a.id] > today)), [chantiers, materiel, relances, posts, chiffrages, today, facturableDe, delaiDe, masques]);
+  // Hidden for a week; ids that have expired are dropped at the same time
+  const reporter = (a: ActionItem) => setDoc(doc(db, 'config', 'dashboard'), { masques: { ...Object.fromEntries(Object.entries(masques).filter(([, d]) => d > today)), [a.id]: plusJours(today, 7) } }, { mergeFields: ['masques'] }).catch(() => toastError('Report impossible. Vérifie la connexion.'));
+  const clients = useMemo(() => regrouper(chantiers, fiches, factures, today), [chantiers, fiches, factures, today]);
+  const contexte = useMemo(() => ({ chantiers, clients, materiel, today }), [chantiers, clients, materiel, today]);
 
   const nonUtil = useMemo(() => materiel.filter(m => etatEffectif(m) === 'non_utilisable'), [materiel]);
   const bloquants = useMemo(() => materiel.flatMap(m => m.taches.filter(t => !t.fait && t.bloquant).map(t => ({ m, t }))), [materiel]);
-
-  const relancesOuvertes = useMemo(() => relances.filter(r => r.statut !== 'fait')
-    .sort((a, b) => (a.dateRappel ?? '9999').localeCompare(b.dateRappel ?? '9999')), [relances]);
 
   const feeds = useFeeds();
   const { items: notes } = useNotes();
   const [editing, setEditing] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const { layout, save: saveLayout, reset: resetLayout, mode: layoutMode, setMode: setLayoutMode } = useLayout();
-  const [nouvClient, setNouvClient] = useState('');
-  const [nouvSujet, setNouvSujet] = useState('');
-  const [nouvDate, setNouvDate] = useState('');
-  const ajouterRelance = async () => {
-    if (!nouvClient.trim() || !nouvSujet.trim()) return;
-    await addRelance({ client: nouvClient.trim(), sujet: nouvSujet.trim(), dateRappel: nouvDate || undefined, statut: 'a_faire', creeLe: new Date().toISOString() });
-    setNouvClient(''); setNouvSujet(''); setNouvDate('');
-  };
-  const today = format(new Date(), 'yyyy-MM-dd');
+  const [recherche, setRecherche] = useState(false);
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setRecherche(true); } };
+    window.addEventListener('keydown', f);
+    return () => window.removeEventListener('keydown', f);
+  }, []);
   const narrow = useNarrow();
   const rowHeight = useRowHeight(scroller, narrow);
   const arranging = editing && !narrow;
   // Libre: the dropped or resized widget is clamped; push mode keeps the grid's own vertical compaction
   const onStop = (l: Layout[], _old: Layout, item: Layout) => saveLayout(layoutMode === 'libre' ? clampDropped(l, item.i) : l);
 
-  const enRetard = (r: { dateRappel?: string }) => !!r.dateRappel && r.dateRappel < today;
   const operationnels = materiel.filter(m => etatEffectif(m) === 'operationnel').length;
   const nonLus = (feeds.mails ?? []).filter(m => m.unseen).length;
-  const evenements = feeds.agenda ?? [];
-  const facturePct = totaux.facturable > 0 ? Math.min(100, (totaux.facture / totaux.facturable) * 100) : 0;
-  const texteRappel = (r: { dateRappel?: string; statut: string }) =>
-    `${r.dateRappel ? `${enRetard(r) ? 'En retard · ' : ''}${format(new Date(`${r.dateRappel}T00:00`), 'd MMM', { locale: fr })}` : 'Sans date'}${r.statut === 'en_attente' ? ' · en attente' : ''}`;
+  // Google agenda + starts and ends of the confirmed jobs over the next 7 days
+  const evenements = useMemo(() => {
+    const fin = plusJours(today, 7), dans = (d: string) => d >= today && d <= fin;
+    const ch = chantiers.filter(c => c.status === 'confirme').flatMap(c => [
+      ...(dans(c.dateDebut) ? [{ title: `Début : ${c.nom}`, start: `${c.dateDebut}T00:00:00`, chantier: true }] : []),
+      ...(dans(c.dateFin) && getEffectiveEtat(c) !== 'termine' ? [{ title: `Fin prévue : ${c.nom}`, start: `${c.dateFin}T00:00:00`, chantier: true }] : []),
+    ]);
+    const rap = relances.filter(r => r.statut !== 'fait' && r.dateRappel && dans(r.dateRappel)).map(r => ({ title: `Rappeler ${r.client}`, start: `${r.dateRappel}T00:00:00`, chantier: true }));
+    return [...(feeds.agenda ?? []).map(a => ({ ...a, chantier: false })), ...ch, ...rap].sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime());
+  }, [feeds.agenda, chantiers, relances, today]);
+  const lieuMeteo = enCours.find(c => c.latitude != null && c.longitude != null);
+  const agendaVide = <Empty>Rien de prévu dans les 7 jours</Empty>;
+  const agendaPied = (!feeds.key || feeds.agendaErr === 'clé invalide') ? <div className="mt-4"><KeyForm light error={feeds.key ? feeds.agendaErr : null} onSubmit={feeds.setKey} /></div> : feeds.agendaErr ? <p className="text-xs text-[#C4001A] mt-3">Google Agenda : {feeds.agendaErr}</p> : null;
 
   const chantierRow = ({ c, billing, fin, pct }: typeof lignes[number]) => (
     <li key={c.id} className="flex items-center gap-3 py-1.5">
@@ -417,7 +394,7 @@ export default function Dashboard() {
   );
 
   return (
-    <div className={`dash-font dash-wall fixed inset-0 flex flex-col text-[#1C1C1E] ${arranging ? 'dash-edit' : ''}`}>
+    <div className={`ui ui-wall fixed inset-0 flex flex-col text-[#1C1C1E] ${arranging ? 'dash-edit' : ''}`}>
       <style>{GRID_CSS}</style>
       <header className="px-5 sm:px-8 pt-5 pb-3 flex-shrink-0 flex flex-wrap items-center gap-3">
         <div className="flex-1 min-w-0">
@@ -434,6 +411,9 @@ export default function Dashboard() {
             <button onClick={resetLayout} className="px-3 py-1.5 rounded-full bg-white/60 text-xs font-medium">Disposition d'origine</button>
           </div>
         )}
+        {!arranging && (
+          <button onClick={() => setRecherche(true)} className="flex items-center gap-2 px-4 py-2 rounded-full bg-white/60 hover:bg-white/80 text-sm font-medium text-[#40504A]"><Search size={15} /><span className="hidden sm:inline">Rechercher</span><kbd className="hidden lg:inline text-[11px] font-sans text-[#56635D] bg-black/[0.06] rounded px-1.5 py-0.5">⌘ K</kbd></button>
+        )}
         {!narrow && (
           <button onClick={() => setEditing(e => !e)}
             className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold transition-colors ${editing ? 'bg-[#0A6CFF] text-white' : 'bg-white/60 hover:bg-white/80'}`}>
@@ -443,6 +423,7 @@ export default function Dashboard() {
       </header>
 
       <div ref={scroller} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-4 sm:px-8 pt-1 pb-28">
+        {narrow && <nav aria-label="Autres outils" className="grid grid-cols-4 gap-2 mb-4 mt-1">{APPS.slice(4).map(a => <AppIcon key={a.href} a={a} />)}</nav>}
         <GridLayout className="dash-grid" layout={narrow ? PHONE_LAYOUT : layout} cols={COLS} rowHeight={rowHeight} margin={[GAP, GAP]} containerPadding={[0, 0]}
           isDraggable={arranging} isResizable={arranging} preventCollision={false}
           compactType={!narrow && layoutMode === 'pousser' ? 'vertical' : null}
@@ -463,72 +444,49 @@ export default function Dashboard() {
             </Card>
           </div>
 
-          <div key="compta">
-            <Card title="À facturer" icon={Euro} tone="indigo" href="#suivi" linkLabel="Ouvrir le suivi" editing={arranging}
+          <div key="actions">
+            <Card title="À traiter" icon={ListChecks} tone="blue" count={actions.filter(a => a.urgence < 2).length} editing={arranging}
               detail={<>
-                <div className="flex flex-wrap gap-2 mb-4">
-                  <Stat value={eur(totaux.facturable)} label="Gagné" /><Stat value={eur(totaux.facture)} label="Facturé" /><Stat value={eur(totaux.aFacturer)} label="Reste à facturer" />
-                </div>
-                <ul className="divide-y divide-black/[0.07]">
-                  {factures.map(({ c, billing }) => (
-                    <li key={c.id} className="flex justify-between gap-3 py-2.5 text-sm"><span className="truncate">{c.nom}</span><span className="font-semibold tabular-nums whitespace-nowrap">{eur(billing.aFacturer)}</span></li>
-                  ))}
-                </ul>
-                <p className={`text-xs ${MUTED} mt-3`}>Chantiers en cours et terminés, d'après les tarifs saisis dans Suivi, Facturation. Les factures Henrri ne sont pas reliées.</p>
+                {actions.length ? <ul className="divide-y divide-black/[0.07] mb-6">{actions.map(a => (
+                  <li key={a.id} className="flex items-center gap-2 py-1">
+                    <a href={a.href} className="flex-1 min-w-0 flex items-center gap-3 py-2"><span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${POINT[a.urgence]}`} /><span className="flex-1 min-w-0"><span className="block text-[15px] font-semibold">{a.titre}</span><span className={`block text-xs ${MUTED}`}>{a.detail}</span></span><ChevronRight size={16} className="text-[#7B8580] flex-shrink-0" /></a>
+                    <button onClick={() => reporter(a)} aria-label={`Reporter d'une semaine : ${a.titre}`} title="Reporter d'une semaine" className="p-2.5 rounded-full text-[#56635D] hover:bg-black/[0.06]"><AlarmClock size={16} /></button>
+                  </li>))}</ul> : <p className={`text-sm ${MUTED} mb-6`}>Tout est à jour.</p>}
+                <h3 className="font-bold mb-2">Rappels</h3><RelancesPanel />
               </>}>
-              <p className="text-2xl font-bold tracking-tight tabular-nums truncate">{eur(totaux.aFacturer)}</p>
-              <div className="h-1.5 rounded-full bg-black/[0.08] my-2 overflow-hidden"><div className="h-full rounded-full bg-[#5856D6]" style={{ width: `${facturePct}%` }} /></div>
-              <p className={`text-xs ${MUTED} tabular-nums`}>{eur(totaux.facture)} facturés sur {eur(totaux.facturable)}</p>
+              {actions.length === 0 ? <div className="h-full flex flex-col items-center justify-center text-center gap-2"><span className="w-11 h-11 rounded-full bg-[#34C759]/20 text-[#14803A] flex items-center justify-center"><Check size={22} /></span><p className="font-semibold text-sm">Tout est à jour</p></div> : (
+                <ul>{actions.map(a => (
+                  <li key={a.id}><a href={a.href} className="flex items-start gap-2.5 py-2"><span className={`w-2 h-2 mt-1.5 rounded-full flex-shrink-0 ${POINT[a.urgence]}`} /><span className="min-w-0"><span className="block text-[13px] font-semibold leading-snug line-clamp-2">{a.titre}</span><span className={`block text-xs ${MUTED} truncate`}>{a.detail}</span></span></a></li>))}</ul>)}
             </Card>
           </div>
 
-          <div key="relances">
-            <Card title="Relances" icon={PhoneCall} tone="purple" count={relancesOuvertes.filter(enRetard).length} editing={arranging}
+          <div key="meteo">
+            <Card title="Météo" icon={CloudSun} tone="teal" editing={arranging} detail={<MeteoWidget lat={lieuMeteo?.latitude ?? DEPOT_LAT} lon={lieuMeteo?.longitude ?? DEPOT_LON} lieu={lieuMeteo?.nom ?? 'Tortefontaine'} />}>
+              <MeteoWidget compact lat={lieuMeteo?.latitude ?? DEPOT_LAT} lon={lieuMeteo?.longitude ?? DEPOT_LON} lieu={lieuMeteo?.nom ?? 'Tortefontaine'} />
+            </Card>
+          </div>
+
+          <div key="compta">
+            <Card title="Factures" icon={ReceiptEuro} tone="indigo" href="#factures" linkLabel="Ouvrir les factures" editing={arranging}
               detail={<>
-                <form onSubmit={e => { e.preventDefault(); ajouterRelance(); }} className="grid grid-cols-2 gap-2 mb-4">
-                  <input value={nouvClient} onChange={e => setNouvClient(e.target.value)} placeholder="Client" className={FIELD} />
-                  <input value={nouvSujet} onChange={e => setNouvSujet(e.target.value)} placeholder="Sujet (devis, appel…)" className={FIELD} />
-                  <input type="date" aria-label="Date de rappel" value={nouvDate} onChange={e => setNouvDate(e.target.value)} className={FIELD} />
-                  <button disabled={!nouvClient.trim() || !nouvSujet.trim()} className="flex items-center justify-center gap-1 rounded-xl bg-[#0A6CFF] text-white text-sm font-semibold disabled:opacity-40"><Plus size={14} />Ajouter</button>
-                </form>
-                {relancesOuvertes.length === 0 && <Empty>Rien à relancer</Empty>}
-                <ul className="divide-y divide-black/[0.07]">
-                  {relancesOuvertes.map(r => (
-                    <li key={r.id} className="flex items-center gap-3 py-2.5">
-                      <button onClick={() => updateRelance(r.id, { statut: 'fait' })} aria-label={`Marquer ${r.client} comme fait`} className="w-6 h-6 rounded-full border-2 border-[#9AA5A0] hover:border-[#34C759] flex-shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-semibold truncate">{r.client}</p>
-                        <p className={`text-xs ${MUTED}`}>{r.sujet}</p>
-                        <p className={`text-xs ${enRetard(r) ? 'text-[#C4001A] font-medium' : MUTED}`}>{texteRappel(r)}</p>
-                      </div>
-                      <button onClick={() => updateRelance(r.id, { statut: r.statut === 'en_attente' ? 'a_faire' : 'en_attente' })} className="text-xs font-medium text-[#0A5BD6] px-1 py-2">{r.statut === 'en_attente' ? 'Reprendre' : 'En attente'}</button>
-                      <button onClick={() => removeRelance(r.id)} aria-label="Supprimer" className="p-2 text-[#7B8580] hover:text-[#C4001A]"><Trash2 size={15} /></button>
-                    </li>
-                  ))}
-                </ul>
+                <div className="grid grid-cols-3 gap-2 mb-4"><Kpi label="À facturer" value={eur(argent.facturer)} /><Kpi label="En retard" value={eur(argent.retard)} tone={argent.retard ? 'text-[#C4001A]' : ''} /><Kpi label="En attente" value={eur(argent.attente)} /></div>
+                {lignes.some(l => l.billing.facturable > 0) && <><h3 className="text-sm font-bold mb-1">Chantiers en cours</h3><ul className="divide-y divide-black/[0.07] mb-4">{lignes.filter(l => l.billing.facturable > 0).map(({ c, billing }) => <li key={c.id} className="flex justify-between gap-3 py-2.5 text-sm"><span className="min-w-0"><span className="block font-medium truncate">{c.nom}</span><span className={`text-xs ${MUTED}`}>{eur(billing.facturable)} gagnés, {eur(billing.facture)} facturés</span></span><span className="font-semibold tabular-nums whitespace-nowrap">{billing.aFacturer < -1 ? `${eur(-billing.aFacturer)} d'avance` : eur(billing.aFacturer)}</span></li>)}</ul></>}
+                {aFacturer.length > 0 && <><h3 className="text-sm font-bold mb-1">Terminés, à facturer</h3><ul className="divide-y divide-black/[0.07]">{aFacturer.map(x => <li key={x.chantier.id} className="flex justify-between gap-3 py-2.5 text-sm"><span className="truncate">{x.chantier.nom}</span><span className="font-semibold tabular-nums">{eur(x.reste)}</span></li>)}</ul></>}
               </>}>
-              {relancesOuvertes.length === 0 ? <Empty>Rien à relancer</Empty> : (
-                <ul>
-                  {relancesOuvertes.map(r => (
-                    <li key={r.id} className="flex items-start gap-2.5 py-1.5">
-                      <button onClick={() => updateRelance(r.id, { statut: 'fait' })} aria-label={`Marquer ${r.client} comme fait`} className="w-5 h-5 mt-0.5 rounded-full border-2 border-[#9AA5A0] hover:border-[#34C759] flex-shrink-0" />
-                      <div className="min-w-0">
-                        <p className="text-[13px] truncate"><span className="font-semibold">{r.client}</span> <span className={MUTED}>{r.sujet}</span></p>
-                        <p className={`text-xs ${enRetard(r) ? 'text-[#C4001A]' : MUTED}`}>{texteRappel(r)}</p>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <p className="text-2xl font-bold tracking-tight tabular-nums truncate">{eur(argent.facturer)}</p>
+              <p className={`text-xs ${MUTED}`}>à facturer</p>
+              <div className="mt-2.5 space-y-1.5 text-[13px] tabular-nums">
+                <p className="flex justify-between gap-2"><span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-[#E0231C]" />En retard</span><b className={argent.retard ? 'text-[#C4001A]' : ''}>{eur(argent.retard)}</b></p>
+                <p className="flex justify-between gap-2"><span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-[#0A6CFF]" />En attente</span><b>{eur(argent.attente)}</b></p>
+                {argent.pointer > 0 && <p className="flex justify-between gap-2"><span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-[#FF9500]" />À pointer</span><b>{eur(argent.pointer)}</b></p>}
+              </div>
             </Card>
           </div>
 
           <div key="materiel">
             <Card title="Matériel" icon={Wrench} tone="gray" href="#materiel" linkLabel="Ouvrir le matériel" editing={arranging}
               detail={<>
-                <div className="flex gap-2 mb-4">
-                  <Stat value={String(operationnels)} label="Opérationnels" /><Stat value={String(nonUtil.length)} label="Non utilisables" /><Stat value={String(bloquants.length)} label="Réparations bloquantes" tone={bloquants.length ? 'text-[#C4001A]' : ''} />
-                </div>
+                <div className="grid grid-cols-3 gap-2 mb-4"><Kpi label="Opérationnels" value={String(operationnels)} /><Kpi label="Non utilisables" value={String(nonUtil.length)} /><Kpi label="Bloquants" value={String(bloquants.length)} tone={bloquants.length ? 'text-[#C4001A]' : ''} /></div>
                 <ul className="divide-y divide-black/[0.07]">
                   {bloquants.map(({ m, t }) => <li key={`${m.id}-${t.id}`} className="py-2.5 text-sm"><p className="font-semibold">{m.nom}</p><p className={`text-xs ${MUTED}`}>{t.texte}</p></li>)}
                 </ul>
@@ -547,35 +505,30 @@ export default function Dashboard() {
 
           <div key="agenda">
             <Card title="Agenda" icon={CalendarDays} tone="red" editing={arranging}
-              detail={<FeedBody feed={feeds} kind="agenda" empty="Rien de prévu dans les 7 jours">
+              detail={<>{evenements.length === 0 && agendaVide}
                 {evenements.map((a, i) => (
                   <div key={i}>
                     {(i === 0 || !isSameDay(new Date(a.start), new Date(evenements[i - 1].start))) && <h3 className="text-sm font-bold mt-4 first:mt-0 mb-1">{jour(new Date(a.start))}</h3>}
-                    <p className="flex gap-3 py-2 text-sm border-l-[3px] border-[#FF3B30] pl-3 mb-1.5"><span className={`w-16 tabular-nums ${MUTED}`}>{heure(a.start)}</span><span className="flex-1">{a.title}</span></p>
+                    <p className="flex items-center gap-3 py-2 text-sm"><span className={`w-2.5 h-2.5 rounded-full ${a.chantier ? 'bg-[#34C759]' : 'bg-[#FF3B30]'}`} /><span className={`w-16 tabular-nums ${MUTED}`}>{heure(a.start)}</span><span className="flex-1">{a.title}</span>{!a.chantier && <Pill>Google</Pill>}</p>
                   </div>
-                ))}
-              </FeedBody>}>
+                ))}{agendaPied}</>}>
               <div className="flex gap-4 h-full">
                 <div className="flex-shrink-0">
                   <p className="text-[11px] font-bold uppercase text-[#C4001A]">{format(new Date(), 'EEE', { locale: fr })}</p>
                   <p className="text-4xl font-light tracking-tight leading-none tabular-nums">{format(new Date(), 'd')}</p>
                 </div>
                 <div className="flex-1 min-w-0">
-                  <FeedBody feed={feeds} kind="agenda" empty="Rien de prévu dans les 7 jours">
-                    {evenements.map((a, i) => (
-                      <div key={i} className="border-l-[3px] border-[#FF3B30] pl-2.5 mb-2">
-                        <p className="text-[13px] font-medium truncate">{a.title}</p>
-                        <p className={`text-xs ${MUTED} truncate`}>{jour(new Date(a.start))} · {heure(a.start)}</p>
-                      </div>
-                    ))}
-                  </FeedBody>
+                  {evenements.length === 0 && agendaVide}
+                  {evenements.map((a, i) => (
+                    <div key={i} className="flex gap-2 mb-2"><span className={`w-2 h-2 mt-1.5 rounded-full flex-shrink-0 ${a.chantier ? 'bg-[#34C759]' : 'bg-[#FF3B30]'}`} /><div className="min-w-0"><p className="text-[13px] font-medium truncate">{a.title}</p><p className={`text-xs ${MUTED} truncate`}>{jour(new Date(a.start))}{heure(a.start) !== 'Journée' && `, ${heure(a.start)}`}</p></div></div>
+                  ))}
                 </div>
               </div>
             </Card>
           </div>
 
           <div key="notes">
-            <Card title="Notes" icon={StickyNote} tone="yellow" editing={arranging} detail={<NotesWidget />}>
+            <Card title="Notes" icon={StickyNote} tone="yellow" editing={arranging} detail={<NotesWidget ctx={contexte} />}>
               {notes.length === 0 ? <Empty>Touche pour écrire une note</Empty> : (
                 <div className="grid grid-cols-2 gap-2">
                   {notes.map(n => <p key={n.id} style={{ backgroundColor: n.couleur }} className="rounded-xl px-3 py-2 text-[13px] leading-snug line-clamp-3 min-h-[52px]">{n.texte}</p>)}
@@ -585,13 +538,13 @@ export default function Dashboard() {
           </div>
 
           <div key="reseaux">
-            <Card title="Réseaux sociaux" icon={Share2} tone="pink" href="#gestion" linkLabel="Préparer un post" editing={arranging} detail={<ReseauxWidget />}>
+            <Card title="Réseaux sociaux" icon={Share2} tone="pink" href="#gestion/reseaux" linkLabel="Préparer un post" editing={arranging} detail={<ReseauxWidget />}>
               <ReseauxWidget compact />
             </Card>
           </div>
 
           <div key="mails">
-            <Card title="Mails" icon={Mail} tone="teal" href="#gestion" linkLabel="Ouvrir la gestion" count={nonLus} editing={arranging}
+            <Card title="Mails" icon={Mail} tone="teal" href="#gestion" linkLabel="Lire et répondre" count={nonLus} editing={arranging}
               detail={<FeedBody feed={feeds} kind="mails" empty="Aucun mail"><ul className="divide-y divide-black/[0.07]">{(feeds.mails ?? []).map(mailRow)}</ul></FeedBody>}>
               <FeedBody feed={feeds} kind="mails" empty="Aucun mail"><ul>{(feeds.mails ?? []).map(mailRow)}</ul></FeedBody>
             </Card>
@@ -599,14 +552,10 @@ export default function Dashboard() {
         </GridLayout>
       </div>
 
-      <nav className="dash-dock absolute left-1/2 -translate-x-1/2 bottom-[max(14px,env(safe-area-inset-bottom))] flex gap-4 sm:gap-5 px-4 pt-2.5 pb-2 rounded-[26px]">
-        {APPS.map(({ href, label, icon: Icon, tone }) => (
-          <a key={href} href={href} className="flex flex-col items-center gap-1 active:scale-90 transition-transform">
-            <span className={`w-12 h-12 rounded-[13px] bg-gradient-to-b ${TONES[tone]} text-white flex items-center justify-center shadow-md`}><Icon size={24} strokeWidth={1.9} /></span>
-            <span className="text-[11px] font-medium text-[#25332D]">{label}</span>
-          </a>
-        ))}
+      <nav aria-label="Outils" className="ui-dock absolute left-1/2 -translate-x-1/2 bottom-[max(14px,env(safe-area-inset-bottom))] flex gap-4 px-4 pt-2.5 pb-2 rounded-[26px]">
+        {(narrow ? APPS.slice(0, 4) : APPS).map(a => <AppIcon key={a.href} a={a} />)}
       </nav>
+      {recherche && <Recherche chantiers={chantiers} clients={clients} materiel={materiel} chiffrages={chiffrages} mails={feeds.mails ?? []} notes={notes} today={today} onClose={() => setRecherche(false)} />}
     </div>
   );
 }

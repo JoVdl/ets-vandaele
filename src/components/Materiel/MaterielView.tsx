@@ -1,434 +1,255 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
-import { ArrowLeft, Plus, X, Trash2, Camera } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Search, Plus, X, Trash2, Camera, Wrench, ArrowLeft, ArrowDownUp, Check, TriangleAlert, Clock, Link2 } from 'lucide-react';
 import { format } from 'date-fns';
+import { DndContext, closestCenter, PointerSensor, TouchSensor, KeyboardSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
+import { SortableContext, rectSortingStrategy, useSortable, arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import { useMateriel } from '../../hooks/useMateriel';
-import { FAMILLES, ETATS, type FamilleMateriel, type EtatMateriel, type Materiel } from '../../types/materiel';
-import { heuresCompteur, tauxUtilisation, tachesOuvertes, etatEffectif } from '../../lib/materielStats';
+import { useToday } from '../../hooks/useMetier';
+import { FAMILLES, type FamilleMateriel, type EtatMateriel, type Entretien, type Materiel, type MaterielJournal } from '../../types/materiel';
+import { heuresCompteur, tachesOuvertes, etatEffectif } from '../../lib/materielStats';
+import { entretiensDus } from '../../lib/entretien';
+import { cleClient } from '../../lib/clients';
 import PhotoCropper from './PhotoCropper';
 import { PhotoView, type Crop } from './PhotoView';
 import Segmented from '../ui/Segmented';
+import { attempt, Button, ConfirmButton, Empty, Field, FIELD, Kpi, MUTED, num, NumInput, Page, Pill, Section, Sheet, toastError } from '../ui/kit';
 import { imageToDataUrl } from '../../lib/imageResize';
-import { PELLES_DE_DEPART, TRANSPORT_DE_DEPART, DRAGUES_DE_DEPART } from '../../lib/materielSeed';
 
 const uid = () => crypto.randomUUID();
+const ETAT: Record<EtatMateriel, { label: string; tone: 'green' | 'orange' | 'red' | 'gray' }> = {
+  operationnel: { label: 'Opérationnel', tone: 'green' }, maintenance: { label: 'En maintenance', tone: 'orange' }, panne: { label: 'En panne', tone: 'red' }, non_utilisable: { label: 'Non utilisable', tone: 'gray' },
+};
+const parOrdre = (a: Materiel, b: Materiel) => (a.ordre ?? 1e6) - (b.ordre ?? 1e6) || a.nom.localeCompare(b.nom);
+type Patch = Partial<Omit<Materiel, 'id'>>;
 
-export default function MaterielView({ onClose }: { onClose: () => void }) {
+export default function MaterielView({ id }: { id?: string }) {
   const { items, loaded, add, update, remove } = useMateriel();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-  const selected = items.find(m => m.id === selectedId) ?? null;
-
+  const today = useToday();
   const [query, setQuery] = useState('');
-  const [filtre, setFiltre] = useState<'tous' | EtatMateriel>('tous');
-  const visibles = useMemo(() => items.filter(m => {
-    if (filtre !== 'tous' && etatEffectif(m) !== filtre) return false;
-    const q = query.trim().toLowerCase();
-    if (!q) return true;
-    return [m.nom, m.marque, m.modele, String(m.annee ?? '')].filter(Boolean).join(' ').toLowerCase().includes(q);
-  }), [items, query, filtre]);
-  const nonUtilisables = useMemo(() => visibles.filter(m => etatEffectif(m) === 'non_utilisable').sort((a, b) => a.nom.localeCompare(b.nom)), [visibles]);
-  const groups = useMemo(() => (Object.keys(FAMILLES) as FamilleMateriel[]).map(f => ({
-    famille: f,
-    list: visibles.filter(m => m.famille === f && etatEffectif(m) !== 'non_utilisable').sort((a, b) => a.nom.localeCompare(b.nom)),
-  })).filter(g => g.list.length > 0), [visibles]);
-  const pellesManquantes = [...PELLES_DE_DEPART, ...TRANSPORT_DE_DEPART, ...DRAGUES_DE_DEPART].filter(p => !items.some(m => m.nom === p.nom));
-  const addPelles = async () => {
-    for (const p of pellesManquantes) {
-      await add({ ...p, journal: [], taches: [], suiviDepuis: new Date().toISOString() } as Omit<Materiel, 'id'>);
-    }
+  const [filtre, setFiltre] = useState<'tous' | 'prets' | 'reparer' | 'entretien'>('tous');
+  const [creating, setCreating] = useState(false);
+  const [ordonner, setOrdonner] = useState(false);
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), useSensor(TouchSensor, { activationConstraint: { delay: 120, tolerance: 8 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
+
+  const aFaire = (m: Materiel) => entretiensDus(m, today).some(e => e.etat !== 'ok');
+  const enPanne = (m: Materiel) => etatEffectif(m) !== 'operationnel';
+  const visibles = items.filter(m => (filtre === 'tous' || (filtre === 'prets' ? !enPanne(m) : filtre === 'reparer' ? enPanne(m) : aFaire(m)))
+    && cleClient([m.nom, m.marque, m.modele, m.annee].filter(Boolean).join(' ')).includes(cleClient(query)));
+  const groupes = (Object.keys(FAMILLES) as FamilleMateriel[]).map(f => ({ f, list: visibles.filter(m => m.famille === f).sort(parOrdre) })).filter(g => g.list.length);
+
+  const deplacer = (list: Materiel[]) => (e: DragEndEvent) => {
+    if (!e.over || e.active.id === e.over.id) return;
+    const ids = list.map(m => m.id), next = arrayMove(ids, ids.indexOf(String(e.active.id)), ids.indexOf(String(e.over.id)));
+    attempt(() => Promise.all(next.map((x, i) => (list.find(m => m.id === x)!.ordre === i ? null : update(x, { ordre: i })))));
   };
-  // One-time import of the starting excavators, only once the database has answered.
-  useEffect(() => {
-    if (!loaded) return;
-    try {
-      if (localStorage.getItem('materiel_seed_v11') === '1') return;
-      localStorage.setItem('materiel_seed_v11', '1');
-    } catch { return; }
-    if (pellesManquantes.length > 0) addPelles();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded]);
+
+  const sel = id ? items.find(m => m.id === id) : undefined;
+  if (sel) return <Detail key={sel.id} m={sel} today={today} onUpdate={(p, ok) => attempt(() => update(sel.id, p), ok)} onDelete={async () => { if (await attempt(() => remove(sel.id), 'Engin supprimé')) location.hash = 'materiel'; }} />;
 
   return (
-    <div className="fixed inset-0 z-[500] bg-slate-950 flex flex-col">
-      <div className="flex items-center gap-3 px-3 py-2.5 border-b border-white/[0.07] flex-shrink-0">
-        <button onClick={onClose} className="p-1.5 -ml-1 text-slate-400 hover:text-white"><ArrowLeft size={20} /></button>
-        <div className="flex-1 min-w-0">
-          <p className="text-white font-bold text-sm">Matériel</p>
-          <p className="text-slate-500 text-[10px]">{items.length} engin{items.length > 1 ? 's' : ''}</p>
+    <Page wide title="Matériel" subtitle={loaded ? `${items.filter(m => !enPanne(m)).length} prêts sur ${items.length}` : 'Chargement…'} icon={Wrench} tone="gray"
+      actions={<><Button kind={ordonner ? 'primary' : 'soft'} icon={ordonner ? Check : ArrowDownUp} onClick={() => { setOrdonner(o => !o); setFiltre('tous'); setQuery(''); }}>{ordonner ? 'Terminé' : <span className="hidden sm:inline">Réordonner</span>}</Button>{!ordonner && <Button kind="primary" icon={Plus} onClick={() => setCreating(true)}>Engin</Button>}</>}>
+      {ordonner ? <p className="text-sm text-[#40504A]">Glisse les engins pour les ranger dans leur famille.</p> : (
+        <div className="flex flex-wrap gap-2">
+          <div className="relative flex-1 min-w-[180px]"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6B7671]" /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Engin, marque, année" className={`${FIELD} !bg-white/70 !pl-9`} /></div>
+          <Segmented light value={filtre} onChange={setFiltre} options={[{ value: 'tous', label: 'Tous' }, { value: 'prets', label: 'Prêts' }, { value: 'reparer', label: `À remettre en état (${items.filter(enPanne).length})` }, { value: 'entretien', label: `Entretien (${items.filter(aFaire).length})` }]} />
         </div>
-        <button onClick={() => setCreating(true)} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold"><Plus size={13} />Ajouter</button>
-      </div>
-
-      <div className="px-3 pt-2.5 pb-2 space-y-2 border-b border-white/[0.05] flex-shrink-0">
-        <div className="relative">
-          <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
-          <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Rechercher un engin, une marque…"
-            className="w-full bg-white/[0.06] text-slate-200 text-xs rounded-lg pl-8 pr-2 py-2 border border-white/[0.08]" />
-        </div>
-        <div className="flex gap-1.5 overflow-x-auto">
-          {(['tous', 'operationnel', 'maintenance', 'panne', 'non_utilisable'] as const).map(f => (
-            <button key={f} onClick={() => setFiltre(f)}
-              className={`px-2.5 py-1 rounded-full text-[11px] whitespace-nowrap ${filtre === f ? 'bg-white/[0.18] text-white' : 'bg-white/[0.05] text-slate-400'}`}>
-              {f === 'tous' ? 'Tous' : ETATS[f].label.replace(' (à remettre en état)', '')}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
-        {pellesManquantes.length > 0 && (
-          <button onClick={addPelles} className="w-full py-2 rounded-lg bg-white/[0.06] text-slate-300 text-xs">
-            Ajouter les {pellesManquantes.length} engins de départ (fiches avec caractéristiques)
-          </button>
-        )}
-        {groups.length === 0 && nonUtilisables.length === 0 && <p className="text-slate-500 text-sm text-center py-10">Aucun engin pour l'instant</p>}
-        {groups.map(g => (
-          <section key={g.famille}>
-            <p className="sticky top-0 z-10 bg-slate-950/95 py-1 text-[10px] font-semibold uppercase tracking-wide mb-2" style={{ color: FAMILLES[g.famille].color }}>{FAMILLES[g.famille].label} · {g.list.length}</p>
-            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2">
-              {g.list.map(m => <MaterielCard key={m.id} m={m} onOpen={() => setSelectedId(m.id)} />)}
-            </div>
-          </section>
-        ))}
-        {nonUtilisables.length > 0 && (
-          <section>
-            <p className="sticky top-0 z-10 bg-slate-950/95 py-1 text-[10px] font-semibold uppercase tracking-wide mb-2 text-slate-400">Non utilisables · à remettre en état</p>
-            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2">
-              {nonUtilisables.map(m => <MaterielCard key={m.id} m={m} onOpen={() => setSelectedId(m.id)} />)}
-            </div>
-          </section>
-        )}
-      </div>
-
-      {creating && (
-        <EditSheet
-          title="Nouvel engin"
-          initial={null}
-          onCancel={() => setCreating(false)}
-          onSave={async data => {
-            const id = await add({
-              ...data, journal: [], taches: [], specs: {},
-              suiviDepuis: new Date().toISOString(),
-            } as Omit<Materiel, 'id'>);
-            setCreating(false);
-            setSelectedId(id);
-          }}
-        />
       )}
-
-      {selected && !creating && (
-        <Detail
-          m={selected}
-          onClose={() => setSelectedId(null)}
-          onUpdate={patch => update(selected.id, patch)}
-          onDelete={async () => { await remove(selected.id); setSelectedId(null); }}
-        />
-      )}
-    </div>
+      {loaded && groupes.length === 0 && <Section><Empty icon={Wrench} title={filtre === 'entretien' ? 'Aucun entretien à prévoir' : 'Aucun engin ici'}>{filtre === 'entretien' && 'Ouvre un engin pour programmer ses vidanges et contrôles.'}</Empty></Section>}
+      {groupes.map(g => (
+        <section key={g.f}>
+          <h2 className="flex items-center gap-2 text-[15px] font-bold mb-2 px-1"><span className="w-2.5 h-2.5 rounded-full" style={{ background: FAMILLES[g.f].color }} />{FAMILLES[g.f].label.split(' (')[0]}<span className={`text-sm font-normal ${MUTED}`}>{g.list.length}</span></h2>
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={deplacer(g.list)}>
+            <SortableContext items={g.list.map(m => m.id)} strategy={rectSortingStrategy} disabled={!ordonner}>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-3">{g.list.map(m => <Carte key={m.id} m={m} entretien={aFaire(m)} ordonner={ordonner} />)}</div>
+            </SortableContext>
+          </DndContext>
+        </section>
+      ))}
+      {creating && <EditSheet title="Nouvel engin" initial={null} onCancel={() => setCreating(false)} onSave={async data => {
+        let nid = '';
+        if (await attempt(async () => { nid = await add({ ...data, journal: [], taches: [], suiviDepuis: new Date().toISOString() } as Omit<Materiel, 'id'>); }, 'Engin ajouté')) { setCreating(false); location.hash = `materiel/${nid}`; }
+      }} />}
+    </Page>
   );
 }
 
-function MaterielCard({ m, onOpen }: { m: Materiel; onOpen: () => void }) {
-  const t = tachesOuvertes(m);
-  const taux = tauxUtilisation(m);
-  const etat = etatEffectif(m);
-  const enPanne = m.etat === 'panne';
-  const bloque = t.bloquantes > 0 || enPanne;
-  // Most urgent open item: blocking first
-  const ouvertes = m.taches.filter(x => !x.fait).sort((a, b) => Number(b.bloquant) - Number(a.bloquant));
-  const probleme = enPanne ? 'Panne' : ouvertes[0]?.texte;
-  return (
-    <button onClick={onOpen} className={`text-left rounded-xl overflow-hidden border ${bloque ? 'border-red-600/80' : 'border-white/[0.08]'} bg-white/[0.04]`}>
-      <div className="relative">
-        <PhotoView src={m.photoUrl} crop={m.photoCrop} />
-        {bloque && (
-          <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[9px] font-bold flex items-center justify-center shadow">
-            {enPanne ? '!' : t.bloquantes}
-          </span>
-        )}
+function Carte({ m, entretien, ordonner }: { m: Materiel; entretien: boolean; ordonner: boolean }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: m.id });
+  const etat = etatEffectif(m), t = m.taches.filter(x => !x.fait).sort((a, b) => Number(b.bloquant) - Number(a.bloquant));
+  const h = heuresCompteur(m);
+  const corps = (
+    <>
+      <div className="aspect-[4/3] relative overflow-hidden"><PhotoView src={m.photoUrl} crop={m.photoCrop} fill />{etat !== 'operationnel' && <span className="absolute top-2 left-2 rounded-full bg-white/95"><Pill tone={ETAT[etat].tone}>{ETAT[etat].label}</Pill></span>}</div>
+      <div className="p-3">
+        <p className="font-semibold text-sm leading-tight line-clamp-2">{m.nom}</p>
+        <p className={`text-xs ${MUTED} truncate mt-0.5`}>{[m.annee, h > 0 && `${num(h)} h`].filter(Boolean).join(' · ') || m.marque || '\u00a0'}</p>
+        {t[0] ? <p className={`text-xs mt-1.5 flex items-center gap-1 ${t[0].bloquant ? 'text-[#A80016]' : 'text-[#854700]'}`}><TriangleAlert size={12} className="flex-shrink-0" /><span className="truncate">{t[0].texte}</span>{t.length > 1 && <b>+{t.length - 1}</b>}</p>
+          : entretien && <p className="text-xs mt-1.5 flex items-center gap-1 text-[#854700]"><Clock size={12} />Entretien à prévoir</p>}
       </div>
-      <div className="p-1.5 space-y-0.5">
-        <p className="text-white text-[11px] font-semibold truncate leading-tight">{m.nom}</p>
-        <p className="text-slate-500 text-[9px] truncate">{[m.marque, m.annee].filter(Boolean).join(' · ') || '—'}</p>
-        <div className="flex items-center justify-between gap-1">
-          <span className={`px-1 py-px rounded text-[8px] font-semibold truncate ${ETATS[etat].color}`}>{ETATS[etat].label.replace(' (à remettre en état)', '')}</span>
-          {t.total > 0 && !bloque && <span className="text-[8px] text-slate-400">{t.total}</span>}
-        </div>
-        {probleme && (
-          <p className={`text-[9px] truncate ${bloque ? 'text-red-300' : 'text-amber-300'}`} title={probleme}>⚠ {probleme}</p>
-        )}
-        <p className="text-slate-500 text-[9px] tabular-nums">{heuresCompteur(m).toFixed(0)} h · {taux != null ? taux.toFixed(0) : '—'} %</p>
-      </div>
-    </button>
-  );
+    </>);
+  const cls = 'block w-full text-left ui-card rounded-[20px] overflow-hidden';
+  return ordonner
+    ? <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={`${cls} cursor-grab touch-none ring-2 ring-[#0A6CFF]/40 ${isDragging ? 'opacity-80 shadow-2xl relative z-10' : ''}`} {...attributes} {...listeners}>{corps}</div>
+    : <a href={`#materiel/${m.id}`} className={`${cls} transition hover:-translate-y-0.5 active:scale-[.98]`}>{corps}</a>;
 }
 
-function Detail({ m, onClose, onUpdate, onDelete }: {
-  m: Materiel;
-  onClose: () => void;
-  onUpdate: (patch: Partial<Omit<Materiel, 'id'>>) => Promise<void>;
-  onDelete: () => Promise<void>;
-}) {
+function Detail({ m, today, onUpdate, onDelete }: { m: Materiel; today: string; onUpdate: (p: Patch, ok?: string) => Promise<boolean>; onDelete: () => void }) {
   const [editing, setEditing] = useState(false);
   const [tache, setTache] = useState('');
   const [bloquant, setBloquant] = useState(false);
-  const [heures, setHeures] = useState('');
-  const [note, setNote] = useState('');
-  const [photoBusy, setPhotoBusy] = useState(false);
-  const [photoError, setPhotoError] = useState<string | null>(null);
-  const [confirmDel, setConfirmDel] = useState(false);
-  const taux = tauxUtilisation(m);
-
-  const addTache = () => {
-    if (!tache.trim()) return;
-    onUpdate({ taches: [...m.taches, { id: uid(), texte: tache.trim(), bloquant, fait: false }] });
-    setTache(''); setBloquant(false);
-  };
-  const addJournal = () => {
-    const h = parseFloat(heures.replace(',', '.'));
-    if (!(h > 0)) return;
-    onUpdate({ journal: [...m.journal, { id: uid(), date: new Date().toISOString(), type: 'utilisation', heures: h, note: note.trim() || undefined }] });
-    setHeures(''); setNote('');
-  };
-  const [photoLink, setPhotoLink] = useState('');
+  const [entretien, setEntretien] = useState<Partial<Entretien> | null>(null);
+  const [noter, setNoter] = useState(false);
   const [toCrop, setToCrop] = useState<{ src: string; initial?: Crop } | null>(null);
-  const onPhoto = async (file: File) => {
-    setPhotoError(null);
-    setPhotoBusy(true);
-    try { setToCrop({ src: await imageToDataUrl(file, 1200, 0.9) }); }
-    catch (e) { setPhotoError(`Lecture impossible : ${e instanceof Error ? e.message : 'erreur inconnue'}`); }
-    finally { setPhotoBusy(false); }
-  };
-  const usePhotoLink = () => {
-    const url = photoLink.trim();
-    if (!/^https?:\/\//.test(url)) return;
-    setPhotoLink('');
-    setToCrop({ src: url });
-  };
-  const savePhoto = async (src: string, crop: Crop) => {
-    setToCrop(null);
-    setPhotoBusy(true);
-    try {
-      await onUpdate({ photoUrl: src, photoCrop: crop, photoPath: '' });
-    } catch (e) {
-      setPhotoError(`Enregistrement impossible : ${e instanceof Error ? e.message : 'erreur inconnue'}`);
-    } finally { setPhotoBusy(false); }
-  };
-
-  return (
-    <div className="fixed inset-0 z-[510] bg-slate-950 flex flex-col">
-      <div className="flex items-center gap-3 px-3 py-2.5 border-b border-white/[0.07] flex-shrink-0">
-        <button onClick={onClose} className="p-1.5 -ml-1 text-slate-400 hover:text-white"><ArrowLeft size={20} /></button>
-        <div className="flex-1 min-w-0"><p className="text-white font-bold text-sm truncate">{m.nom}</p></div>
-        <button onClick={() => setEditing(true)} className="px-2.5 py-1.5 rounded-lg bg-white/[0.08] text-slate-200 text-xs">Modifier</button>
-      </div>
-      <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
-        <div className="space-y-2">
-          <div
-            tabIndex={0}
-            onPaste={e => {
-              const file = Array.from(e.clipboardData.files).find(f => f.type.startsWith('image/'));
-              if (file) { e.preventDefault(); onPhoto(file); }
-            }}
-            className="h-44 rounded-2xl bg-slate-800 overflow-hidden flex items-center justify-center relative outline-none focus:ring-2 focus:ring-amber-500/50">
-            {m.photoUrl ? <PhotoView src={m.photoUrl} crop={m.photoCrop} fill /> : (
-              <div className="text-center text-slate-500 text-[11px] px-4">
-                <Camera size={24} className="mx-auto mb-1 text-slate-600" />
-                Colle une photo ici (Ctrl+V), ou utilise un lien ci-dessous
-              </div>
-            )}
-            {photoBusy && <div className="absolute inset-0 bg-black/50 flex items-center justify-center text-white text-xs">Enregistrement…</div>}
-            {photoError && !photoBusy && <div className="absolute inset-x-2 top-2 rounded bg-red-900/90 text-red-100 text-[11px] px-2 py-1">{photoError}</div>}
-            {m.photoUrl && (
-              <button onClick={() => setToCrop({ src: m.photoUrl!, initial: m.photoCrop })} className="absolute bottom-2 left-2 px-2.5 py-1 rounded-lg bg-black/60 text-white text-xs">Recadrer</button>
-            )}
-            <label className="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-black/60 text-white text-xs cursor-pointer">
-              Choisir
-              <input type="file" accept="image/*" className="hidden" onChange={e => e.target.files?.[0] && onPhoto(e.target.files[0])} />
-            </label>
-          </div>
-          <div className="flex gap-2">
-            <input value={photoLink} onChange={e => setPhotoLink(e.target.value)} placeholder="Adresse d'une image en ligne (clic droit › copier l'adresse de l'image)"
-              className="flex-1 min-w-0 bg-white/[0.06] text-slate-200 text-xs rounded-lg px-2 py-2 border border-white/[0.08]" />
-            <button onClick={usePhotoLink} disabled={!/^https?:\/\//.test(photoLink.trim())}
-              className="px-3 rounded-lg bg-white/[0.1] text-slate-200 text-xs disabled:opacity-40">Utiliser</button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <Stat v={`${heuresCompteur(m).toFixed(0)} h`} l="Compteur" />
-          <Stat v={taux != null ? `${taux.toFixed(0)} %` : '—'} l="Utilisation" />
-          <Stat v={ETATS[etatEffectif(m)].label} l="État" />
-        </div>
-
-        <div className="rounded-2xl bg-white/[0.04] border border-white/[0.06] divide-y divide-white/[0.05] overflow-hidden">
-          {[['Marque', m.marque], ['Modèle', m.modele], ['Année', m.annee]].map(([l, v]) => (
-            <Row key={String(l)} label={String(l)} value={v ? String(v) : '—'} />
-          ))}
-          {Object.entries(m.specs ?? {}).map(([k, v]) => <Row key={k} label={k} value={v} />)}
-          {Object.keys(m.specs ?? {}).length === 0 && <p className="px-3 py-2 text-[11px] text-slate-600">Aucune caractéristique renseignée</p>}
-        </div>
-
-        <section className="space-y-2">
-          <p className="text-slate-400 text-[10px] font-semibold uppercase tracking-wide">À faire</p>
-          {m.taches.length === 0 && <p className="text-slate-600 text-xs">Rien à signaler</p>}
-          {m.taches.map(t => (
-            <div key={t.id} className="flex items-center gap-2 text-xs">
-              <input type="checkbox" checked={t.fait} onChange={() => onUpdate({ taches: m.taches.map(x => x.id === t.id ? { ...x, fait: !x.fait } : x) })} />
-              <span className={`flex-1 ${t.fait ? 'line-through text-slate-600' : 'text-slate-200'}`}>{t.texte}</span>
-              <span className={`px-1.5 py-0.5 rounded text-[9px] ${t.bloquant ? 'bg-red-900 text-red-300' : 'bg-white/[0.06] text-slate-400'}`}>{t.bloquant ? 'Bloquant' : 'Non bloquant'}</span>
-              <button onClick={() => onUpdate({ taches: m.taches.filter(x => x.id !== t.id) })} className="text-slate-600 hover:text-red-400"><X size={12} /></button>
-            </div>
-          ))}
-          <div className="flex gap-2">
-            <input value={tache} onChange={e => setTache(e.target.value)} placeholder="Ex. remplacer le filtre"
-              className="flex-1 min-w-0 bg-white/[0.06] text-slate-200 text-xs rounded-lg px-2 py-2 border border-white/[0.08]" />
-            <label className="flex items-center gap-1 text-[10px] text-slate-400"><input type="checkbox" checked={bloquant} onChange={e => setBloquant(e.target.checked)} />Bloquant</label>
-            <button onClick={addTache} className="px-2.5 rounded-lg bg-white/[0.1] text-slate-200 text-xs">Ajouter</button>
-          </div>
-        </section>
-
-        <section className="space-y-2">
-          <p className="text-slate-400 text-[10px] font-semibold uppercase tracking-wide">Historique</p>
-          {[...m.journal].reverse().map(j => (
-            <div key={j.id} className="flex justify-between text-xs text-slate-300">
-              <span>{format(new Date(j.date), 'dd/MM/yy')} · {j.type === 'utilisation' ? `${j.heures} h` : j.type}{j.note ? ` · ${j.note}` : ''}</span>
-            </div>
-          ))}
-          <div className="flex gap-2">
-            <input inputMode="decimal" value={heures} onChange={e => setHeures(e.target.value)} placeholder="Heures"
-              className="w-20 bg-white/[0.06] text-slate-200 text-xs rounded-lg px-2 py-2 border border-white/[0.08]" />
-            <input value={note} onChange={e => setNote(e.target.value)} placeholder="Note (chantier, entretien…)"
-              className="flex-1 min-w-0 bg-white/[0.06] text-slate-200 text-xs rounded-lg px-2 py-2 border border-white/[0.08]" />
-            <button onClick={addJournal} className="px-2.5 rounded-lg bg-white/[0.1] text-slate-200 text-xs">Ajouter</button>
-          </div>
-        </section>
-
-        <div className="pt-2 border-t border-white/[0.06]">
-          {confirmDel ? (
-            <button onClick={onDelete} className="w-full py-2 rounded-lg bg-red-700 text-white text-xs font-semibold">Confirmer la suppression</button>
-          ) : (
-            <button onClick={() => setConfirmDel(true)} className="w-full py-2 rounded-lg text-red-400 text-xs flex items-center justify-center gap-1"><Trash2 size={12} />Supprimer cet engin</button>
-          )}
-        </div>
-      </div>
-
-      {toCrop && <PhotoCropper src={toCrop.src} initial={toCrop.initial} onCancel={() => setToCrop(null)} onDone={c => savePhoto(toCrop.src, c)} />}
-
-      {editing && (
-        <EditSheet
-          title="Modifier l'engin"
-          initial={m}
-          onCancel={() => setEditing(false)}
-          onSave={async data => { await onUpdate(data); setEditing(false); }}
-        />
-      )}
-    </div>
-  );
-}
-
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 px-3 py-2">
-      <span className="text-slate-500 text-[11px]">{label}</span>
-      <span className="text-slate-100 text-xs font-medium text-right">{value}</span>
-    </div>
-  );
-}
-
-function Stat({ v, l }: { v: string; l: string }) {
-  return (
-    <div className="bg-white/[0.04] rounded-xl py-2">
-      <p className="text-white text-sm font-bold tabular-nums">{v}</p>
-      <p className="text-slate-500 text-[9px] uppercase">{l}</p>
-    </div>
-  );
-}
-
-function EditSheet({ title, initial, onCancel, onSave }: {
-  title: string;
-  initial: Materiel | null;
-  onCancel: () => void;
-  onSave: (data: Partial<Omit<Materiel, 'id'>>) => Promise<void>;
-}) {
-  const [nom, setNom] = useState(initial?.nom ?? '');
-  const [famille, setFamille] = useState<FamilleMateriel>(initial?.famille ?? 'pelle');
-  const [marque, setMarque] = useState(initial?.marque ?? '');
-  const [modele, setModele] = useState(initial?.modele ?? '');
-  const [annee, setAnnee] = useState(initial?.annee ? String(initial.annee) : '');
-  const [etat, setEtat] = useState<EtatMateriel>(initial?.etat ?? 'operationnel');
-  const [heures, setHeures] = useState(initial?.heuresInitiales != null ? String(initial.heuresInitiales) : '');
-  const [specs, setSpecs] = useState<{ k: string; v: string }[]>(Object.entries(initial?.specs ?? {}).map(([k, v]) => ({ k, v })));
+  const [lien, setLien] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const etat = etatEffectif(m), h = heuresCompteur(m), dus = entretiensDus(m, today);
+  const journal = useMemo(() => [...m.journal].sort((a, b) => b.date.localeCompare(a.date)), [m.journal]);
 
-  const save = async () => {
-    if (!nom.trim()) return;
+  const onPhoto = async (file?: File) => {
+    if (!file) return;
     setBusy(true);
-    const specsObj: Record<string, string> = {};
-    specs.forEach(({ k, v }) => { if (k.trim() && v.trim()) specsObj[k.trim()] = v.trim(); });
-    const h = parseFloat(heures.replace(',', '.'));
-    setError(null);
-    try {
-      await onSave({
-        nom: nom.trim(), famille, etat,
-        marque: marque.trim() || undefined,
-        modele: modele.trim() || undefined,
-        annee: parseInt(annee, 10) || undefined,
-        heuresInitiales: h > 0 ? h : undefined,
-        specs: specsObj,
-      });
-    } catch (e) {
-      setError(`Enregistrement impossible : ${e instanceof Error ? e.message : 'erreur inconnue'}`);
-    } finally { setBusy(false); }
+    try { setToCrop({ src: await imageToDataUrl(file, 1200, 0.85) }); } catch { toastError('Photo illisible'); } finally { setBusy(false); }
   };
+  const entretienFait = (e: Entretien) => onUpdate({
+    entretiens: (m.entretiens ?? []).map(x => (x.id === e.id ? { ...x, dernierLe: today, dernierH: h } : x)),
+    journal: [...m.journal, { id: uid(), date: new Date().toISOString(), type: 'entretien', note: `${e.libelle} à ${num(h)} h` }],
+  }, 'Entretien noté');
 
-  const input = 'w-full bg-white/[0.06] text-slate-200 text-xs rounded-lg px-2 py-2 border border-white/[0.08]';
   return (
-    <div className="fixed inset-0 z-[520] bg-black/60 flex items-end">
-      <div className="w-full max-h-[90vh] overflow-y-auto bg-slate-900 rounded-t-2xl p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <p className="text-white font-bold text-sm">{title}</p>
-          <button onClick={onCancel} className="text-slate-400"><X size={18} /></button>
-        </div>
-        <input className={input} placeholder="Nom (ex. Pelle 8 t)" value={nom} onChange={e => setNom(e.target.value)} />
-        <div className="grid grid-cols-2 gap-2">
-          <div className="col-span-2 space-y-1.5">
-            <p className="text-[10px] uppercase tracking-[0.14em] text-[#7FA895]">Famille</p>
-            <Segmented size="sm" value={famille} onChange={setFamille}
-              options={(Object.keys(FAMILLES) as FamilleMateriel[]).map(f => ({ value: f, label: FAMILLES[f].label.split(' (')[0], dot: FAMILLES[f].color }))} />
-          </div>
-          <div className="col-span-2 space-y-1.5">
-            <p className="text-[10px] uppercase tracking-[0.14em] text-[#7FA895]">État</p>
-            <Segmented size="sm" value={etat} onChange={setEtat}
-              options={(Object.keys(ETATS) as EtatMateriel[]).map(s => ({ value: s, label: ETATS[s].label.replace(' (à remettre en état)', '') }))} />
-          </div>
-          <input className={input} placeholder="Marque" value={marque} onChange={e => setMarque(e.target.value)} />
-          <input className={input} placeholder="Modèle" value={modele} onChange={e => setModele(e.target.value)} />
-          <input className={input} inputMode="numeric" placeholder="Année" value={annee} onChange={e => setAnnee(e.target.value)} />
-          <input className={input} inputMode="decimal" placeholder="Compteur initial (h)" value={heures} onChange={e => setHeures(e.target.value)} />
-        </div>
-        <div className="space-y-2">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Caractéristiques</p>
-          {specs.map((row, i) => (
-            <div key={i} className="flex gap-1.5 items-center">
-              <input className={`${input} w-2/5`} placeholder="Poids" value={row.k}
-                onChange={e => setSpecs(specs.map((r, j) => j === i ? { ...r, k: e.target.value } : r))} />
-              <input className={`${input} flex-1 min-w-0`} placeholder="8 t" value={row.v}
-                onChange={e => setSpecs(specs.map((r, j) => j === i ? { ...r, v: e.target.value } : r))} />
-              <button type="button" onClick={() => setSpecs(specs.filter((_, j) => j !== i))}
-                className="p-2 text-slate-500 hover:text-red-400" title="Retirer"><X size={14} /></button>
+    <div className="ui ui-wall fixed inset-0 overflow-y-auto" onPaste={e => { const f = Array.from(e.clipboardData.files).find(x => x.type.startsWith('image/')); if (f) { e.preventDefault(); onPhoto(f); } }}>
+      <div className="mx-auto max-w-5xl px-4 sm:px-6 pt-4 pb-10 space-y-4">
+        <header className="flex items-center gap-3">
+          <a href="#materiel" aria-label="Retour au matériel" className="w-10 h-10 -ml-1 rounded-full bg-white/60 hover:bg-white/90 flex items-center justify-center"><ArrowLeft size={19} /></a>
+          <div className="flex-1 min-w-0"><h1 className="text-xl sm:text-2xl font-bold tracking-tight truncate">{m.nom}</h1><p className="text-sm text-[#40504A]">{[m.marque, m.modele, m.annee].filter(Boolean).join(' · ')}</p></div>
+          <Button kind="soft" onClick={() => setEditing(true)}>Modifier</Button>
+        </header>
+        <div className="grid md:grid-cols-[300px_1fr] gap-4 items-start">
+          <div className="space-y-4">
+            <div className="ui-card rounded-[24px] overflow-hidden">
+              <div className="aspect-[3/4] max-h-[420px] w-full relative">
+                {m.photoUrl ? <PhotoView src={m.photoUrl} crop={m.photoCrop} fill /> : <div className="h-full flex flex-col items-center justify-center text-[#7B8580] gap-2"><Camera size={30} /><p className="text-xs">Aucune photo</p></div>}
+                {busy && <div className="absolute inset-0 bg-black/40 text-white text-sm flex items-center justify-center">Un instant…</div>}
+              </div>
+              <div className="flex gap-1.5 p-2.5">
+                <label className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold bg-black/[0.06] cursor-pointer"><Camera size={14} />Photo<input type="file" accept="image/*" className="hidden" onChange={e => { onPhoto(e.target.files?.[0]); e.target.value = ''; }} /></label>
+                {m.photoUrl && <Button className="!text-xs !px-3" onClick={() => setToCrop({ src: m.photoUrl!, initial: m.photoCrop })}>Recadrer</Button>}
+                <Button className="!px-3" icon={Link2} aria-label="Photo depuis un lien" onClick={() => setLien('')} />
+              </div>
             </div>
-          ))}
-          <button type="button" onClick={() => setSpecs([...specs, { k: '', v: '' }])}
-            className="w-full py-2 rounded-lg border border-dashed border-white/[0.15] text-slate-400 text-xs flex items-center justify-center gap-1">
-            <Plus size={12} /> Ajouter une caractéristique
-          </button>
+            <Section title="Caractéristiques" flush>
+              <dl className="divide-y divide-black/[0.06] text-sm">{Object.entries(m.specs ?? {}).map(([k, v]) => <div key={k} className="flex justify-between gap-3 px-4 py-2.5"><dt className={MUTED}>{k}</dt><dd className="font-medium text-right">{v}</dd></div>)}</dl>
+              {!Object.keys(m.specs ?? {}).length && <p className={`p-4 text-sm ${MUTED}`}>Rien de renseigné. Touche « Modifier » pour ajouter poids, largeur…</p>}
+            </Section>
+          </div>
+          <div className="space-y-4 min-w-0">
+            <div className="grid grid-cols-3 gap-2.5">
+              <Kpi label="Compteur" value={`${num(h)} h`} /><Kpi label="État" value={ETAT[etat].label} tone={etat === 'operationnel' ? '!text-base text-[#14602A]' : '!text-base text-[#A80016]'} /><Kpi label="À réparer" value={String(tachesOuvertes(m).total)} hint={tachesOuvertes(m).bloquantes ? `${tachesOuvertes(m).bloquantes} bloquant` : undefined} />
+            </div>
+            <Section title="À réparer" flush>
+              <ul className="divide-y divide-black/[0.06]">{[...m.taches].sort((a, b) => Number(a.fait) - Number(b.fait) || Number(b.bloquant) - Number(a.bloquant)).map(t => (
+                <li key={t.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                  <button aria-label={t.fait ? `Rouvrir ${t.texte}` : `Marquer réparé : ${t.texte}`} onClick={() => onUpdate({ taches: m.taches.map(x => (x.id === t.id ? { ...x, fait: !x.fait } : x)), ...(t.fait ? {} : { journal: [...m.journal, { id: uid(), date: new Date().toISOString(), type: 'reparation', note: t.texte } as MaterielJournal] }) }, t.fait ? undefined : 'Réparé, noté dans l\'historique')} className={`w-6 h-6 rounded-full border-2 flex-shrink-0 flex items-center justify-center ${t.fait ? 'bg-[#34C759] border-[#34C759] text-white' : 'border-[#9AA5A0]'}`}>{t.fait && <Check size={13} strokeWidth={3} />}</button>
+                  <span className={`flex-1 ${t.fait ? `line-through ${MUTED}` : ''}`}>{t.texte}</span>
+                  {!t.fait && <button onClick={() => onUpdate({ taches: m.taches.map(x => (x.id === t.id ? { ...x, bloquant: !x.bloquant } : x)) })}><Pill tone={t.bloquant ? 'red' : 'gray'}>{t.bloquant ? 'Bloquant' : 'Peut attendre'}</Pill></button>}
+                  <button aria-label="Retirer" onClick={() => onUpdate({ taches: m.taches.filter(x => x.id !== t.id) })} className="p-1.5 text-[#7B8580] hover:text-[#C4001A]"><X size={15} /></button>
+                </li>))}</ul>
+              <form className="flex flex-wrap gap-2 p-3 bg-black/[0.02]" onSubmit={async e => { e.preventDefault(); if (tache.trim() && await onUpdate({ taches: [...m.taches, { id: uid(), texte: tache.trim(), bloquant, fait: false }] })) { setTache(''); setBloquant(false); } }}>
+                <input className={`${FIELD} !flex-1 !w-auto min-w-[150px]`} value={tache} onChange={e => setTache(e.target.value)} placeholder="Fuite, pneu, filtre…" /><label className="flex items-center gap-1.5 text-sm"><input type="checkbox" className="w-4 h-4" checked={bloquant} onChange={e => setBloquant(e.target.checked)} />Empêche de travailler</label><Button type="submit" kind="primary" disabled={!tache.trim()}>Ajouter</Button>
+              </form>
+            </Section>
+            <Section title="Entretien programmé" action={<button className="text-[13px] font-semibold text-[#0A5BD6]" onClick={() => setEntretien({ dernierLe: today, dernierH: h })}>Programmer</button>} flush>
+              {dus.length === 0 ? <p className={`p-4 text-sm ${MUTED}`}>Vidange, graissage, contrôle : programme-les par heures ou par mois, l'échéance remontera toute seule sur le tableau de bord.</p> : (
+                <ul className="divide-y divide-black/[0.06]">{dus.map(d => (
+                  <li key={d.entretien.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                    <button className="flex-1 min-w-0 text-left" onClick={() => setEntretien(d.entretien)}><span className="block font-medium">{d.entretien.libelle}</span><span className={`text-xs ${MUTED}`}>{[d.entretien.toutesLesH && `toutes les ${num(d.entretien.toutesLesH)} h`, d.entretien.tousLesMois && `tous les ${d.entretien.tousLesMois} mois`].filter(Boolean).join(' ou ')}</span></button>
+                    <Pill tone={d.etat === 'du' ? 'red' : d.etat === 'bientot' ? 'orange' : 'green'}>{d.texte}</Pill><Button className="!px-3" onClick={() => entretienFait(d.entretien)}>Fait</Button>
+                  </li>))}</ul>)}
+            </Section>
+            <Section title="Historique" action={<button className="text-[13px] font-semibold text-[#0A5BD6]" onClick={() => setNoter(true)}>Noter</button>} flush>
+              {journal.length === 0 ? <p className={`p-4 text-sm ${MUTED}`}>Heures d'utilisation, entretiens et réparations apparaîtront ici.</p> : (
+                <ul className="divide-y divide-black/[0.06]">{journal.map(j => <li key={j.id} className="flex items-center gap-3 px-4 py-2.5 text-sm"><span className={`w-16 tabular-nums text-xs ${MUTED}`}>{format(new Date(j.date), 'dd/MM/yy')}</span><Pill tone={j.type === 'utilisation' ? 'blue' : j.type === 'entretien' ? 'green' : 'orange'}>{j.type === 'utilisation' ? `${num(j.heures ?? 0, 1)} h` : j.type === 'entretien' ? 'Entretien' : 'Réparation'}</Pill><span className="flex-1 min-w-0">{j.note}</span><button aria-label="Retirer cette ligne" onClick={() => onUpdate({ journal: m.journal.filter(x => x.id !== j.id) })} className="p-1.5 text-[#7B8580] hover:text-[#C4001A]"><X size={14} /></button></li>)}</ul>)}
+            </Section>
+            <ConfirmButton confirm="Supprimer définitivement" onConfirm={onDelete}><Trash2 size={15} />Supprimer l'engin</ConfirmButton>
+          </div>
         </div>
-        {error && <p className="text-red-400 text-xs">{error}</p>}
-        <button onClick={save} disabled={busy || !nom.trim()} className="w-full py-2.5 rounded-lg bg-emerald-600 text-white text-sm font-semibold disabled:opacity-40">Enregistrer</button>
       </div>
+      {toCrop && <PhotoCropper src={toCrop.src} initial={toCrop.initial} onCancel={() => setToCrop(null)} onDone={crop => { const src = toCrop.src; setToCrop(null); onUpdate({ photoUrl: src, photoCrop: crop, photoPath: '' }, 'Photo enregistrée'); }} />}
+      {lien !== null && <Sheet title="Photo depuis un lien" icon={Link2} tone="gray" onClose={() => setLien(null)} footer={<Button kind="primary" className="ml-auto" disabled={!/^https:\/\//.test(lien.trim())} onClick={() => { setToCrop({ src: lien.trim() }); setLien(null); }}>Utiliser</Button>}><Field label="Adresse de l'image" hint="Sur le site : clic droit sur l'image, puis « Copier l'adresse de l'image »"><input className={FIELD} value={lien} onChange={e => setLien(e.target.value)} placeholder="https://" autoFocus /></Field></Sheet>}
+      {editing && <EditSheet title="Modifier l'engin" initial={m} onCancel={() => setEditing(false)} onSave={async data => { if (await onUpdate(data, 'Enregistré')) setEditing(false); }} />}
+      {entretien && <EntretienSheet initial={entretien} compteur={h} onClose={() => setEntretien(null)}
+        onDelete={entretien.id ? () => { onUpdate({ entretiens: (m.entretiens ?? []).filter(x => x.id !== entretien.id) }, 'Retiré'); setEntretien(null); } : undefined}
+        onSave={async e => { const l = m.entretiens ?? []; if (await onUpdate({ entretiens: e.id ? l.map(x => (x.id === e.id ? (e as Entretien) : x)) : [...l, { ...e, id: uid() } as Entretien] }, 'Entretien programmé')) setEntretien(null); }} />}
+      {noter && <NoterSheet compteur={h} onClose={() => setNoter(false)} onSave={async j => { if (await onUpdate({ journal: [...m.journal, { ...j, id: uid() }] }, 'Noté')) setNoter(false); }} />}
     </div>
+  );
+}
+
+function EntretienSheet({ initial, compteur, onClose, onSave, onDelete }: { initial: Partial<Entretien>; compteur: number; onClose: () => void; onSave: (e: Partial<Entretien>) => void; onDelete?: () => void }) {
+  const [e, setE] = useState(initial);
+  const ok = !!e.libelle?.trim() && !!(e.toutesLesH || e.tousLesMois) && !!e.dernierLe;
+  return (
+    <Sheet title="Entretien programmé" icon={Clock} tone="orange" onClose={onClose} footer={<>{onDelete && <Button kind="danger" icon={Trash2} onClick={onDelete}>Retirer</Button>}<Button kind="primary" className="ml-auto" disabled={!ok} onClick={() => onSave({ ...e, libelle: e.libelle!.trim(), dernierH: e.dernierH ?? compteur })}>Enregistrer</Button></>}>
+      <div className="flex flex-wrap gap-1.5 mb-3">{['Vidange moteur', 'Filtre à gasoil', 'Filtre hydraulique', 'Graissage', 'Contrôle technique', 'VGP'].map(x => <button key={x} onClick={() => setE({ ...e, libelle: x })} className={`px-3 py-1.5 rounded-full text-xs font-medium ${e.libelle === x ? 'bg-[#1C1C1E] text-white' : 'bg-black/[0.06]'}`}>{x}</button>)}</div>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Entretien" className="col-span-2"><input className={FIELD} value={e.libelle ?? ''} onChange={x => setE({ ...e, libelle: x.target.value })} /></Field>
+        <Field label="Toutes les" suffix="heures"><NumInput value={e.toutesLesH} onChange={v => setE({ ...e, toutesLesH: v })} /></Field>
+        <Field label="Ou tous les" suffix="mois"><NumInput value={e.tousLesMois} onChange={v => setE({ ...e, tousLesMois: v ? Math.round(v) : undefined })} /></Field>
+        <Field label="Fait pour la dernière fois le"><input type="date" className={FIELD} value={e.dernierLe ?? ''} onChange={x => setE({ ...e, dernierLe: x.target.value })} /></Field>
+        <Field label="Compteur ce jour-là" suffix="heures"><NumInput value={e.dernierH} onChange={v => setE({ ...e, dernierH: v })} /></Field>
+      </div>
+    </Sheet>
+  );
+}
+
+function NoterSheet({ compteur, onClose, onSave }: { compteur: number; onClose: () => void; onSave: (j: Omit<MaterielJournal, 'id'>) => void }) {
+  const [type, setType] = useState<MaterielJournal['type']>('utilisation');
+  const [mode, setMode] = useState<'plus' | 'compteur'>('plus');
+  const [v, setV] = useState<number>();
+  const [note, setNote] = useState('');
+  const [date, setDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
+  const heures = type !== 'utilisation' ? undefined : mode === 'plus' ? v : v != null ? v - compteur : undefined;
+  const ok = !!date && (type === 'utilisation' ? !!heures && heures > 0 : !!note.trim());
+  return (
+    <Sheet title="Noter dans l'historique" icon={Wrench} tone="gray" onClose={onClose} footer={<Button kind="primary" className="ml-auto" disabled={!ok} onClick={() => onSave({ date: new Date(`${date}T12:00`).toISOString(), type, heures, note: note.trim() || undefined })}>Enregistrer</Button>}>
+      <Segmented light value={type} onChange={setType} options={[{ value: 'utilisation', label: 'Heures' }, { value: 'entretien', label: 'Entretien' }, { value: 'reparation', label: 'Réparation' }]} />
+      {type === 'utilisation' && <div className="mt-3"><Segmented light size="sm" value={mode} onChange={setMode} options={[{ value: 'plus', label: 'Heures faites' }, { value: 'compteur', label: 'Relevé du compteur' }]} /></div>}
+      <div className="grid grid-cols-2 gap-3 mt-3">
+        {type === 'utilisation' && <Field label={mode === 'plus' ? 'Heures faites' : 'Compteur lu'} suffix="h" hint={mode === 'compteur' ? (heures != null && heures <= 0 ? <span className="text-[#A80016]">Le compteur est déjà à {num(compteur)} h</span> : `Dernier connu : ${num(compteur)} h`) : undefined}><NumInput value={v} onChange={setV} autoFocus /></Field>}
+        <Field label="Date"><input type="date" className={FIELD} value={date} onChange={e => setDate(e.target.value)} /></Field>
+        <Field label="Note" className="col-span-2"><input className={FIELD} value={note} onChange={e => setNote(e.target.value)} placeholder="Chantier, pièce changée…" /></Field>
+      </div>
+    </Sheet>
+  );
+}
+
+function EditSheet({ title, initial, onCancel, onSave }: { title: string; initial: Materiel | null; onCancel: () => void; onSave: (data: Patch) => Promise<void> }) {
+  const [f, setF] = useState({ nom: initial?.nom ?? '', famille: initial?.famille ?? ('pelle' as FamilleMateriel), marque: initial?.marque ?? '', modele: initial?.modele ?? '', annee: initial?.annee, etat: initial?.etat ?? ('operationnel' as EtatMateriel), heuresInitiales: initial?.heuresInitiales });
+  const [specs, setSpecs] = useState(Object.entries(initial?.specs ?? {}).map(([k, v]) => ({ k, v })));
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    // empty strings and null clear a field that was filled before
+    await onSave({ nom: f.nom.trim(), famille: f.famille, etat: f.etat, marque: f.marque.trim(), modele: f.modele.trim(), annee: f.annee ? Math.round(f.annee) : undefined, heuresInitiales: f.heuresInitiales ?? 0, specs: Object.fromEntries(specs.filter(s => s.k.trim() && s.v.trim()).map(s => [s.k.trim(), s.v.trim()])) });
+    setBusy(false);
+  };
+  return (
+    <Sheet title={title} icon={Wrench} tone="gray" onClose={onCancel} footer={<><Button className="ml-auto" onClick={onCancel}>Annuler</Button><Button kind="primary" disabled={busy || !f.nom.trim()} onClick={save}>Enregistrer</Button></>}>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Nom" className="col-span-2"><input className={FIELD} value={f.nom} onChange={e => setF({ ...f, nom: e.target.value })} placeholder="Pelle 8 t" /></Field>
+        <div className="col-span-2"><p className={`text-xs font-medium ${MUTED} mb-1`}>Famille</p><Segmented light value={f.famille} onChange={v => setF({ ...f, famille: v })} options={(Object.keys(FAMILLES) as FamilleMateriel[]).map(x => ({ value: x, label: FAMILLES[x].label.split(' (')[0], dot: FAMILLES[x].color }))} /></div>
+        <div className="col-span-2"><p className={`text-xs font-medium ${MUTED} mb-1`}>État</p><Segmented light value={f.etat} onChange={v => setF({ ...f, etat: v })} options={(Object.keys(ETAT) as EtatMateriel[]).map(x => ({ value: x, label: ETAT[x].label }))} /></div>
+        <Field label="Marque"><input className={FIELD} value={f.marque} onChange={e => setF({ ...f, marque: e.target.value })} /></Field>
+        <Field label="Modèle"><input className={FIELD} value={f.modele} onChange={e => setF({ ...f, modele: e.target.value })} /></Field>
+        <Field label="Année"><NumInput value={f.annee} onChange={v => setF({ ...f, annee: v })} /></Field>
+        <Field label="Compteur au départ" suffix="h"><NumInput value={f.heuresInitiales} onChange={v => setF({ ...f, heuresInitiales: v })} /></Field>
+      </div>
+      <p className={`text-xs font-medium ${MUTED} mt-4 mb-1.5`}>Caractéristiques</p>
+      <div className="space-y-2">
+        {specs.map((s, i) => <div key={i} className="flex gap-2"><input aria-label="Caractéristique" className={`${FIELD} !w-2/5`} value={s.k} onChange={e => setSpecs(specs.map((x, k) => (k === i ? { ...x, k: e.target.value } : x)))} placeholder="Poids" /><input aria-label="Valeur" className={FIELD} value={s.v} onChange={e => setSpecs(specs.map((x, k) => (k === i ? { ...x, v: e.target.value } : x)))} placeholder="8 t" /><button aria-label="Retirer" onClick={() => setSpecs(specs.filter((_, k) => k !== i))} className="p-2 text-[#7B8580]"><X size={15} /></button></div>)}
+        <Button icon={Plus} onClick={() => setSpecs([...specs, { k: '', v: '' }])}>Ajouter une ligne</Button>
+      </div>
+    </Sheet>
   );
 }
