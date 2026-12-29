@@ -11,9 +11,13 @@ const DASHBOARD_KEY = defineSecret('DASHBOARD_KEY');      // shared key the patr
 
 const CORS_ORIGIN = 'https://jovdl.github.io';
 
+// Agenda times without a zone are French local times; the servers run in UTC
+process.env.TZ = 'Europe/Paris';
+
 function authorized(req: { query: Record<string, unknown>; headers: Record<string, unknown> }): boolean {
-  const key = String(req.query.key ?? req.headers['x-dashboard-key'] ?? '');
-  return key.length > 0 && key === DASHBOARD_KEY.value();
+  const key = String(req.query.key ?? req.headers['x-dashboard-key'] ?? '').trim();
+  // trim: a secret pasted in GitHub may carry a space or a line break
+  return key.length > 0 && key === DASHBOARD_KEY.value().trim();
 }
 
 // Latest mails in the inbox: sender, subject and date only (no bodies stored or returned)
@@ -24,7 +28,8 @@ export const dashboardMails = onRequest(
     if (!authorized(req)) { res.status(403).json({ error: 'clé invalide' }); return; }
     const client = new ImapFlow({
       host: 'imap.gmail.com', port: 993, secure: true,
-      auth: { user: MAIL_USER.value(), pass: MAIL_APP_PASSWORD.value() }, logger: false,
+      // Google displays the app password in groups of four: the spaces are not part of it
+      auth: { user: MAIL_USER.value().trim(), pass: MAIL_APP_PASSWORD.value().replace(/\s/g, '') }, logger: false,
     });
     try {
       await client.connect();
@@ -47,7 +52,9 @@ export const dashboardMails = onRequest(
       items.sort((a, b) => b.date.localeCompare(a.date));
       res.json({ items: items.slice(0, 8) });
     } catch (err) {
-      res.status(503).json({ error: String(err) });
+      console.error('dashboardMails', err);
+      const refused = (err as { authenticationFailed?: boolean }).authenticationFailed === true;
+      res.status(503).json({ error: refused ? 'Gmail refuse la connexion : vérifier MAIL_USER et MAIL_APP_PASSWORD' : 'Boîte mail injoignable' });
     } finally {
       await client.logout().catch(() => undefined);
     }
@@ -92,13 +99,16 @@ export const dashboardAgenda = onRequest(
     if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
     if (!authorized(req)) { res.status(403).json({ error: 'clé invalide' }); return; }
     try {
-      const r = await fetch(AGENDA_ICS_URL.value());
-      if (!r.ok) throw new Error(`agenda HTTP ${r.status}`);
+      const r = await fetch(AGENDA_ICS_URL.value().trim().replace(/^webcal:/i, 'https:'));
+      if (!r.ok) { res.status(503).json({ error: `Agenda refusé (${r.status}) : vérifier AGENDA_ICS_URL` }); return; }
+      const ics = await r.text();
+      if (!ics.includes('BEGIN:VCALENDAR')) { res.status(503).json({ error: "AGENDA_ICS_URL n'est pas une adresse iCal" }); return; }
       const from = new Date(); from.setHours(0, 0, 0, 0);
       const to = new Date(from.getTime() + 7 * 24 * 3600 * 1000);
-      res.json({ items: parseIcs(await r.text(), from, to).slice(0, 20) });
-    } catch (err) {
-      res.status(503).json({ error: String(err) });
+      res.json({ items: parseIcs(ics, from, to).slice(0, 20) });
+    } catch {
+      // The error text can contain the private address: keep it out of the answer and the logs
+      res.status(503).json({ error: 'Agenda injoignable : vérifier AGENDA_ICS_URL' });
     }
   },
 );

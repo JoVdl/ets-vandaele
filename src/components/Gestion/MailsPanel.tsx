@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { RefreshCw, PhoneCall } from 'lucide-react';
 import { format } from 'date-fns';
 import Segmented from '../ui/Segmented';
-import { fetchMails, getDashboardKey, type MailItem } from '../../lib/dashboardApi';
+import KeyForm from '../ui/KeyForm';
+import { fetchMails, getDashboardKey, setDashboardKey, type MailItem } from '../../lib/dashboardApi';
 import { useRelances } from '../../hooks/useRelances';
 
 type Categorie = 'facturation' | 'paiement' | 'chantier' | 'autre';
@@ -36,10 +37,10 @@ export default function MailsPanel({ onlyBilling = false }: { onlyBilling?: bool
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Set<string>>(new Set());
   const { add: addRelance } = useRelances();
-  const hasKey = !!getDashboardKey();
+  const [hasKey, setHasKey] = useState(() => !!getDashboardKey());
 
   const load = async () => {
-    if (!hasKey) return;
+    if (!getDashboardKey()) return;
     setBusy(true); setErr(null);
     try { setMails((await fetchMails()).items); }
     catch (e) { setErr(e instanceof Error ? e.message : 'Erreur'); }
@@ -61,9 +62,9 @@ export default function MailsPanel({ onlyBilling = false }: { onlyBilling?: bool
     setDone(prev => new Set(prev).add(m.subject + m.date));
   };
 
-  if (!hasKey) return (
-    <div className="rounded-2xl bg-white/[0.04] p-4 text-sm text-slate-300">
-      Pour lire les mails, saisissez d'abord la clé du tableau de bord dans le widget « Derniers mails ».
+  if (!hasKey || err === 'clé invalide') return (
+    <div className="rounded-2xl bg-white/[0.04] p-4">
+      <KeyForm error={hasKey ? err : null} onSubmit={k => { setDashboardKey(k); setHasKey(true); load(); }} />
     </div>
   );
 
@@ -75,7 +76,7 @@ export default function MailsPanel({ onlyBilling = false }: { onlyBilling?: bool
           <RefreshCw size={14} className={busy ? 'animate-spin' : ''} />
         </button>
       </div>
-      {err && <p className="text-sm text-red-300">{err}. La fonction mails n'est pas encore déployée (voir le message de configuration).</p>}
+      {err && <p className="text-sm text-red-300">{err}</p>}
       {mails === null && !err && <p className="text-sm text-slate-400">Chargement…</p>}
       {mails && visibles.length === 0 && <p className="text-sm text-slate-400">Aucun mail dans cette catégorie.</p>}
       <ul className="space-y-2">

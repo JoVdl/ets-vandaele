@@ -110,6 +110,7 @@ import { etatEffectif } from '../../lib/materielStats';
 import { getEffectiveEtat } from '../../lib/etat';
 import { ETATS } from '../../types/materiel';
 import Segmented from '../ui/Segmented';
+import KeyForm from '../ui/KeyForm';
 import NotesWidget from './NotesWidget';
 import ReseauxWidget from './ReseauxWidget';
 import { fetchMails, fetchAgenda, getDashboardKey, setDashboardKey, type MailItem, type AgendaItem } from '../../lib/dashboardApi';
@@ -117,21 +118,26 @@ import { fetchMails, fetchAgenda, getDashboardKey, setDashboardKey, type MailIte
 // Loads mails and agenda, refreshes every 5 minutes; asks for the key once
 function useFeeds() {
   const [key, setKey] = useState(getDashboardKey());
+  const [attempt, setAttempt] = useState(0); // retry even when the same key is typed again
   const [mails, setMails] = useState<MailItem[] | null>(null);
   const [agenda, setAgenda] = useState<AgendaItem[] | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const [mailsErr, setMailsErr] = useState<string | null>(null);
+  const [agendaErr, setAgendaErr] = useState<string | null>(null);
   useEffect(() => {
     if (!key) return;
+    let stale = false; // ignore answers obtained with a previous key
+    const text = (e: unknown) => e instanceof Error ? e.message : 'erreur';
+    // Loaded separately: a broken agenda must not hide the mails
     const load = () => {
-      Promise.all([fetchMails(), fetchAgenda()])
-        .then(([m, a]) => { setMails(m.items); setAgenda(a.items); setErr(null); })
-        .catch(e => setErr(e instanceof Error ? e.message : 'erreur'));
+      fetchMails().then(m => { if (!stale) { setMails(m.items); setMailsErr(null); } }).catch(e => { if (!stale) setMailsErr(text(e)); });
+      fetchAgenda().then(a => { if (!stale) { setAgenda(a.items); setAgendaErr(null); } }).catch(e => { if (!stale) setAgendaErr(text(e)); });
     };
     load();
     const t = setInterval(load, 5 * 60 * 1000);
-    return () => clearInterval(t);
-  }, [key]);
-  return { key, setKey: (k: string) => { setDashboardKey(k); setKey(k.trim()); }, mails, agenda, err };
+    return () => { stale = true; clearInterval(t); };
+  }, [key, attempt]);
+  const submit = (k: string) => { setDashboardKey(k); setMailsErr(null); setAgendaErr(null); setKey(k.trim()); setAttempt(n => n + 1); };
+  return { key, setKey: submit, mails, agenda, mailsErr, agendaErr };
 }
 
 function Ring({ pct }: { pct: number }) {
@@ -213,19 +219,11 @@ function Card({ title, icon: Icon, children, href, tone = 'green' }: {
 }
 
 // Shows a feed, or asks for the patron key the first time
-function FeedBody({ feed, empty, children }: { feed: ReturnType<typeof useFeeds>; empty: string; children: React.ReactNode }) {
-  const [v, setV] = useState('');
-  if (!feed.key) return (
-    <div className="space-y-2">
-      <p className="text-[#7FA895] text-xs">Saisis la clé du tableau de bord (une seule fois sur cet appareil).</p>
-      <div className="flex gap-1.5">
-        <input value={v} onChange={e => setV(e.target.value)} type="password" placeholder="Clé" className="flex-1 min-w-0 bg-[#2A4035] text-[#E9EFEB] text-xs rounded-lg px-2 py-1.5 border border-[#2F4A3F]" />
-        <button onClick={() => v.trim() && feed.setKey(v)} className="px-2.5 rounded-lg bg-[#2A4035] text-[#E9EFEB] text-xs">OK</button>
-      </div>
-    </div>
-  );
-  if (feed.err) return <p className="text-red-300 text-xs">{feed.err}</p>;
-  if (feed.mails === null && feed.agenda === null) return <p className="text-[#7FA895] text-xs">Chargement…</p>;
+function FeedBody({ feed, kind, empty, children }: { feed: ReturnType<typeof useFeeds>; kind: 'mails' | 'agenda'; empty: string; children: React.ReactNode }) {
+  const err = kind === 'mails' ? feed.mailsErr : feed.agendaErr;
+  if (!feed.key || err === 'clé invalide') return <KeyForm error={feed.key ? err : null} onSubmit={feed.setKey} />;
+  if (err) return <p className="text-red-300 text-xs">{err}</p>;
+  if (feed[kind] === null) return <p className="text-[#7FA895] text-xs">Chargement…</p>;
   const count = Array.isArray(children) ? children.length : children ? 1 : 0;
   return count ? <>{children}</> : <p className="text-[#7FA895] text-xs">{empty}</p>;
 }
@@ -414,7 +412,7 @@ export default function Dashboard() {
 
           <div key="agenda" className="h-full">
             <Card title="Agenda (7 jours)" icon={CalendarDays} tone="red">
-            <FeedBody feed={feeds} empty="Rien d'agendé">
+            <FeedBody feed={feeds} kind="agenda" empty="Rien d'agendé">
               {(feeds.agenda ?? []).map((a, i) => (
                 <div key={i} className="py-1.5 border-b border-[#2F4A3F] last:border-0 text-xs">
                   <p className="text-[#F3F7F5] truncate">{a.title}</p>
@@ -439,7 +437,7 @@ export default function Dashboard() {
 
           <div key="mails" className="h-full">
             <Card title="Derniers mails" icon={Mail} tone="teal">
-            <FeedBody feed={feeds} empty="Aucun mail">
+            <FeedBody feed={feeds} kind="mails" empty="Aucun mail">
               {(feeds.mails ?? []).map((m, i) => (
                 <div key={i} className="py-1.5 border-b border-[#2F4A3F] last:border-0 text-xs">
                   <p className={`truncate ${m.unseen ? 'text-[#F3F7F5] font-semibold' : 'text-[#7FA895]'}`}>{m.subject}</p>
