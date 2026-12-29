@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import RGL, { WidthProvider, type Layout } from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
@@ -10,32 +10,57 @@ const GridLayout = WidthProvider(RGL);
 // Grid: 24 fine columns, rows of 18 px. Widgets can be placed anywhere, overlap, or push each other.
 const COLS = 24;
 
-// Default arrangement (≈ one screen at 900 px high)
+// Default arrangement: three bands of eight rows, which fill one screen (see useRowHeight)
+const ROWS = 24;
+const GAP = 14;
 const DEFAULT_LAYOUT: Layout[] = [
-  { i: 'live', x: 0, y: 3, w: 6, h: 9, minW: 4, minH: 4 },
-  { i: 'chantiers', x: 6, y: 3, w: 10, h: 9, minW: 6, minH: 5 },
-  { i: 'compta', x: 16, y: 3, w: 8, h: 9, minW: 4, minH: 4 },
-  { i: 'relances', x: 0, y: 12, w: 8, h: 8, minW: 6, minH: 4 },
-  { i: 'materiel', x: 8, y: 12, w: 8, h: 8, minW: 6, minH: 4 },
-  { i: 'agenda', x: 16, y: 12, w: 8, h: 8, minW: 4, minH: 4 },
-  { i: 'notes', x: 0, y: 20, w: 6, h: 7, minW: 4, minH: 3 },
-  { i: 'mails', x: 6, y: 20, w: 8, h: 7, minW: 4, minH: 3 },
-  { i: 'reseaux', x: 14, y: 20, w: 10, h: 7, minW: 6, minH: 4 },
+  { i: 'chantiers', x: 0, y: 0, w: 10, h: 8, minW: 6, minH: 5 },
+  { i: 'agenda', x: 10, y: 0, w: 8, h: 8, minW: 5, minH: 5 },
+  { i: 'live', x: 18, y: 0, w: 6, h: 8, minW: 4, minH: 4 },
+  { i: 'relances', x: 0, y: 8, w: 8, h: 8, minW: 5, minH: 4 },
+  { i: 'mails', x: 8, y: 8, w: 10, h: 8, minW: 5, minH: 4 },
+  { i: 'compta', x: 18, y: 8, w: 6, h: 8, minW: 4, minH: 4 },
+  { i: 'materiel', x: 0, y: 16, w: 8, h: 8, minW: 5, minH: 4 },
+  { i: 'notes', x: 8, y: 16, w: 10, h: 8, minW: 4, minH: 4 },
+  { i: 'reseaux', x: 18, y: 16, w: 6, h: 8, minW: 5, minH: 4 },
 ];
 
 // Bump when the grid resolution changes so older saved arrangements do not override the new defaults
-const LAYOUT_VERSION = 4;
+const LAYOUT_VERSION = 5;
 type LayoutMode = 'libre' | 'pousser';
 
-// Phone: one column in the saved order, no drag or resize
-function stackLayout(layout: Layout[]): Layout[] {
-  const sorted = [...layout].sort((a, b) => a.y - b.y || a.x - b.x);
-  let y = 0;
-  return sorted.map(l => {
-    const out = { ...l, x: 0, y, w: COLS, h: Math.max(l.h, 7) };
-    y += out.h;
-    return out;
+// Phone: like an iPhone home screen, two small tiles side by side then full-width ones
+const PHONE: [string, number, number][] = [
+  ['live', 12, 5], ['compta', 12, 5], ['chantiers', 24, 7], ['agenda', 24, 7], ['relances', 24, 7],
+  ['mails', 24, 8], ['materiel', 24, 7], ['notes', 24, 7], ['reseaux', 24, 7],
+];
+const PHONE_LAYOUT: Layout[] = (() => {
+  let x = 0, y = 0;
+  return PHONE.map(([i, w, h]) => {
+    const l = { i, x, y, w, h };
+    x += w;
+    if (x >= COLS) { x = 0; y += h; }
+    return l;
   });
+})();
+
+// Row height that makes the default arrangement fill the visible area exactly
+function useRowHeight(ref: React.RefObject<HTMLDivElement | null>, narrow: boolean) {
+  const [h, setH] = useState(18);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const cs = getComputedStyle(el);
+      const free = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      setH(narrow ? 18 : Math.max(9, Math.min(34, (free - (ROWS - 1) * GAP) / ROWS)));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref, narrow]);
+  return h;
 }
 
 // Free mode: a dropped widget may start at most GAP_ROWS below the lowest other widget, so it cannot leave an empty gap
@@ -75,7 +100,7 @@ function useNarrow() {
 // Saved arrangement (Firestore config/dashboard), filled with defaults for any new widget
 function useLayout() {
   const [layout, setLayout] = useState<Layout[]>(DEFAULT_LAYOUT);
-  const [mode, setModeState] = useState<LayoutMode>('libre');
+  const [mode, setModeState] = useState<LayoutMode>('pousser');
   useEffect(() => onSnapshot(doc(db, 'config', 'dashboard'), snap => {
     const data = snap.data();
     if (data?.mode === 'pousser' || data?.mode === 'libre') setModeState(data.mode);
@@ -95,8 +120,9 @@ function useLayout() {
   const reset = useCallback(() => save(DEFAULT_LAYOUT), [save]);
   return { layout, save, reset, mode, setMode };
 }
-import { format } from 'date-fns';
-import { Radio, HardHat, Wrench, Euro, PhoneCall, CalendarDays, Mail, Plus, Trash2, StickyNote, Share2, Maximize2, X } from 'lucide-react';
+import { format, isSameDay } from 'date-fns';
+import { fr } from 'date-fns/locale';
+import { Radio, HardHat, Wrench, Euro, PhoneCall, CalendarDays, CalendarRange, Mail, Plus, Trash2, StickyNote, Share2, X, Inbox, SlidersHorizontal } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useChantiers } from '../../hooks/useChantiers';
 import { useLiveSessions } from '../../hooks/useLiveSessions';
@@ -108,11 +134,11 @@ import { computeBilling } from '../../lib/billing';
 import { estimateEnd } from '../../lib/estimateEnd';
 import { etatEffectif } from '../../lib/materielStats';
 import { getEffectiveEtat } from '../../lib/etat';
-import { ETATS } from '../../types/materiel';
 import Segmented from '../ui/Segmented';
 import KeyForm from '../ui/KeyForm';
 import NotesWidget from './NotesWidget';
 import ReseauxWidget from './ReseauxWidget';
+import { useNotes } from '../../hooks/useNotes';
 import { fetchMails, fetchAgenda, getDashboardKey, setDashboardKey, type MailItem, type AgendaItem } from '../../lib/dashboardApi';
 
 // Loads mails and agenda, refreshes every 5 minutes; asks for the key once
@@ -144,10 +170,10 @@ function Ring({ pct }: { pct: number }) {
   const r = 16, c = 2 * Math.PI * r, v = Math.max(0, Math.min(100, pct));
   return (
     <svg width="44" height="44" viewBox="0 0 44 44" className="flex-shrink-0 -rotate-90">
-      <circle cx="22" cy="22" r={r} fill="none" stroke="#2F4A3F" strokeWidth="4" />
-      <circle cx="22" cy="22" r={r} fill="none" stroke="#8DBBA5" strokeWidth="4" strokeLinecap="round"
+      <circle cx="22" cy="22" r={r} fill="none" stroke="rgba(0,0,0,.08)" strokeWidth="5" />
+      <circle cx="22" cy="22" r={r} fill="none" stroke="#34C759" strokeWidth="5" strokeLinecap="round"
         strokeDasharray={c} strokeDashoffset={c * (1 - v / 100)} className="transition-[stroke-dashoffset] duration-700" />
-      <text x="22" y="22" dominantBaseline="central" textAnchor="middle" fill="#E9EFEB" fontSize="10" fontWeight="600" transform="rotate(90 22 22)">{Math.round(v)}</text>
+      <text x="22" y="22" dominantBaseline="central" textAnchor="middle" fill="#1C1C1E" fontSize="11" fontWeight="600" transform="rotate(90 22 22)">{Math.round(v)}</text>
     </svg>
   );
 }
@@ -159,83 +185,121 @@ function greeting(): string {
 
 const eur = (n: number) => `${n.toLocaleString('fr-FR', { maximumFractionDigits: 0 })} €`;
 
-// Keeps clicks on header buttons from starting a grid drag (react-draggable listens on mousedown/touchstart)
-const NO_DRAG = {
-  onPointerDown: (e: React.SyntheticEvent) => e.stopPropagation(),
-  onMouseDown: (e: React.SyntheticEvent) => e.stopPropagation(),
-  onTouchStart: (e: React.SyntheticEvent) => e.stopPropagation(),
-};
-
-// Colour per widget, taken from the iOS system palette. Used only for the icon badge, so the tiles stay calm.
+// Icon badge colours, from the iOS system palette
 const TONES = {
-  orange: { bg: 'from-[#FF9F0A] to-[#FF6B00]', fg: 'text-white' },
-  green: { bg: 'from-[#34C759] to-[#248A3D]', fg: 'text-white' },
-  indigo: { bg: 'from-[#7D7AFF] to-[#5E5CE6]', fg: 'text-white' },
-  purple: { bg: 'from-[#D57CFF] to-[#AF52DE]', fg: 'text-white' },
-  blue: { bg: 'from-[#4DA3FF] to-[#0A84FF]', fg: 'text-white' },
-  red: { bg: 'from-[#FF6961] to-[#FF3B30]', fg: 'text-white' },
-  yellow: { bg: 'from-[#FFE066] to-[#FFD60A]', fg: 'text-[#3A2E00]' },
-  teal: { bg: 'from-[#8BE0FF] to-[#5AC8FA]', fg: 'text-[#003449]' },
-  pink: { bg: 'from-[#FF6F8E] to-[#FF2D55]', fg: 'text-white' },
+  orange: 'from-[#FFB340] to-[#FF9500]', green: 'from-[#5DDB7C] to-[#30B853]', indigo: 'from-[#7D7AFF] to-[#5856D6]',
+  purple: 'from-[#D07BF5] to-[#AF52DE]', blue: 'from-[#4DA3FF] to-[#007AFF]', red: 'from-[#FF6961] to-[#FF3B30]',
+  yellow: 'from-[#FFDD55] to-[#FFC400]', teal: 'from-[#5AC8FA] to-[#1E9BE0]', pink: 'from-[#FF6F8E] to-[#FF2D55]',
+  gray: 'from-[#A5ADA9] to-[#7B8580]',
 } as const;
 type Tone = keyof typeof TONES;
 
-function Card({ title, icon: Icon, children, href, tone = 'green' }: {
-  title: string; icon: typeof Radio; children: React.ReactNode; href?: string; tone?: Tone;
+const MUTED = 'text-[#56635D]';
+const FIELD = 'min-w-0 bg-black/[0.06] text-[#1C1C1E] placeholder:text-[#6B7671] text-base sm:text-sm rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-[#0A6CFF]/40';
+
+// A widget: the tile shows the essentials, a tap opens a sheet with everything and the actions.
+// While arranging, the tile itself is the drag handle and its content is inert.
+function Card({ title, icon: Icon, children, detail, href, linkLabel, tone, count, editing }: {
+  title: string; icon: typeof Radio; children: React.ReactNode; detail: React.ReactNode;
+  href?: string; linkLabel?: string; tone: Tone; count?: number; editing: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const t = TONES[tone];
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
+  const onTile = (e: React.MouseEvent) => {
+    if (!editing && !(e.target as HTMLElement).closest('button, a, input, form')) setOpen(true);
+  };
   return (
     <>
-    <section className="group h-full rounded-[26px] bg-white/[0.06] backdrop-blur-xl ring-1 ring-white/10 hover:bg-white/[0.085] transition-colors duration-300 p-3.5 flex flex-col min-h-0 text-[#F2F5F3]">
-      <header className="widget-handle flex items-center gap-2.5 mb-2.5 cursor-move select-none">
-        <span className={`w-7 h-7 rounded-[9px] bg-gradient-to-br ${t.bg} ${t.fg} flex items-center justify-center shadow-[0_4px_12px_-4px_rgba(0,0,0,.6)]`}><Icon size={14} strokeWidth={2.2} /></span>
-        <h2 className="text-[13px] font-semibold tracking-tight flex-1 truncate">{title}</h2>
-        <button {...NO_DRAG} onClick={() => setOpen(true)} title="Agrandir"
-          className="w-7 h-7 rounded-lg flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-white/10 transition-all"><Maximize2 size={13} /></button>
-        {href && <a href={href} {...NO_DRAG} className="text-[11px] font-medium opacity-0 group-hover:opacity-100 hover:opacity-100 transition-opacity">Ouvrir</a>}
-      </header>
-      <div className="flex-1 min-h-0 overflow-y-auto rounded-2xl bg-black/20 p-3 text-[#E9EFEB]">{children}</div>
-    </section>
-    {open && createPortal(
-      <div className="fixed inset-0 z-[700] bg-[#0E1914]/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setOpen(false)}>
-        <div className="w-full max-w-3xl max-h-[88vh] overflow-y-auto rounded-[28px] bg-[#16261F] ring-1 ring-white/10 p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
-          <header className="flex items-center gap-2.5 mb-5">
-            <span className={`w-8 h-8 rounded-xl bg-gradient-to-br ${t.bg} ${t.fg} flex items-center justify-center`}><Icon size={15} /></span>
-            <h2 className="text-[#F3F7F5] text-base font-semibold flex-1">{title}</h2>
-            <button onClick={() => setOpen(false)} className="w-8 h-8 rounded-lg flex items-center justify-center text-[#7FA895] hover:bg-[#2A4035]"><X size={15} /></button>
-          </header>
-          {children}
-        </div>
-      </div>, document.body)}
+      <section onClick={onTile} className={`dash-tile h-full rounded-[24px] p-4 flex flex-col min-h-0 text-[#1C1C1E] ${editing ? 'widget-handle cursor-move select-none touch-none' : 'cursor-pointer active:scale-[.985]'}`}>
+        <header className="flex items-center gap-2 mb-2.5 flex-shrink-0">
+          <span className={`w-6 h-6 rounded-[7px] bg-gradient-to-b ${TONES[tone]} text-white flex items-center justify-center flex-shrink-0`}><Icon size={13} strokeWidth={2.4} /></span>
+          <h2 className="flex-1 min-w-0 text-[13px] font-semibold tracking-tight">
+            <button type="button" disabled={editing} onClick={() => setOpen(true)} className="block w-full text-left truncate">{title}</button>
+          </h2>
+          {!!count && <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#E0231C] text-white text-[11px] font-semibold flex items-center justify-center tabular-nums">{count}</span>}
+        </header>
+        <div className={`dash-fade flex-1 min-h-0 overflow-hidden ${editing ? 'pointer-events-none' : ''}`}>{children}</div>
+      </section>
+      {open && createPortal(
+        <div className="dash-font dash-backdrop fixed inset-0 z-[700] bg-black/30 backdrop-blur-md flex items-end sm:items-center justify-center sm:p-6" onClick={() => setOpen(false)}>
+          <div role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()}
+            className="dash-sheet w-full sm:max-w-2xl max-h-[90vh] flex flex-col rounded-t-[28px] sm:rounded-[28px] bg-[#F6F9F7] text-[#1C1C1E] shadow-2xl">
+            <header className="flex items-center gap-3 px-5 pt-5 pb-4 flex-shrink-0">
+              <span className={`w-9 h-9 rounded-[10px] bg-gradient-to-b ${TONES[tone]} text-white flex items-center justify-center`}><Icon size={18} strokeWidth={2.2} /></span>
+              <h2 className="text-xl font-bold tracking-tight flex-1">{title}</h2>
+              {href && <a href={href} className="px-3.5 py-1.5 rounded-full bg-[#0A6CFF] text-white text-sm font-medium">{linkLabel ?? 'Ouvrir'}</a>}
+              <button onClick={() => setOpen(false)} aria-label="Fermer" className="w-9 h-9 rounded-full bg-black/[0.07] flex items-center justify-center text-[#4A5751]"><X size={17} /></button>
+            </header>
+            <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-8">{detail}</div>
+          </div>
+        </div>, document.body)}
     </>
   );
 }
 
-// Shows a feed, or asks for the patron key the first time
+// Shows a feed, or asks for the patron key (first time, or when the server refuses it)
 function FeedBody({ feed, kind, empty, children }: { feed: ReturnType<typeof useFeeds>; kind: 'mails' | 'agenda'; empty: string; children: React.ReactNode }) {
   const err = kind === 'mails' ? feed.mailsErr : feed.agendaErr;
-  if (!feed.key || err === 'clé invalide') return <KeyForm error={feed.key ? err : null} onSubmit={feed.setKey} />;
-  if (err) return <p className="text-red-300 text-xs">{err}</p>;
-  if (feed[kind] === null) return <p className="text-[#7FA895] text-xs">Chargement…</p>;
-  const count = Array.isArray(children) ? children.length : children ? 1 : 0;
-  return count ? <>{children}</> : <p className="text-[#7FA895] text-xs">{empty}</p>;
+  if (!feed.key || err === 'clé invalide') return <KeyForm light error={feed.key ? err : null} onSubmit={feed.setKey} />;
+  if (err) return <p className="text-[#C4001A] text-[13px]">{err}</p>;
+  if (feed[kind] === null) return <p className={`${MUTED} text-[13px]`}>Chargement…</p>;
+  return feed[kind].length ? <>{children}</> : <p className={`${MUTED} text-[13px]`}>{empty}</p>;
 }
 
+function Empty({ children }: { children: React.ReactNode }) {
+  return <p className={`${MUTED} text-[13px]`}>{children}</p>;
+}
+
+function Stat({ value, label, tone = '' }: { value: string; label: string; tone?: string }) {
+  return (
+    <div className="flex-1 rounded-2xl bg-black/[0.04] px-3 py-3">
+      <p className={`text-xl font-bold tabular-nums tracking-tight ${tone}`}>{value}</p>
+      <p className={`text-xs ${MUTED}`}>{label}</p>
+    </div>
+  );
+}
+
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+function heure(iso: string): string {
+  const d = new Date(iso);
+  return d.getHours() === 0 && d.getMinutes() === 0 ? 'Journée' : format(d, 'HH:mm');
+}
+function jour(d: Date): string {
+  const demain = new Date(); demain.setDate(demain.getDate() + 1);
+  return isSameDay(d, new Date()) ? "Aujourd'hui" : isSameDay(d, demain) ? 'Demain' : cap(format(d, 'EEEE d MMMM', { locale: fr }));
+}
+
+const APPS: { href: string; label: string; icon: typeof Radio; tone: Tone }[] = [
+  { href: '#suivi', label: 'Suivi', icon: Radio, tone: 'orange' },
+  { href: '#planning', label: 'Planning', icon: CalendarRange, tone: 'blue' },
+  { href: '#materiel', label: 'Matériel', icon: Wrench, tone: 'gray' },
+  { href: '#gestion', label: 'Gestion', icon: Inbox, tone: 'indigo' },
+];
+
 const GRID_CSS = `
-.dash-grid .react-grid-placeholder { background: rgba(141,187,165,.16) !important; border-radius: 24px; opacity: 1 !important; }
-.dash-grid .react-grid-item { transition: transform 200ms ease, width 200ms ease, height 200ms ease; }
+.dash-font { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', Inter, system-ui, sans-serif; }
+.dash-wall { background: radial-gradient(90% 70% at 12% 0%, #F4F8EC 0%, transparent 60%), radial-gradient(80% 80% at 100% 10%, #C3DFEA 0%, transparent 60%), linear-gradient(170deg, #DCEBE1 0%, #B4D3C2 60%, #93BDA8 100%); }
+.dash-tile { background: rgba(255,255,255,.74); -webkit-backdrop-filter: blur(24px) saturate(1.5); backdrop-filter: blur(24px) saturate(1.5); box-shadow: 0 1px 2px rgba(20,50,35,.06), 0 10px 28px -14px rgba(20,50,35,.35); transition: transform .2s ease, background-color .2s ease; }
+.dash-fade { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent); }
+.dash-dock { background: rgba(255,255,255,.5); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 14px 34px -14px rgba(20,50,35,.5); }
+.dash-backdrop { animation: dash-in .18s ease-out; }
+.dash-sheet { animation: dash-up .28s cubic-bezier(.2,.8,.2,1); }
+@keyframes dash-in { from { opacity: 0 } }
+@keyframes dash-up { from { transform: translateY(28px) scale(.98); opacity: 0 } }
+.dash-grid .react-grid-placeholder { background: rgba(10,108,255,.18) !important; border-radius: 24px; opacity: 1 !important; }
 .dash-grid .react-grid-item.react-draggable-dragging, .dash-grid .react-grid-item.resizing { z-index: 50; transition: none; }
-.dash-grid .react-grid-item.react-draggable-dragging > section { box-shadow: 0 24px 60px -20px rgba(0,0,0,.6); }
-.dash-grid .react-resizable-handle { opacity: 0; transition: opacity .2s; }
-.dash-grid .react-grid-item:hover .react-resizable-handle { opacity: .7; }
-.dash-grid .react-resizable-handle::after { border-color: #8DBBA5 !important; }
+.dash-grid .react-grid-item.react-draggable-dragging > section { transform: scale(1.02); box-shadow: 0 28px 60px -20px rgba(20,50,35,.6); }
+.dash-edit .dash-tile { outline: 2px solid rgba(10,108,255,.35); outline-offset: -2px; }
+.dash-grid .react-resizable-handle { touch-action: none; background-image: none !important; }
+.dash-grid .react-resizable-handle::after { border-color: transparent !important; }
+.dash-grid .react-resizable-handle-se { width: 30px; height: 30px; }
+.dash-grid .react-resizable-handle-se::after { right: 9px; bottom: 9px; width: 11px; height: 11px; border-right: 3px solid #0A6CFF !important; border-bottom: 3px solid #0A6CFF !important; border-radius: 0 0 9px 0; }
+@media (prefers-reduced-motion: reduce) { .dash-backdrop, .dash-sheet { animation: none } .dash-tile, .dash-grid .react-grid-item { transition: none } }
 `;
 
 export default function Dashboard() {
@@ -247,14 +311,21 @@ export default function Dashboard() {
 
   const enCours = useMemo(() => chantiers.filter(c => getEffectiveEtat(c) === 'en_cours'), [chantiers]);
 
-  // All sessions of each active chantier (not just the 50 most recent), for billing and estimates
+  // Finished chantiers stay in the billing total: that is when the invoice is due
+  const aFacturerTermines = useMemo(() => chantiers.filter(c => getEffectiveEtat(c) === 'termine' && c.facturation), [chantiers]);
+  const suivis = useMemo(() => [...enCours, ...aFacturerTermines], [enCours, aFacturerTermines]);
+  const aVenir = useMemo(() => chantiers
+    .filter(c => getEffectiveEtat(c) === 'a_venir' && c.status !== 'refuse' && c.status !== 'annule')
+    .sort((a, b) => a.dateDebut.localeCompare(b.dateDebut)).slice(0, 6), [chantiers]);
+
+  // All sessions of each followed chantier (not just the 50 most recent), for billing and estimates
   useEffect(() => {
     let cancelled = false;
-    Promise.all(enCours.map(async c => [c.id, await fetchAllChantierSessions(c.id)] as const))
+    Promise.all(suivis.map(async c => [c.id, await fetchAllChantierSessions(c.id)] as const))
       .then(pairs => { if (!cancelled) setSessionsParChantier(Object.fromEntries(pairs)); })
       .catch(() => { /* offline — keep last */ });
     return () => { cancelled = true; };
-  }, [enCours]);
+  }, [suivis]);
 
   const lignes = useMemo(() => enCours.map(c => {
     const ss = sessionsParChantier[c.id] ?? [];
@@ -264,11 +335,12 @@ export default function Dashboard() {
     return { c, billing, fin, pct };
   }), [enCours, sessionsParChantier]);
 
-  const totaux = useMemo(() => lignes.reduce((a, l) => ({
+  const factures = useMemo(() => suivis.map(c => ({ c, billing: computeBilling(c, sessionsParChantier[c.id] ?? []) })), [suivis, sessionsParChantier]);
+  const totaux = useMemo(() => factures.reduce((a, l) => ({
     facturable: a.facturable + l.billing.facturable,
     facture: a.facture + l.billing.facture,
     aFacturer: a.aFacturer + l.billing.aFacturer,
-  }), { facturable: 0, facture: 0, aFacturer: 0 }), [lignes]);
+  }), { facturable: 0, facture: 0, aFacturer: 0 }), [factures]);
 
   const nonUtil = useMemo(() => materiel.filter(m => etatEffectif(m) === 'non_utilisable'), [materiel]);
   const bloquants = useMemo(() => materiel.flatMap(m => m.taches.filter(t => !t.fait && t.bloquant).map(t => ({ m, t }))), [materiel]);
@@ -277,6 +349,9 @@ export default function Dashboard() {
     .sort((a, b) => (a.dateRappel ?? '9999').localeCompare(b.dateRappel ?? '9999')), [relances]);
 
   const feeds = useFeeds();
+  const { items: notes } = useNotes();
+  const [editing, setEditing] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
   const { layout, save: saveLayout, reset: resetLayout, mode: layoutMode, setMode: setLayoutMode } = useLayout();
   const [nouvClient, setNouvClient] = useState('');
   const [nouvSujet, setNouvSujet] = useState('');
@@ -288,168 +363,250 @@ export default function Dashboard() {
   };
   const today = format(new Date(), 'yyyy-MM-dd');
   const narrow = useNarrow();
-  const shownLayout = useMemo(() => narrow ? stackLayout(layout) : layout, [narrow, layout]);
+  const rowHeight = useRowHeight(scroller, narrow);
+  const arranging = editing && !narrow;
   // Libre: the dropped or resized widget is clamped; push mode keeps the grid's own vertical compaction
   const onStop = (l: Layout[], _old: Layout, item: Layout) => saveLayout(layoutMode === 'libre' ? clampDropped(l, item.i) : l);
 
+  const enRetard = (r: { dateRappel?: string }) => !!r.dateRappel && r.dateRappel < today;
+  const operationnels = materiel.filter(m => etatEffectif(m) === 'operationnel').length;
+  const nonLus = (feeds.mails ?? []).filter(m => m.unseen).length;
+  const evenements = feeds.agenda ?? [];
+  const facturePct = totaux.facturable > 0 ? Math.min(100, (totaux.facture / totaux.facturable) * 100) : 0;
+  const texteRappel = (r: { dateRappel?: string; statut: string }) =>
+    `${r.dateRappel ? `${enRetard(r) ? 'En retard · ' : ''}${format(new Date(`${r.dateRappel}T00:00`), 'd MMM', { locale: fr })}` : 'Sans date'}${r.statut === 'en_attente' ? ' · en attente' : ''}`;
+
+  const chantierRow = ({ c, billing, fin, pct }: typeof lignes[number]) => (
+    <li key={c.id} className="flex items-center gap-3 py-1.5">
+      {pct != null ? <Ring pct={pct} /> : <div className="w-11 h-11 rounded-full bg-black/[0.06] flex-shrink-0" />}
+      <div className="flex-1 min-w-0">
+        <p className="text-[15px] font-semibold tracking-tight truncate">{c.nom}</p>
+        <p className={`text-xs ${MUTED} tabular-nums truncate`}>{billing.heuresFaites.toFixed(0)} h{c.dureeEstimeeH ? ` sur ${c.dureeEstimeeH}` : ''}{fin ? ` · fin vers le ${format(fin.date, 'd MMM', { locale: fr })}` : ''}</p>
+      </div>
+    </li>
+  );
+  const chantiersBody = lignes.length ? <ul>{lignes.map(chantierRow)}</ul> : aVenir.length === 0 ? <Empty>Aucun chantier en cours</Empty> : (
+    <>
+      <p className={`text-xs font-medium ${MUTED} mb-1`}>Aucun en cours. À venir :</p>
+      <ul>
+        {aVenir.map(c => (
+          <li key={c.id} className="flex items-baseline gap-3 py-1.5 text-[13px]">
+            <span className={`w-14 flex-shrink-0 tabular-nums ${MUTED}`}>{format(new Date(`${c.dateDebut}T00:00`), 'd MMM', { locale: fr })}</span>
+            <span className="font-medium truncate">{c.nom}</span>
+            {c.status === 'potentiel' && <span className={`text-xs ${MUTED}`}>potentiel</span>}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+  const liveRow = (l: typeof liveSessions[number]) => (
+    <li key={l.sessionId} className="py-1">
+      <p className="text-2xl font-bold tracking-tight tabular-nums">{(l.dureeMinutes / 60).toFixed(1)} h</p>
+      <p className="text-[13px] truncate"><span className="inline-block w-2 h-2 rounded-full bg-[#FF9500] mr-1.5 animate-pulse" />{l.chantierNom}</p>
+    </li>
+  );
+  const mailRow = (m: MailItem, i: number) => (
+    <li key={i} className="flex gap-2 py-1.5">
+      <span className={`w-2 h-2 mt-1.5 rounded-full flex-shrink-0 ${m.unseen ? 'bg-[#0A6CFF]' : ''}`} />
+      <div className="flex-1 min-w-0">
+        <p className="flex gap-2 text-[13px]"><span className={`flex-1 truncate ${m.unseen ? 'font-semibold' : ''}`}>{m.from}</span>
+          <span className={`text-xs ${MUTED} tabular-nums`}>{m.date ? format(new Date(m.date), isSameDay(new Date(m.date), new Date()) ? 'HH:mm' : 'dd/MM') : ''}</span></p>
+        <p className={`text-xs ${MUTED} truncate`}>{m.subject}</p>
+      </div>
+    </li>
+  );
+
   return (
-    <div className="fixed inset-0 bg-[#131F19] flex flex-col">
+    <div className={`dash-font dash-wall fixed inset-0 flex flex-col text-[#1C1C1E] ${arranging ? 'dash-edit' : ''}`}>
       <style>{GRID_CSS}</style>
-      <header className="px-6 sm:px-10 pt-7 pb-5 flex-shrink-0 flex flex-wrap items-end gap-4">
+      <header className="px-5 sm:px-8 pt-5 pb-3 flex-shrink-0 flex flex-wrap items-center gap-3">
         <div className="flex-1 min-w-0">
-          <p className="text-[#7FA895] text-[11px] uppercase tracking-[0.2em]">{format(new Date(), 'EEEE d MMMM yyyy')}</p>
-          <h1 className="font-['Sora'] text-[#F3F7F5] text-3xl sm:text-4xl font-semibold tracking-tight mt-1">{greeting()}</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">{greeting()}</h1>
+          <p className="text-[#40504A] text-sm">{cap(format(new Date(), 'EEEE d MMMM', { locale: fr }))}</p>
         </div>
-        {!narrow && (
-          <div className="flex items-center gap-1.5">
-            <Segmented<LayoutMode> size="sm" value={layoutMode} onChange={setLayoutMode}
-              options={[{ value: 'libre', label: 'Libre' }, { value: 'pousser', label: 'Pousser les autres' }]} />
-            <button type="button" onClick={() => saveLayout(compactUp(layout))} title="Remonter les widgets vers le haut, sans chevauchement"
-              className="px-2.5 py-1 rounded-full text-[10px] font-medium bg-[#1B2E25] text-[#B5CBC0] ring-1 ring-[#2F4A3F] hover:ring-[#4E7D68] hover:text-[#F3F7F5] active:scale-95 transition-all">Ranger</button>
+        {arranging && (
+          <div className="flex items-center gap-2">
+            <Segmented<LayoutMode> light value={layoutMode} onChange={setLayoutMode}
+              options={[{ value: 'pousser', label: 'Pousser les autres' }, { value: 'libre', label: 'Libre' }]} />
+            {layoutMode === 'libre' && (
+              <button onClick={() => saveLayout(compactUp(layout))} title="Remonter les widgets vers le haut, sans chevauchement" className="px-3 py-1.5 rounded-full bg-white/60 text-xs font-medium">Ranger</button>
+            )}
+            <button onClick={resetLayout} className="px-3 py-1.5 rounded-full bg-white/60 text-xs font-medium">Disposition d'origine</button>
           </div>
         )}
-        <button onClick={resetLayout} className="px-3 py-1.5 rounded-xl text-[11px] text-[#7FA895] hover:text-[#F3F7F5] hover:bg-[#1B2E25] transition-colors">Réinitialiser</button>
-        <nav className="flex gap-1.5 p-1 rounded-2xl bg-[#22352B] ring-1 ring-[#2F4A3F]">
-          {[['#planning', 'Plan de charge'], ['#suivi', 'Suivi'], ['#materiel', 'Matériel'], ['#gestion', 'Gestion']].map(([h, l]) => (
-            <a key={h} href={h} className="px-3.5 py-1.5 rounded-xl text-xs text-[#7FA895] hover:bg-[#2A4035] hover:text-white transition-colors">{l}</a>
-          ))}
-        </nav>
+        {!narrow && (
+          <button onClick={() => setEditing(e => !e)}
+            className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold transition-colors ${editing ? 'bg-[#0A6CFF] text-white' : 'bg-white/60 hover:bg-white/80'}`}>
+            {editing ? 'Terminé' : <><SlidersHorizontal size={14} /> Organiser</>}
+          </button>
+        )}
       </header>
 
-      <div className="flex-1 overflow-y-auto px-4 sm:px-10 pb-10">
-        <GridLayout className="dash-grid" layout={shownLayout} cols={COLS} rowHeight={18} margin={[10, 10]} containerPadding={[0, 0]}
-          isDraggable={!narrow} isResizable={!narrow} preventCollision={false}
+      <div ref={scroller} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-4 sm:px-8 pt-1 pb-28">
+        <GridLayout className="dash-grid" layout={narrow ? PHONE_LAYOUT : layout} cols={COLS} rowHeight={rowHeight} margin={[GAP, GAP]} containerPadding={[0, 0]}
+          isDraggable={arranging} isResizable={arranging} preventCollision={false}
           compactType={!narrow && layoutMode === 'pousser' ? 'vertical' : null}
-          draggableHandle=".widget-handle" resizeHandles={['n', 'e', 's', 'w', 'ne', 'nw', 'se', 'sw']}
+          draggableHandle=".widget-handle" resizeHandles={['n', 'e', 's', 'w', 'ne', 'nw', 'sw', 'se']}
           onDragStop={onStop} onResizeStop={onStop}>
 
-
-          <div key="live" className="h-full">
-            <Card title="En direct" icon={Radio} href="#suivi" tone="orange">
-            {liveSessions.length === 0 ? (
-              <p className="text-[#7FA895] text-xs">Aucune session en cours</p>
-            ) : liveSessions.map(l => (
-              <div key={l.sessionId} className="flex items-center justify-between py-1.5 text-xs">
-                <span className="text-[#E9EFEB] truncate"><span className="inline-block w-2 h-2 rounded-full bg-orange-400 mr-2 animate-pulse" />{l.chantierNom}</span>
-                <span className="text-[#7FA895] tabular-nums">{(l.dureeMinutes / 60).toFixed(1)} h</span>
-              </div>
-            ))}
-          </Card>
+          <div key="live">
+            <Card title="En direct" icon={Radio} tone="orange" href="#suivi" linkLabel="Ouvrir le suivi" editing={arranging}
+              detail={liveSessions.length ? <ul>{liveSessions.map(liveRow)}</ul> : <Empty>Aucune session en cours. Elle apparaîtra ici dès qu'un enregistrement démarre.</Empty>}>
+              {liveSessions.length ? <ul>{liveSessions.map(liveRow)}</ul> : <Empty>Aucune session en cours</Empty>}
+            </Card>
           </div>
 
-          <div key="chantiers" className="h-full">
-            <Card title="Chantiers en cours" icon={HardHat} href="#suivi" tone="green">
-            {lignes.length === 0 ? <p className="text-[#7FA895] text-xs">Aucun chantier en cours</p> : lignes.map(({ c, billing, fin, pct }) => (
-              <div key={c.id} className="flex items-center gap-3 py-3 border-b border-[#2F4A3F] last:border-0">
-                {pct != null ? <Ring pct={pct} /> : <div className="w-11 h-11 rounded-full bg-[#2A4035]" />}
-                <div className="flex-1 min-w-0">
-                  <p className="text-[#F3F7F5] text-sm font-medium truncate">{c.nom}</p>
-                  <p className="text-[11px] text-[#7FA895] tabular-nums">{billing.heuresFaites.toFixed(0)} h sur {c.dureeEstimeeH ?? '—'} · fin {fin ? format(fin.date, 'dd/MM/yy') : '—'}</p>
+          <div key="chantiers">
+            <Card title="Chantiers en cours" icon={HardHat} tone="green" href="#suivi" linkLabel="Ouvrir le suivi" editing={arranging}
+              detail={chantiersBody}>
+              {chantiersBody}
+            </Card>
+          </div>
+
+          <div key="compta">
+            <Card title="À facturer" icon={Euro} tone="indigo" href="#suivi" linkLabel="Ouvrir le suivi" editing={arranging}
+              detail={<>
+                <div className="flex flex-wrap gap-2 mb-4">
+                  <Stat value={eur(totaux.facturable)} label="Gagné" /><Stat value={eur(totaux.facture)} label="Facturé" /><Stat value={eur(totaux.aFacturer)} label="Reste à facturer" />
                 </div>
-              </div>
-            ))}
-          </Card>
+                <ul className="divide-y divide-black/[0.07]">
+                  {factures.map(({ c, billing }) => (
+                    <li key={c.id} className="flex justify-between gap-3 py-2.5 text-sm"><span className="truncate">{c.nom}</span><span className="font-semibold tabular-nums whitespace-nowrap">{eur(billing.aFacturer)}</span></li>
+                  ))}
+                </ul>
+                <p className={`text-xs ${MUTED} mt-3`}>Chantiers en cours et terminés, d'après les tarifs saisis dans Suivi, Facturation. Les factures Henrri ne sont pas reliées.</p>
+              </>}>
+              <p className="text-2xl font-bold tracking-tight tabular-nums truncate">{eur(totaux.aFacturer)}</p>
+              <div className="h-1.5 rounded-full bg-black/[0.08] my-2 overflow-hidden"><div className="h-full rounded-full bg-[#5856D6]" style={{ width: `${facturePct}%` }} /></div>
+              <p className={`text-xs ${MUTED} tabular-nums`}>{eur(totaux.facture)} facturés sur {eur(totaux.facturable)}</p>
+            </Card>
           </div>
 
-          <div key="compta" className="h-full">
-            <Card title="Compta (chantiers en cours)" icon={Euro} href="#planning" tone="indigo">
-            <div className="grid grid-cols-3 gap-2 text-center mb-3">
-              <div className="bg-[#22352B] rounded-xl py-2"><p className="text-[#F3F7F5] text-sm font-bold tabular-nums">{eur(totaux.facturable)}</p><p className="text-[9px] text-[#7FA895] uppercase">gagné</p></div>
-              <div className="bg-[#22352B] rounded-xl py-2"><p className="text-[#F3F7F5] text-sm font-bold tabular-nums">{eur(totaux.facture)}</p><p className="text-[9px] text-[#7FA895] uppercase">facturé</p></div>
-              <div className="bg-[#8DBBA5]/10 rounded-xl py-2"><p className="text-[#8DBBA5] text-sm font-bold tabular-nums">{eur(totaux.aFacturer)}</p><p className="text-[9px] text-[#8DBBA5] uppercase">à facturer</p></div>
-            </div>
-            <p className="text-[10px] text-[#7FA895]">Calcul à partir des tarifs saisis dans Suivi (Facturation). Les factures émises par Henrri ne sont pas encore reliées.</p>
-          </Card>
+          <div key="relances">
+            <Card title="Relances" icon={PhoneCall} tone="purple" count={relancesOuvertes.filter(enRetard).length} editing={arranging}
+              detail={<>
+                <form onSubmit={e => { e.preventDefault(); ajouterRelance(); }} className="grid grid-cols-2 gap-2 mb-4">
+                  <input value={nouvClient} onChange={e => setNouvClient(e.target.value)} placeholder="Client" className={FIELD} />
+                  <input value={nouvSujet} onChange={e => setNouvSujet(e.target.value)} placeholder="Sujet (devis, appel…)" className={FIELD} />
+                  <input type="date" aria-label="Date de rappel" value={nouvDate} onChange={e => setNouvDate(e.target.value)} className={FIELD} />
+                  <button disabled={!nouvClient.trim() || !nouvSujet.trim()} className="flex items-center justify-center gap-1 rounded-xl bg-[#0A6CFF] text-white text-sm font-semibold disabled:opacity-40"><Plus size={14} />Ajouter</button>
+                </form>
+                {relancesOuvertes.length === 0 && <Empty>Rien à relancer</Empty>}
+                <ul className="divide-y divide-black/[0.07]">
+                  {relancesOuvertes.map(r => (
+                    <li key={r.id} className="flex items-center gap-3 py-2.5">
+                      <button onClick={() => updateRelance(r.id, { statut: 'fait' })} aria-label={`Marquer ${r.client} comme fait`} className="w-6 h-6 rounded-full border-2 border-[#9AA5A0] hover:border-[#34C759] flex-shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold truncate">{r.client}</p>
+                        <p className={`text-xs ${MUTED}`}>{r.sujet}</p>
+                        <p className={`text-xs ${enRetard(r) ? 'text-[#C4001A] font-medium' : MUTED}`}>{texteRappel(r)}</p>
+                      </div>
+                      <button onClick={() => updateRelance(r.id, { statut: r.statut === 'en_attente' ? 'a_faire' : 'en_attente' })} className="text-xs font-medium text-[#0A5BD6] px-1 py-2">{r.statut === 'en_attente' ? 'Reprendre' : 'En attente'}</button>
+                      <button onClick={() => removeRelance(r.id)} aria-label="Supprimer" className="p-2 text-[#7B8580] hover:text-[#C4001A]"><Trash2 size={15} /></button>
+                    </li>
+                  ))}
+                </ul>
+              </>}>
+              {relancesOuvertes.length === 0 ? <Empty>Rien à relancer</Empty> : (
+                <ul>
+                  {relancesOuvertes.map(r => (
+                    <li key={r.id} className="flex items-start gap-2.5 py-1.5">
+                      <button onClick={() => updateRelance(r.id, { statut: 'fait' })} aria-label={`Marquer ${r.client} comme fait`} className="w-5 h-5 mt-0.5 rounded-full border-2 border-[#9AA5A0] hover:border-[#34C759] flex-shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-[13px] truncate"><span className="font-semibold">{r.client}</span> <span className={MUTED}>{r.sujet}</span></p>
+                        <p className={`text-xs ${enRetard(r) ? 'text-[#C4001A]' : MUTED}`}>{texteRappel(r)}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
           </div>
 
-          <div key="relances" className="h-full">
-            <Card title="Relances clients" icon={PhoneCall} tone="purple">
-            <div className="space-y-1.5 mb-3">
-              {relancesOuvertes.length === 0 && <p className="text-[#7FA895] text-xs">Rien à relancer</p>}
-              {relancesOuvertes.map(r => {
-                const enRetard = r.dateRappel && r.dateRappel < today;
-                return (
-                  <div key={r.id} className="flex items-center gap-2 text-xs py-1">
-                    <button onClick={() => updateRelance(r.id, { statut: 'fait' })} title="Marquer fait" className="w-4 h-4 rounded border border-slate-500 flex-shrink-0 hover:border-emerald-400" />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-[#F3F7F5] truncate">{r.client} · <span className="text-[#7FA895]">{r.sujet}</span></p>
-                      <p className={`text-[10px] ${enRetard ? 'text-red-300' : 'text-[#7FA895]'}`}>
-                        {r.dateRappel ? `à rappeler le ${format(new Date(r.dateRappel), 'dd/MM')}${enRetard ? ' (en retard)' : ''}` : 'sans date'}
-                        {r.statut === 'en_attente' ? ' · en attente' : ''}
-                      </p>
-                    </div>
-                    <button onClick={() => updateRelance(r.id, { statut: r.statut === 'en_attente' ? 'a_faire' : 'en_attente' })} className="text-[10px] text-[#7FA895] hover:text-white">{r.statut === 'en_attente' ? 'Reprendre' : 'Attente'}</button>
-                    <button onClick={() => removeRelance(r.id)} className="text-[#7FA895] hover:text-red-300"><Trash2 size={12} /></button>
+          <div key="materiel">
+            <Card title="Matériel" icon={Wrench} tone="gray" href="#materiel" linkLabel="Ouvrir le matériel" editing={arranging}
+              detail={<>
+                <div className="flex gap-2 mb-4">
+                  <Stat value={String(operationnels)} label="Opérationnels" /><Stat value={String(nonUtil.length)} label="Non utilisables" /><Stat value={String(bloquants.length)} label="Réparations bloquantes" tone={bloquants.length ? 'text-[#C4001A]' : ''} />
+                </div>
+                <ul className="divide-y divide-black/[0.07]">
+                  {bloquants.map(({ m, t }) => <li key={`${m.id}-${t.id}`} className="py-2.5 text-sm"><p className="font-semibold">{m.nom}</p><p className={`text-xs ${MUTED}`}>{t.texte}</p></li>)}
+                </ul>
+                {bloquants.length === 0 && <Empty>Aucune réparation bloquante</Empty>}
+              </>}>
+              {materiel.length === 0 ? <Empty>Aucun engin enregistré</Empty> : <>
+                <p className="mb-1.5"><span className="text-2xl font-bold tracking-tight tabular-nums">{operationnels}</span><span className={`text-[13px] ${MUTED}`}> opérationnels sur {materiel.length}</span></p>
+                <ul>
+                  {bloquants.map(({ m, t }) => (
+                    <li key={`${m.id}-${t.id}`} className="flex items-center gap-2 py-1 text-[13px]"><span className="w-2 h-2 rounded-full bg-[#FF3B30] flex-shrink-0" /><span className="truncate"><span className="font-medium">{m.nom}</span> <span className={MUTED}>{t.texte}</span></span></li>
+                  ))}
+                </ul>
+              </>}
+            </Card>
+          </div>
+
+          <div key="agenda">
+            <Card title="Agenda" icon={CalendarDays} tone="red" editing={arranging}
+              detail={<FeedBody feed={feeds} kind="agenda" empty="Rien de prévu dans les 7 jours">
+                {evenements.map((a, i) => (
+                  <div key={i}>
+                    {(i === 0 || !isSameDay(new Date(a.start), new Date(evenements[i - 1].start))) && <h3 className="text-sm font-bold mt-4 first:mt-0 mb-1">{jour(new Date(a.start))}</h3>}
+                    <p className="flex gap-3 py-2 text-sm border-l-[3px] border-[#FF3B30] pl-3 mb-1.5"><span className={`w-16 tabular-nums ${MUTED}`}>{heure(a.start)}</span><span className="flex-1">{a.title}</span></p>
                   </div>
-                );
-              })}
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              <input value={nouvClient} onChange={e => setNouvClient(e.target.value)} placeholder="Client" className="bg-[#2A4035] text-[#E9EFEB] text-xs rounded-lg px-2 py-1.5 border border-[#2F4A3F]" />
-              <input value={nouvSujet} onChange={e => setNouvSujet(e.target.value)} placeholder="Sujet (ex. devis, appel)" className="bg-[#2A4035] text-[#E9EFEB] text-xs rounded-lg px-2 py-1.5 border border-[#2F4A3F]" />
-              <input type="date" value={nouvDate} onChange={e => setNouvDate(e.target.value)} className="bg-[#2A4035] text-[#E9EFEB] text-xs rounded-lg px-2 py-1.5 border border-[#2F4A3F]" />
-              <button onClick={ajouterRelance} className="flex items-center justify-center gap-1 rounded-lg bg-[#4E7D68] text-white hover:bg-[#8DBBA5] hover:text-[#131F19] text-xs font-semibold"><Plus size={12} />Ajouter</button>
-            </div>
-          </Card>
-          </div>
-
-          <div key="materiel" className="h-full">
-            <Card title="Matériel" icon={Wrench} href="#materiel" tone="blue">
-            <div className="flex gap-2 mb-3 text-center">
-              <div className="flex-1 bg-[#22352B] rounded-xl py-2"><p className="text-[#F3F7F5] text-sm font-bold">{materiel.length}</p><p className="text-[9px] text-[#7FA895] uppercase">engins</p></div>
-              <div className="flex-1 bg-[#2A4035] rounded-xl py-2"><p className="text-[#F3F7F5] text-sm font-bold">{nonUtil.length}</p><p className="text-[9px] text-[#7FA895] uppercase">non utilisables</p></div>
-              <div className="flex-1 bg-red-500/10 rounded-xl py-2"><p className="text-red-300 text-sm font-bold">{bloquants.length}</p><p className="text-[9px] text-red-300 uppercase">bloquants</p></div>
-            </div>
-            {bloquants.slice(0, 5).map(({ m, t }) => (
-              <p key={t.id} className="text-xs text-red-300 truncate py-0.5">⚠ {m.nom} · {t.texte}</p>
-            ))}
-            {materiel.length > 0 && (
-              <p className="text-[10px] text-[#7FA895] mt-2">{materiel.filter(m => etatEffectif(m) === 'operationnel').length} opérationnels · {ETATS.operationnel.label}</p>
-            )}
-            {materiel.length === 0 && <p className="text-[#7FA895] text-xs">Aucun engin enregistré</p>}
-          </Card>
-          </div>
-
-          <div key="agenda" className="h-full">
-            <Card title="Agenda (7 jours)" icon={CalendarDays} tone="red">
-            <FeedBody feed={feeds} kind="agenda" empty="Rien d'agendé">
-              {(feeds.agenda ?? []).map((a, i) => (
-                <div key={i} className="py-1.5 border-b border-[#2F4A3F] last:border-0 text-xs">
-                  <p className="text-[#F3F7F5] truncate">{a.title}</p>
-                  <p className="text-[10px] text-[#7FA895]">{format(new Date(a.start), 'EEE dd/MM HH:mm')}</p>
+                ))}
+              </FeedBody>}>
+              <div className="flex gap-4 h-full">
+                <div className="flex-shrink-0">
+                  <p className="text-[11px] font-bold uppercase text-[#C4001A]">{format(new Date(), 'EEE', { locale: fr })}</p>
+                  <p className="text-4xl font-light tracking-tight leading-none tabular-nums">{format(new Date(), 'd')}</p>
                 </div>
-              ))}
-            </FeedBody>
-          </Card>
-          </div>
-
-          <div key="notes" className="h-full">
-            <Card title="Notes" icon={StickyNote} tone="yellow">
-            <NotesWidget />
-          </Card>
-          </div>
-
-          <div key="reseaux" className="h-full">
-            <Card title="Réseaux sociaux" icon={Share2} tone="pink">
-            <ReseauxWidget />
-          </Card>
-          </div>
-
-          <div key="mails" className="h-full">
-            <Card title="Derniers mails" icon={Mail} tone="teal">
-            <FeedBody feed={feeds} kind="mails" empty="Aucun mail">
-              {(feeds.mails ?? []).map((m, i) => (
-                <div key={i} className="py-1.5 border-b border-[#2F4A3F] last:border-0 text-xs">
-                  <p className={`truncate ${m.unseen ? 'text-[#F3F7F5] font-semibold' : 'text-[#7FA895]'}`}>{m.subject}</p>
-                  <p className="text-[10px] text-[#7FA895] truncate">{m.from} · {m.date ? format(new Date(m.date), 'dd/MM HH:mm') : ''}</p>
+                <div className="flex-1 min-w-0">
+                  <FeedBody feed={feeds} kind="agenda" empty="Rien de prévu dans les 7 jours">
+                    {evenements.map((a, i) => (
+                      <div key={i} className="border-l-[3px] border-[#FF3B30] pl-2.5 mb-2">
+                        <p className="text-[13px] font-medium truncate">{a.title}</p>
+                        <p className={`text-xs ${MUTED} truncate`}>{jour(new Date(a.start))} · {heure(a.start)}</p>
+                      </div>
+                    ))}
+                  </FeedBody>
                 </div>
-              ))}
-            </FeedBody>
-          </Card>
+              </div>
+            </Card>
           </div>
 
+          <div key="notes">
+            <Card title="Notes" icon={StickyNote} tone="yellow" editing={arranging} detail={<NotesWidget />}>
+              {notes.length === 0 ? <Empty>Touche pour écrire une note</Empty> : (
+                <div className="grid grid-cols-2 gap-2">
+                  {notes.map(n => <p key={n.id} style={{ backgroundColor: n.couleur }} className="rounded-xl px-3 py-2 text-[13px] leading-snug line-clamp-3 min-h-[52px]">{n.texte}</p>)}
+                </div>
+              )}
+            </Card>
+          </div>
+
+          <div key="reseaux">
+            <Card title="Réseaux sociaux" icon={Share2} tone="pink" href="#gestion" linkLabel="Préparer un post" editing={arranging} detail={<ReseauxWidget />}>
+              <ReseauxWidget compact />
+            </Card>
+          </div>
+
+          <div key="mails">
+            <Card title="Mails" icon={Mail} tone="teal" href="#gestion" linkLabel="Ouvrir la gestion" count={nonLus} editing={arranging}
+              detail={<FeedBody feed={feeds} kind="mails" empty="Aucun mail"><ul className="divide-y divide-black/[0.07]">{(feeds.mails ?? []).map(mailRow)}</ul></FeedBody>}>
+              <FeedBody feed={feeds} kind="mails" empty="Aucun mail"><ul>{(feeds.mails ?? []).map(mailRow)}</ul></FeedBody>
+            </Card>
+          </div>
         </GridLayout>
       </div>
+
+      <nav className="dash-dock absolute left-1/2 -translate-x-1/2 bottom-[max(14px,env(safe-area-inset-bottom))] flex gap-4 sm:gap-5 px-4 pt-2.5 pb-2 rounded-[26px]">
+        {APPS.map(({ href, label, icon: Icon, tone }) => (
+          <a key={href} href={href} className="flex flex-col items-center gap-1 active:scale-90 transition-transform">
+            <span className={`w-12 h-12 rounded-[13px] bg-gradient-to-b ${TONES[tone]} text-white flex items-center justify-center shadow-md`}><Icon size={24} strokeWidth={1.9} /></span>
+            <span className="text-[11px] font-medium text-[#25332D]">{label}</span>
+          </a>
+        ))}
+      </nav>
     </div>
   );
 }

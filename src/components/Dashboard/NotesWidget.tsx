@@ -15,9 +15,9 @@ function NoteItem({ n, onRemove, onEdit }: { n: Note; onRemove: () => void; onEd
         defaultValue={n.texte}
         onPointerDown={e => e.stopPropagation()}
         onBlur={e => e.target.value.trim() !== n.texte && onEdit(e.target.value.trim())}
-        className="w-full h-full bg-transparent resize-none text-xs leading-snug outline-none cursor-text pr-4 text-slate-900 placeholder:text-slate-500" rows={3} />
+        className="w-full h-full bg-transparent resize-none text-base sm:text-sm leading-snug outline-none cursor-text pr-4 text-slate-900 placeholder:text-slate-500" rows={3} />
       <button onPointerDown={e => e.stopPropagation()} onClick={onRemove}
-        className="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-60 hover:!opacity-100"><X size={12} /></button>
+        className="absolute top-1 right-1 p-1.5 opacity-50 hover:opacity-100"><X size={12} /></button>
     </div>
   );
 }
@@ -41,17 +41,17 @@ export default function NotesWidget() {
     <div className="flex flex-col gap-3">
       <div className="flex gap-2">
         <input value={texte} onChange={e => setTexte(e.target.value)} onKeyDown={e => e.key === 'Enter' && ajouter()}
-          placeholder="Une idée, un rappel…" className="flex-1 min-w-0 bg-[#22352B] text-[#E9EFEB] text-xs rounded-xl px-3 py-2 outline-none ring-1 ring-[#2F4A3F] focus:ring-[#8DBBA5]/50" />
-        <button onClick={ajouter} className="w-9 rounded-xl bg-[#2A4035] text-[#E9EFEB] flex items-center justify-center hover:bg-[#355246]"><Plus size={14} /></button>
+          placeholder="Une idée, un rappel…" className="flex-1 min-w-0 bg-black/[0.06] text-[#1C1C1E] placeholder:text-[#6B7671] text-base sm:text-sm rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-[#0A6CFF]/40" />
+        <button onClick={ajouter} className="w-10 rounded-xl bg-[#0A6CFF] text-white flex items-center justify-center active:scale-95 transition-transform"><Plus size={14} /></button>
       </div>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={items.map(n => n.id)} strategy={rectSortingStrategy}>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {items.map(n => <NoteItem key={n.id} n={n} onRemove={() => remove(n.id)} onEdit={t => update(n.id, { texte: t })} />)}
           </div>
         </SortableContext>
       </DndContext>
-      {items.length === 0 && <p className="text-[#7FA895] text-xs">Aucune note. Glisse-les pour les réordonner.</p>}
+      {items.length === 0 && <p className="text-[#56635D] text-sm">Aucune note pour l'instant.</p>}
     </div>
   );
 }
