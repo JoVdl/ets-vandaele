@@ -274,7 +274,6 @@ export default function PlanDeCharge({ openId }: { openId?: string }) {
       return Math.max(0, countWorkingDays(s, e));
     };
     const confWD = periodConf.reduce((s, c) => s + clampWD(c), 0);
-    const potWD  = periodPot.reduce((s, c)  => s + clampWD(c), 0);
     const perWD  = confWD > 0 ? Math.round(caConfirme / confWD) : 0;
     const total  = countWorkingDays(periodStart, periodEnd);
     // Taux de remplissage : chantiers signés seulement
