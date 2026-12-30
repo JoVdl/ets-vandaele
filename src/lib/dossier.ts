@@ -1,7 +1,9 @@
 // Documents of a tender, kept on this device: fetched by the server when the platform is open, or added from a downloaded file.
 import { auth } from './connexion';
+import { lisible, sansBalises, versHtml } from './documents';
 
-export interface Piece { nom: string; type: 'pdf' | 'docx' | 'autre'; octets: Uint8Array }
+// 'doc' = shown after conversion, 'autre' = can only be saved
+export interface Piece { nom: string; type: 'pdf' | 'doc' | 'autre'; octets: Uint8Array }
 export interface Dossier { le: string; pieces: Piece[] }
 
 const BASE = 'dossiers', URL_DOSSIER = import.meta.env.VITE_EMULATOR ? 'http://127.0.0.1:5001/ets-vandaele/europe-west1/dossier' : 'https://europe-west1-ets-vandaele.cloudfunctions.net/dossier';
@@ -13,7 +15,8 @@ function ouvrir<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBReques
     o.onsuccess = () => { const t = o.result.transaction(BASE, mode), r = f(t.objectStore(BASE)); t.oncomplete = () => { ok(r.result); o.result.close(); }; t.onerror = t.onabort = () => { ko(t.error); o.result.close(); }; };
   });
 }
-export const lireDossier = (id: string) => ouvrir<Dossier | undefined>('readonly', s => s.get(id)).catch(() => undefined);
+// The type is worked out again: files added earlier benefit from the formats learnt since
+export const lireDossier = (id: string) => ouvrir<Dossier | undefined>('readonly', s => s.get(id)).then(d => d && { ...d, pieces: d.pieces.map(p => ({ ...p, type: typeDe(p.nom) })) }).catch(() => undefined);
 export const oublierDossier = (id: string) => ouvrir('readwrite', s => s.delete(id));
 async function garder(id: string, pieces: Piece[]): Promise<Dossier> {
   if (!pieces.length) throw new Error('Aucune pièce lisible dans ce fichier');
@@ -23,7 +26,7 @@ async function garder(id: string, pieces: Piece[]): Promise<Dossier> {
   return d;
 }
 
-const typeDe = (n: string): Piece['type'] => (/\.pdf$/i.test(n) ? 'pdf' : /\.docx$/i.test(n) ? 'docx' : 'autre');
+const typeDe = (n: string): Piece['type'] => (/\.pdf$/i.test(n) ? 'pdf' : lisible(n) ? 'doc' : 'autre');
 const PLEIN = 400 * 1024 * 1024;
 export async function deballer(nom: string, octets: Uint8Array, prof = 0): Promise<Piece[]> {
   if (!/\.zip$/i.test(nom)) return [{ nom: nom.split('/').pop() ?? nom, type: typeDe(nom), octets }];
@@ -74,6 +77,7 @@ export async function ouvrirPdf(p: Piece): Promise<Pdf> {
   const outils = new URL(`${import.meta.env.BASE_URL}pdf/`, location.href).href;
   return pdfjs.getDocument({ data: p.octets.slice(), wasmUrl: `${outils}wasm/`, standardFontDataUrl: `${outils}standard_fonts/` }).promise as unknown as Promise<Pdf>;
 }
+// page 0: the document has no page numbers
 export interface PageTexte { piece: string; page: number; texte: string }
 export async function textes(pieces: Piece[]): Promise<PageTexte[]> {
   const out: PageTexte[] = [];
@@ -84,6 +88,7 @@ export async function textes(pieces: Piece[]): Promise<PageTexte[]> {
       await d.loadingTask.destroy();
     } catch { /* unreadable document: skipped, it can still be opened elsewhere */ }
   }
+  for (const p of pieces.filter(x => x.type === 'doc')) try { const texte = sansBalises(await versHtml(p)); if (texte.trim()) out.push({ piece: p.nom, page: 0, texte }); } catch { /* same */ }
   return out;
 }
 export interface Trouve { piece: string; page: number; avant: string; mot: string; apres: string }
@@ -92,7 +97,7 @@ export function chercher(t: PageTexte[], motif: string, max = 40): Trouve[] {
   const out: Trouve[] = []; let r: RegExp;
   try { r = new RegExp(motif, 'g'); } catch { return out; }
   for (const p of t) {
-    if (/\.{12,}.*\.{12,}/.test(p.texte)) continue; // table of contents
+    if (p.page && /\.{12,}.*\.{12,}/.test(p.texte)) continue; // table of contents
     const chars = [...p.texte], plat = plier(p.texte); let fin = -1;
     for (const m of plat.matchAll(r)) { if (!m[0] || m.index < fin) continue; const e = m.index + m[0].length; fin = m.index + 160; out.push({ piece: p.piece, page: p.page, avant: chars.slice(Math.max(0, m.index - 70), m.index).join(''), mot: chars.slice(m.index, e).join(''), apres: chars.slice(e, e + 130).join('') }); if (out.length >= max) return out; }
   }

@@ -27,7 +27,8 @@
     "react-dom": "^19.2.6",
     "react-grid-layout": "^1.5.4",
     "react-leaflet": "^5.0.0",
-    "three": "^0.170.0"
+    "three": "^0.170.0",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

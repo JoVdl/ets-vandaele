@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Download, ZoomIn, ZoomOut } from 'lucide-react';
+import { versHtml } from '../../lib/documents';
 import { enregistrerSous, famille, ouvrirPdf, type Pdf, type Piece } from '../../lib/dossier';
 
 // One page, drawn only when it comes near the screen and released when far away
@@ -32,12 +33,12 @@ function VuePdf({ piece, page, zoom, onPages }: { piece: Piece; page: number; zo
   return <div ref={zone} className="flex-1 min-h-0 overflow-auto p-3 bg-[#D3DAD6]">{err ? <p className="text-center py-16 text-sm text-[#A80016]">{err}</p> : !pdf || !large ? <p className="text-center py-16 text-sm">Ouverture…</p> : Array.from({ length: pdf.d.numPages }, (_, i) => <PagePdf key={i} pdf={pdf.d} n={i + 1} largeur={l} ratio={pdf.ratio} />)}</div>;
 }
 
-// Word file: converted to plain page content, shown in a closed frame (no script, no form, no link out)
-function VueWord({ piece }: { piece: Piece }) {
-  const [html, setHtml] = useState<string | null>(null), [err, setErr] = useState(false);
-  useEffect(() => { let fini = false; import('mammoth').then(m => (m.default ?? m).convertToHtml({ arrayBuffer: piece.octets.slice().buffer as ArrayBuffer })).then(r => { if (!fini) setHtml(r.value); }).catch(() => { if (!fini) setErr(true); }); return () => { fini = true; }; }, [piece]);
-  if (err || html === null) return <p className="flex-1 text-center py-16 text-sm">{err ? 'Ce document ne s\'ouvre pas ici. Enregistre-le pour l\'ouvrir dans Word.' : 'Ouverture…'}</p>;
-  return <iframe title={piece.nom} sandbox="" className="flex-1 w-full bg-white" srcDoc={`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><style>body{font:16px/1.55 -apple-system,Inter,sans-serif;max-width:760px;margin:0 auto;padding:20px 16px 60px;color:#17201C}table{border-collapse:collapse;width:100%}td,th{border:1px solid #cfd8d3;padding:6px 8px;vertical-align:top}img{max-width:100%}</style>${html}`} />;
+// Office file: converted to plain page content, shown in a closed frame (no script, no form, no link out)
+function VueDocument({ piece }: { piece: Piece }) {
+  const [html, setHtml] = useState<string | null>(null), [err, setErr] = useState('');
+  useEffect(() => { let fini = false; versHtml(piece).then(h => { if (!fini) { if (h.trim()) setHtml(h); else setErr('Document vide'); } }).catch(e => { if (!fini) setErr(/mot de passe/.test(String(e)) ? 'Ce document est protégé par un mot de passe.' : 'Ce document ne s\'ouvre pas ici.'); }); return () => { fini = true; }; }, [piece]);
+  if (err || html === null) return <p className="flex-1 text-center py-16 text-sm">{err ? `${err} Enregistre-le avec le bouton en haut à droite pour l'ouvrir ailleurs.` : 'Ouverture…'}</p>;
+  return <iframe title={piece.nom} sandbox="" className="flex-1 w-full bg-white" srcDoc={`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><style>body{font:16px/1.55 -apple-system,Inter,sans-serif;max-width:${/\.(xlsx?|xlsm|ods)$/i.test(piece.nom) ? 1100 : 760}px;margin:0 auto;padding:20px 16px 60px;color:#17201C}h2,h3,h4,h5{line-height:1.25;margin:1.4em 0 .4em}table{border-collapse:collapse;margin:10px 0;min-width:100%}td,th{min-width:24px;border:1px solid #cfd8d3;padding:6px 8px;vertical-align:top}img{max-width:100%}</style>${html}`} />;
 }
 
 export default function Lecteur({ piece, page = 1, onClose }: { piece: Piece; page?: number; onClose: () => void }) {
@@ -48,10 +49,10 @@ export default function Lecteur({ piece, page = 1, onClose }: { piece: Piece; pa
     <div role="dialog" aria-modal="true" aria-label={piece.nom} className="ui fixed inset-0 z-[760] bg-[#F6F9F7] flex flex-col">
       <header className="flex items-center gap-2 px-3 py-2.5 pt-[max(10px,env(safe-area-inset-top))] border-b border-black/10">
         <button type="button" onClick={onClose} aria-label="Retour au marché" className={B}><ArrowLeft size={18} /></button>
-        <div className="flex-1 min-w-0"><p className="font-semibold text-[15px] truncate">{famille(piece.nom).titre}</p><p className="text-xs text-[#56635D] truncate">{piece.nom}{pages > 0 && `, ${pages} page${pages > 1 ? 's' : ''}`}</p></div>
+        <div className="flex-1 min-w-0"><p className="font-semibold text-[15px] truncate">{famille(piece.nom).titre}</p><p className="text-xs text-[#56635D] truncate">{piece.nom}{pages > 0 ? `, ${pages} page${pages > 1 ? 's' : ''}` : piece.type === 'doc' ? ', mise en page simplifiée' : ''}</p></div>
         {piece.type === 'pdf' && <><button type="button" onClick={() => setZoom(z => Math.max(1, z - 0.5))} disabled={zoom <= 1} aria-label="Réduire" className={B}><ZoomOut size={17} /></button><button type="button" onClick={() => setZoom(z => Math.min(3, z + 0.5))} disabled={zoom >= 3} aria-label="Agrandir" className={B}><ZoomIn size={17} /></button></>}
         <button type="button" onClick={() => enregistrerSous(piece)} aria-label="Enregistrer ce document" className={B}><Download size={17} /></button>
       </header>
-      {piece.type === 'pdf' ? <VuePdf piece={piece} page={page} zoom={zoom} onPages={setPages} /> : <VueWord piece={piece} />}
+      {piece.type === 'pdf' ? <VuePdf piece={piece} page={page} zoom={zoom} onPages={setPages} /> : <VueDocument piece={piece} />}
     </div>, document.body);
 }
