@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as X from 'xlsx';
-import { ajouterReleve, banqueDe, catDe, csvComptable, lireDate, lireMontant, lireReleve, marchand, rapprocher, reguliers, type Op } from '../src/lib/banque';
+import { ajouterReleve, banqueDe, catDe, csvComptable, lireDate, lireMontant, lireReleve, marchand, rapprocher, reguliers, type Op, cleOp, titreOp, nomsConnus } from '../src/lib/banque';
 import { lignesFactures } from '../src/lib/factures';
 import type { Chantier } from '../src/types';
 const lu = (nom: string, t: string) => lireReleve(nom, new TextEncoder().encode(t)), op = (d: string, l: string, m: number, x: Partial<Op> = {}): Op => ({ i: `${d}${l}${m}`, d, l, m, k: 'C', ...x });
@@ -32,7 +32,7 @@ describe('import et classement', () => {
   it('range les dépenses et retient les corrections', () => {
     expect(marchand('PRLV SEPA GARAGE MARTIN FAC 20300204')).toBe('garage martin'); expect(catDe(op('', 'PRLV URSSAF NORD', -10), {})).toBe('social'); expect(catDe(op('', 'CARTE STATION AVIA', -10), {})).toBe('carburant'); expect(catDe(op('', 'VIR DUPONT', 10), {})).toBe('client'); expect(catDe(op('', 'VIR DGFIP REMB TVA', 10), {})).toBe('aide'); expect(catDe(op('', 'CARTE ZORGLUB', -10), { zorglub: 'materiel' })).toBe('materiel'); expect(catDe(op('', 'CARTE ZORGLUB', -10), {})).toBe('autre');
   });
-  it('prélèvements réguliers', () => { const r = reguliers(['01', '02', '03'].flatMap(m => [op(`2030-${m}-05`, 'PRLV ASSURANCE TEST', -99), op(`2030-${m}-09`, 'CARTE STATION', -50 * Number(m))])); expect(r).toEqual([{ nom: 'assurance test', montant: 99, mois: 3, dernier: '2030-03-05' }]); });
+  it('prélèvements réguliers', () => { const r = reguliers(['01', '02', '03'].flatMap(m => [op(`2030-${m}-05`, 'PRLV ASSURANCE TEST', -99), op(`2030-${m}-09`, 'CARTE STATION', -50 * Number(m))])); expect(r).toEqual([{ nom: 'Assurance Test', montant: 99, mois: 3, dernier: '2030-03-05' }]); });
   it('export sans formule active', () => expect(csvComptable([op('2030-01-02', '=1+1', -3.5)], {}, () => '')).toContain('02/01/2030;C;\'=1+1;3,50;;'));
 });
 describe('virements et factures', () => {
@@ -42,4 +42,22 @@ describe('virements et factures', () => {
   it('à confirmer si seul le montant concorde', () => expect(rapprocher([op('2030-02-01', 'VIR 123', 500)], L)[0]).toMatchObject({ sur: false, pourquoi: 'même montant que 2 factures' }));
   it('un virement pour deux factures', () => { const [r] = rapprocher([op('2030-02-01', 'VIR DUPONT', 2000)], L); expect(r.lignes).toHaveLength(2); expect(r.sur).toBe(false); });
   it('jamais avant la facture, ni une facture déjà payée, ni deux fois la même', () => { expect(rapprocher([op('2030-01-02', 'VIR DUPONT', 1200)], L)).toEqual([]); expect(rapprocher([op('2030-02-01', 'VIR', 77)], L)).toEqual([]); expect(rapprocher([op('2030-02-01', 'VIR DUPONT', 1200), op('2030-02-02', 'VIR DUPONT', 1200)], L)).toHaveLength(1); });
+});
+
+describe('noms et enseignes', () => {
+  const op = (l: string, m = -10, x: Partial<Op> = {}): Op => ({ i: `${l}${m}`, d: '2030-01-10', l, m, k: 'A', ...x }), carte = (l: string) => op(`CARTE X0000 09/01 ${l} FACTURES CARTES PAYEES`);
+  it.each([['AMAZON PAYMENTS', 'materiel'], ['AMZ DIGITAL FRA', 'telecom'], ['MC DONALDS', 'repas'], ["MCDONALD'S", 'repas'], ['ASF-VILLE', 'transport'], ['A65 ALIENOR', 'transport'], ['ALIENOR HOTEL', 'repas'], ['LMW*SNCF CONNECT', 'transport'], ['CARREFMARKETDAC', 'carburant'], ['CARREFOUR', 'repas'], ['RELAIS SARTHE', 'carburant'], ['ORANGEMARINE', 'materiel'], ['ORANGE', 'telecom'], ['123roulement', 'materiel'], ['GO TRONIC', 'materiel'], ['UEP*SUPER U', 'repas'], ['DECATHLON 1609', 'fournitures'], ['COFIROUTE', 'transport']])('%s', (l, c) => { expect(catDe(carte(l), {})).toBe(c); });
+  it('sans nom : jamais confondu, reconnu au montant exact', () => {
+    const a = op('000001 VIR INSTANTANE EMIS NET', -500), p = op('PRELEVEMENT EUROPEEN 123 PRELEVEMENTS EUROPEENS EMIS', -84.44, { n: 'Test' }), q = op('PRELEVEMENT EUROPEEN 456 PRELEVEMENTS EUROPEENS EMIS', -84.44);
+    expect(cleOp(a)).toBe(''); expect(cleOp(p)).toBe('=-84.44'); expect(catDe(q, { '=-84.44': 'telecom' })).toBe('telecom'); expect(catDe(a, { '=-84.44': 'telecom' })).toBe('autre');
+    expect(titreOp(q, nomsConnus([p, q]))).toBe('Test'); expect(titreOp(a, new Map())).toBe('Virement envoyé sans nom'); expect(titreOp(carte('AMAZON PAYMENTS'), new Map())).toBe('Amazon Payments');
+  });
+  it('un export plus complet donne les noms sans doubler', () => {
+    const b = ajouterReleve(banqueDe(null), { ops: [{ d: '2030-01-10', l: '000001 VIR INSTANTANE EMIS NET', m: -500 }, { d: '2030-01-10', l: 'CARTE X0000 09/01 TEST FACTURES CARTES PAYEES', m: -5 }], format: 'CSV', ignorees: 0 }, 'A').banque;
+    const r = ajouterReleve(b, { ops: [{ d: '2030-01-10', l: '000001 VIR INSTANTANE EMIS NET POUR: GARAGE EXEMPLE', m: -500 }, { d: '2030-01-10', l: 'AUTRE TEXTE', m: -5 }], format: 'CSV', ignorees: 0 }, 'A');
+    expect([r.neuves, r.deja, r.completees]).toEqual([0, 2, 1]); expect(r.banque.ops.find(o => o.m === -500)?.l).toContain('GARAGE EXEMPLE'); expect(catDe(r.banque.ops.find(o => o.m === -500)!, {})).toBe('materiel');
+  });
+  it('colonne au titre inconnu et ligne de suite', async () => { const f = (t: string) => lireReleve('a.csv', new TextEncoder().encode(t));
+    expect((await f('Date;Nature;Montant;Infos\n10/01/2030;VIR EMIS;-500,00;POUR GARAGE UN\n11/01/2030;VIR EMIS;-20,00;POUR GARAGE DEUX\n')).ops[0].l).toContain('GARAGE UN');
+    expect((await f('Date;Libellé;Montant\n10/01/2030;VIR EMIS;-500,00\n;POUR GARAGE TROIS;\n')).ops[0].l).toBe('VIR EMIS POUR GARAGE TROIS'); });
 });

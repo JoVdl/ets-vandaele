@@ -11,6 +11,7 @@ export function categorie(m: Pick<MailItem, 'from' | 'address' | 'subject'>, mai
   const a = (m.address ?? '').toLowerCase(), s = m.subject.toLowerCase(), f = m.from.toLowerCase();
   if (a && mailsClients.has(a)) return 'client';
   if (/dematis|marches ?online|marchesonline|e-marchespublics|boamp|maximilien|achatpublic|marches-publics|klekoon/.test(`${a} ${f}`) || /appels? d['’]offres|consultation|dce\b/.test(s)) return 'marche';
+  if (/avis-verifies|bazaarvoice|trustpilot|wizville|brevosend|sendinblue|mailchimp|mailjet|@communication\.|@loc\.|@salon|@(e|info|mail|mailing|crm|com)\./.test(a) || /votre avis|donnez.{0,12}avis|souhaite connaître|votre contrat arrive|crédit d'impôt|soyez les premiers|dernière chance|rendez-vous (à|au|aux)|salon |webinaire|découvrez|profitez|économisez|augmentez|jusqu'à -?\d/.test(s.replace(/’/g, "'"))) return 'pub';
   if (/virement|règlement|reglement|paiement|impay|relance|échéance|echeance|mise en demeure/.test(s)) return 'paiement';
   if (/factur|avoir n|\bfac\b/.test(s)) return 'facture';
   if (/newsletter|no-?reply|noreply|marketing|promo|@email\.|@news|notification/.test(a) || /\bpromo|soldes|-\d+ ?%|offre exclusive|newsletter|désinscri/.test(s)) return 'pub';

@@ -4,7 +4,7 @@ import type { LigneFacture } from './factures';
 import { ecartJours } from './factures';
 import { cleClient, nomClient } from './clients';
 
-export interface Op { i: string; d: string; l: string; m: number; k: string; c?: Cat; f?: string[]; j?: true } // date, label, signed €, account, corrected kind, invoices paid, receipt in hand
+export interface Op { i: string; d: string; l: string; m: number; k: string; c?: Cat; f?: string[]; j?: true; n?: string } // date, label, signed €, account, corrected kind, invoices paid, receipt in hand, who it is
 export interface Banque { ops: Op[]; soldes: Record<string, { d: string; m: number }>; regles: Record<string, Cat>; maj?: string }
 export const banqueDe = (v: Partial<Banque> | null): Banque => ({ ops: v?.ops ?? [], soldes: v?.soldes ?? {}, regles: v?.regles ?? {}, maj: v?.maj });
 export interface Releve { ops: { d: string; l: string; m: number }[]; solde?: { d: string; m: number }; compte?: string; format: string; ignorees: number }
@@ -45,6 +45,10 @@ export function lireLignes(L: string[][], format: string): Releve {
     else if (/montant|amount|somme/.test(h)) { if (col.montant < 0) col.montant = i; } else if (/^sens$/.test(h)) col.sens = i;
     else if (/libelle|label|description|detail|motif|communication|nature|intitule|tiers|beneficiaire|contrepartie|informations? complement/.test(h) && !/categorie|type/.test(h)) col.lib.push(i);
   });
+  if (e >= 0) { // a text column whose title says nothing known often holds the name of the other party
+    const pris = [col.date, col.debit, col.credit, col.montant, col.solde, col.sens, ...col.lib], ech = L.slice(e + 1).filter(r => lireDate(r[col.date] ?? '')).slice(0, 60);
+    L[e].map(sans).forEach((h, i) => { if (!pris.includes(i) && !/date|devise|currency|categorie|type|pointe|statut|reference|^n[°o]/.test(h) && new Set(ech.map(r => r[i] ?? '').filter(x => /[a-z]{3}/i.test(x))).size > ech.length * 0.3) col.lib.push(i); });
+  }
   else { // no header: recognise the columns by what they hold
     const ech = L.filter(r => r.some(x => lireDate(x))).slice(0, 40), n = Math.max(0, ...ech.map(r => r.length)), part = (i: number, f: (x: string) => boolean) => ech.filter(r => f(r[i] ?? '')).length / Math.max(1, ech.length);
     for (let i = 0; i < n; i++) { if (col.date < 0 && part(i, x => !!lireDate(x)) > 0.8) col.date = i; else if (part(i, x => /[.,]\d{2}\b/.test(x) && lireMontant(x) !== undefined) > 0.8 && col.montant < 0) col.montant = i; else if (part(i, x => /[a-z]{3}/i.test(x)) > 0.6) col.lib.push(i); }
@@ -53,7 +57,7 @@ export function lireLignes(L: string[][], format: string): Releve {
   if (!col.lib.length) col.lib = (L[e] ?? L[0]).map((_, i) => i).filter(i => ![col.date, col.debit, col.credit, col.montant, col.solde, col.sens].includes(i));
   const ops: Releve['ops'] = [];
   for (const r of L.slice(e + 1)) {
-    const d = lireDate(r[col.date] ?? ''); if (!d) { if (r.filter(Boolean).length > 2 && !/solde|total/i.test(r.join(' '))) ignorees++; continue; }
+    const d = lireDate(r[col.date] ?? ''); if (!d) { const suite = r.filter(Boolean); if (suite.length === 1 && ops.length && /[a-z]{3}/i.test(suite[0]) && lireMontant(suite[0]) === undefined && !/solde|total|page \d/i.test(suite[0]) && !ops[ops.length - 1].l.includes(propre(suite[0]))) { const o = ops[ops.length - 1]; o.l = propre(`${o.l} ${suite[0]}`); continue; } if (suite.length > 2 && !/solde|total/i.test(r.join(' '))) ignorees++; continue; }
     const v = (i: number) => (i >= 0 ? lireMontant(r[i] ?? '') : undefined), deb = v(col.debit), cre = v(col.credit); let m = v(col.montant);
     if (m === undefined || (!m && (deb || cre))) m = cre ? Math.abs(cre) : deb ? -Math.abs(deb) : undefined;
     if (m !== undefined && col.sens >= 0 && /^d/i.test(r[col.sens] ?? '')) m = -Math.abs(m);
@@ -99,12 +103,14 @@ export async function lireReleve(nom: string, o: Uint8Array): Promise<Releve> {
 
 // Adds a statement without ever counting an operation twice: for one account, day and amount, only what exceeds what is known.
 // Works when two exports overlap, even from two formats that word things differently.
-export function ajouterReleve(b: Banque, r: Releve, compte: string): { banque: Banque; neuves: number; deja: number } {
+export function ajouterReleve(b: Banque, r: Releve, compte: string): { banque: Banque; neuves: number; deja: number; completees: number } {
   const cle = (o: { d: string; m: number }) => `${compte}|${o.d}|${Math.round(o.m * 100)}`, connus = new Map<string, number>(), vus = new Map<string, number>(), neuves: Op[] = [];
   for (const o of b.ops) if (o.k === compte) connus.set(cle(o), (connus.get(cle(o)) ?? 0) + 1);
-  for (const o of r.ops) { const k = cle(o), n = (vus.get(k) ?? 0) + 1; vus.set(k, n); if (n > (connus.get(k) ?? 0)) neuves.push({ i: `${k}|${n}`, d: o.d, l: o.l, m: o.m, k: compte }); }
+  const mieux = new Map<string, string>(); // a richer export of the same period completes the labels
+  for (const o of r.ops) { const k = cle(o), n = (vus.get(k) ?? 0) + 1; vus.set(k, n); if (n > (connus.get(k) ?? 0)) neuves.push({ i: `${k}|${n}`, d: o.d, l: o.l, m: o.m, k: compte }); else mieux.set(`${k}|${n}`, o.l); }
+  let completees = 0; const rang = new Map<string, number>(), ops = b.ops.map(o => { if (o.k !== compte) return o; const k = cle(o), n = (rang.get(k) ?? 0) + 1; rang.set(k, n); const l = mieux.get(`${k}|${n}`); if (!l || !anonyme(o.l) || anonyme(l)) return o; completees++; return { ...o, l }; });
   const s = b.soldes[compte], solde = r.solde && (!s || r.solde.d >= s.d) ? r.solde : s;
-  return { banque: { ...b, ops: [...b.ops, ...neuves].sort((x, y) => y.d.localeCompare(x.d)), soldes: solde ? { ...b.soldes, [compte]: solde } : b.soldes }, neuves: neuves.length, deja: r.ops.length - neuves.length };
+  return { banque: { ...b, ops: [...ops, ...neuves].sort((x, y) => y.d.localeCompare(x.d)), soldes: solde ? { ...b.soldes, [compte]: solde } : b.soldes }, neuves: neuves.length, deja: r.ops.length - neuves.length, completees };
 }
 
 // ── Kinds of income and expense ──
@@ -113,23 +119,38 @@ export const CATS: Record<Cat, { nom: string; c: string }> = {
   client: { nom: 'Clients', c: '#2E9E5B' }, aide: { nom: 'Aides et remboursements', c: '#7DBE8E' }, carburant: { nom: 'Carburant et lubrifiants', c: '#E8871E' }, salaires: { nom: 'Salaires', c: '#4C6FD9' }, social: { nom: 'Charges sociales', c: '#8A7BE0' }, impots: { nom: 'Impôts et TVA', c: '#C2453B' }, assurance: { nom: 'Assurances', c: '#2F9CB5' }, emprunt: { nom: 'Prêts et crédit-bail', c: '#A5567F' }, location: { nom: 'Location d\'engins', c: '#D9A62B' }, materiel: { nom: 'Matériel et réparations', c: '#7A6A58' }, transport: { nom: 'Transport et péages', c: '#5B8C9E' }, telecom: { nom: 'Téléphone, internet, logiciels', c: '#5AA7E8' }, honoraires: { nom: 'Comptable et honoraires', c: '#9C7BC8' }, banque: { nom: 'Frais bancaires', c: '#8C9691' }, fournitures: { nom: 'Fournitures et achats', c: '#B98B5E' }, repas: { nom: 'Repas et hôtels', c: '#E07A6B' }, associe: { nom: 'Patron et associés', c: '#6B8E4E' }, interne: { nom: 'Entre tes comptes', c: '#B8C1BD' }, autre: { nom: 'À classer', c: '#C9CFCC' },
 };
 const REGLES: [Cat, RegExp][] = [
-  ['banque', /\b(frais|commissions?|cotis(ation)? (carte|offre|compte)|agios|interets debiteurs|tenue de compte|rejet)\b/], ['interne', /virement interne|compte a compte|vir(ement)? entre comptes|epargne|livret/],
-  ['social', /urssaf|\bmsa\b|pro ?btp|cibtp|conges payes|agirc|arrco|humanis|ag2r|klesia|malakoff|mutuelle|prevoyance|retraite|cotisations? sociales/], ['impots', /dgfip|impots?\b|\btva\b|tresor public|\bcfe\b|taxe|douane|finances publiques|\bsie\b|amende/],
-  ['salaires', /salaire|paie\b|\bpaye\b|acompte sal/], ['carburant', /carburant|lubrifiant|fioul|gasoil|gnr\b|total(energies)?|esso|\bshell\b|\bavia\b|\bdac\b|station|\bbp\b|petrole/],
-  ['assurance', /assurance|\baxa\b|groupama|allianz|\bmaaf\b|\bmma\b|generali|\bsmabtp\b|pacifica|\bgan\b/], ['emprunt', /\bpret\b|emprunt|echeance|credit[ -]bail|leasing|\blld\b|\bloa\b|locam|grenke|financement|lixxbail|cofidis|sofinco/],
-  ['location', /loxam|kiloutou|\bloueur|location|\bduma\b|\bhertz\b|regis/], ['transport', /sanef|autoroute|peage|\bulys\b|\bvinci\b|\baprr\b|transport|chronopost|la poste|ferry|parking/],
-  ['telecom', /orange|\bsfr\b|bouygues|\bfree\b|\bovh\b|google|microsoft|apple|adobe|henrri|telecom|openai|anthropic|claude/], ['honoraires', /expert|comptab|fiducia|cerfrance|avocat|notaire|huissier|\bcogep\b|\bkpmg\b/],
-  ['repas', /restaurant|\bhotel|\bibis\b|mcdo|burger|boulang|carrefour|leclerc|auchan|intermarche|lidl|\bcoop\b/], ['materiel', /\bpieces?\b|garage|pneu|hydraul|komatsu|\bjcb\b|kubota|norauto|agricole|tracteur|mecani|reparation|leroy|brico|wurth|manutan|gotronic|flexible/],
+  ['banque', /\b(frais|commissions?|cions?|cotis(ation)? (carte|offre|compte|convention|option)|agios|interets debiteurs|int debiteurs|tenue de compte|rejet|lettre info compte)\b/], ['interne', /virement interne|compte a compte|vir(ement)? entre comptes|epargne|livret/],
+  ['social', /urssaf|\bmsa\b|agrica|pro ?btp|cibtp|conges payes|agirc|arrco|humanis|ag2r|klesia|malakoff|mutuelle|prevoyance|retraite|cotisations? sociales/], ['impots', /dgfip|impots?\b|\btva\b|tresor public|\bcfe\b|taxe|douane|finances publiques|\bsie\b|amende|antai/],
+  ['salaires', /salaire|paie\b|\bpaye\b|acompte sal/], ['repas', /\bhotel|\bibis\b|\bb ?b hotels?\b|booking|airbnb|formule 1|campanile|kyriad|premiere classe|\bgite\b/],
+  ['transport', /sanef|autoroute|peage|\bulys\b|\bvinci\b|\baprr\b|\barea\b|\basf\b|cofiroute|\balis\b|\ba\d+ alienor|\batmb\b|\bescota\b|\bsaprr\b|\bsncf\b|\bratp\b|\buber\b(?! eats)|\btaxi|blablacar|ouigo|flixbus|\bbolt\b|transports?\b|chronopost|la poste|colissimo|mondial relay|\bgls\b|\bdhl\b|\bups\b|ferry|eurotunnel|parking|\bindigo\b|\beffia\b/],
+  ['carburant', /carburant|lubrifiant|fioul|gasoil|\bgnr\b|\btotal(energies)?\b|\besso\b|\bshell\b|\bavia\b|dac\b|\bstation\b|\bbp\b|petrole|\bpetro\b|\brelais (?!h)|\brel\b|multi energies|\beni\b|\bagip\b|\bq8\b|as24|dyneff|\belan\b/],
+  ['assurance', /assurance|\baxa\b|groupama|allianz|\bmaaf\b|\bmma\b|generali|\bsmabtp\b|pacifica|\bgan\b|\bmacif\b|\bmaif\b/], ['emprunt', /\bpret\b|emprunt|echeance|credit[ -]bail|leasing|\blld\b|\bloa\b|locam|grenke|financement|lixxbail|cofidis|sofinco/],
+  ['materiel', /orangemarine|\bpieces?\b|piecesur|garage|pneu|hydraul|komatsu|\bjcb\b|kubota|norauto|feu vert|euromaster|\bagri|agricole|motocul|tracteur|\bmeca|reparation|roulement|courroie|oscaro|autodoc|mister auto|\bhatz\b|motoren|leroy|brico|tecnomat|weldom|castorama|bigmat|point p\b|\bcedeo\b|\brexel\b|wurth|manutan|go ?tronic|reolink|amazon|\bebay\b|vevor|aliexpress|temu|cdiscount|mano ?mano|conrad|flexible|distri concept|cardan|\binox\b|outillage|\baccastillage/],
+  ['location', /loxam|kiloutou|\bloueur|location|\bduma\b|\bhertz\b|regis|europcar|\bavis\b|rent a car|\bada\b/],
+  ['telecom', /\borange\b|\bsfr\b|bouygues|\bfree\b|\bovh\b|o2switch|\bionos\b|google|microsoft|apple|adobe|henrri|telecom|openai|anthropic|claude|github|amz digital|amazon digital|prime video|netflix|spotify|canva|dropbox|\bnotion\b|metricool|dematis/], ['honoraires', /expert|comptab|fiducia|cerfrance|avocat|notaire|huissier|\bcogep\b|\bkpmg\b|execo|greffe/],
+  ['repas', /restaurant|\bresto|brasserie|trattoria|pizz|kebab|naan|sushi|\btacos|bistro|\bcafe\b|creperie|\bareas\b|autogrill|mc ?do|burger|\bkfc\b|quick\b|subway|\bpaul\b|uber eats|deliveroo|boulang|carrefour|leclerc|auchan|intermarche|lidl|\baldi\b|super u\b|hyper u\b|\bu express\b|monoprix|franprix|casino|\bcoop\b/], ['fournitures', /decathlon|gamm vert|jardiland|truffaut|\baction\b|\bgifi\b|\bcentrakor\b|\bikea\b|\bbut\b|darty|boulanger|bureau vallee|\bfnac\b/],
   ['associe', /compte courant associe|associe|prelevement personnel|remuneration gerant/], ['aide', /remboursement|\bavoir\b|subvention|\baide\b|\bindemnit/],
 ];
-const VIDE = /\b(carte|cb|paiement|achat|prlv|prelevement|sepa|vir(ement)?|inst(antane)?|recu|emis|faveur|web|core|b2b|ref|motif|facture|fact|fac|numero|no|du|de|des|la|le|les|au|en|par|pour|eur|fr|sarl|sas|sa|ets|m|mme|mr|x+)\b/g;
-export const marchand = (l: string) => cleClient(l).replace(/\b\S*\d\S*\b/g, ' ').replace(VIDE, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 3).join(' ');
+const VIDE = /\b(factures cartes payees|prelevements europeens emis|autres virements (recus|emis)|domiciliations d effets.*|commissions et frais divers|echeance credits|carte|cb|paiement|achat|prlv|prelevement|sepa|europeen|vir(ement)?s?|inst(antane)?e?|recu|emis|net|faveur|web|core|b2b|releve|domicil|remises?|cheques?|au|re|ref|motif|facture|fact|fac|numero|no|n|du|de|des|la|le|les|en|par|pour|eur|fr|com|sarl|sas|sa|ets|m|mme|mr|x+)\b/g;
+// Shops whose name starts with a figure would otherwise vanish with the card and reference numbers
+export const marchand = (l: string) => cleClient(l).replace(/\b\d+(?=[a-z]{5})/g, '').replace(/\b\S*\d\S*\b/g, ' ').replace(VIDE, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 3).join(' ');
+export const anonyme = (l: string) => { const m = marchand(l); return m === '' || m === 'lcr'; }; // transfers and direct debits exported without the other party's name
+// What a correction is remembered by: the merchant, or the exact amount when the bank gives no name (never a round one, too common)
+export const cleOp = (o: Pick<Op, 'l' | 'm'>) => (anonyme(o.l) ? (o.m % 50 ? `=${o.m.toFixed(2)}` : '') : marchand(o.l));
 export function catDe(o: Op, regles: Record<string, Cat>): Cat {
   if (o.c) return o.c; if (o.f?.length) return 'client';
-  const r = regles[marchand(o.l)]; if (r) return r;
+  const cle = cleOp(o), r = cle ? regles[cle] : undefined; if (r) return r;
   const t = cleClient(o.l), c = REGLES.find(([k, x]) => (o.m < 0 ? k !== 'aide' : ['interne', 'aide', 'impots', 'assurance', 'associe'].includes(k)) && x.test(t))?.[0];
   return c ? (o.m > 0 && (c === 'impots' || c === 'assurance') ? 'aide' : c) : o.m > 0 ? 'client' : 'autre';
 }
+// Readable name: who was given, else the shop without the card number and dates, else what kind of movement it is
+export function titreOp(o: Op, noms: Map<string, string>): string {
+  const cle = cleOp(o), n = o.n ?? (cle ? noms.get(cle) : undefined); if (n) return n;
+  if (anonyme(o.l)) return /ch(e|è)que/i.test(o.l) ? 'Chèque' : /lcr|effet/i.test(o.l) ? 'Traite (LCR)' : /pr(e|é)l|prlv/i.test(o.l) ? 'Prélèvement sans nom' : /vir/i.test(o.l) ? (o.m > 0 ? 'Virement reçu sans nom' : 'Virement envoyé sans nom') : o.l;
+  const t = o.l.replace(/^CARTE\s+\S+\s+\d{2}\/\d{2}\s+/i, '').replace(/\s*(FACTURES CARTES PAYEES|COMMISSIONS ET FRAIS DIVERS|ECHEANCE CREDITS|PRELEVEMENTS EUROPEENS EMIS|AUTRES VIREMENTS (RECUS|EMIS))\s*$/i, '').replace(/^(LMW|MP|UEP|ADEO|SumUp) ?\*/i, '').replace(/^(PRLV|PRELEVEMENT)( SEPA| EUROPEEN)?( B2B)? /i, '').trim() || o.l;
+  return t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[\s'./-])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase()) : t;
+}
+export const nomsConnus = (ops: Op[]) => { const m = new Map<string, string>(); for (const o of ops) if (o.n) { const k = cleOp(o); if (k && !m.has(k)) m.set(k, o.n); } return m; };
 
 // ── Payments received and invoices ──
 export interface Rapprochement { op: Op; lignes: LigneFacture[]; sur: boolean; pourquoi: string }
@@ -162,11 +183,11 @@ export function dejaPointees(ops: Op[], lignes: LigneFacture[]): Map<string, str
 export const parMois = (ops: Op[], regles: Record<string, Cat>) => { const m = new Map<string, { e: number; s: number }>(); for (const o of ops) { if (catDe(o, regles) === 'interne') continue; const k = o.d.slice(0, 7), x = m.get(k) ?? { e: 0, s: 0 }; if (o.m > 0) x.e += o.m; else x.s += -o.m; m.set(k, x); } return [...m].map(([mois, x]) => ({ mois, ...x })).sort((a, b) => a.mois.localeCompare(b.mois)); };
 export function parCategorie(ops: Op[], regles: Record<string, Cat>): { cat: Cat; total: number; n: number }[] { const m = new Map<Cat, { total: number; n: number }>(); for (const o of ops) if (o.m < 0) { const c = catDe(o, regles); if (c === 'interne') continue; const x = m.get(c) ?? { total: 0, n: 0 }; x.total += -o.m; x.n++; m.set(c, x); } return [...m].map(([cat, x]) => ({ cat, ...x })).sort((a, b) => b.total - a.total); }
 // Debits that come back every month at nearly the same amount
-export function reguliers(ops: Op[]): { nom: string; montant: number; mois: number; dernier: string }[] {
-  const g = new Map<string, Op[]>(); for (const o of ops) if (o.m < 0) { const k = marchand(o.l); if (k) g.set(k, [...(g.get(k) ?? []), o]); }
-  return [...g].flatMap(([nom, l]) => { const ms = new Set(l.map(o => o.d.slice(0, 7))), v = l.map(o => -o.m).sort((a, b) => a - b), med = v[Math.floor(v.length / 2)]; return ms.size >= 3 && l.length <= ms.size * 1.4 && v.filter(x => Math.abs(x - med) <= Math.max(3, med * 0.12)).length >= v.length * 0.7 ? [{ nom, montant: med, mois: ms.size, dernier: l.reduce((a, o) => (o.d > a ? o.d : a), '') }] : []; }).sort((a, b) => b.montant - a.montant);
+export function reguliers(ops: Op[], noms = nomsConnus(ops)): { nom: string; montant: number; mois: number; dernier: string }[] {
+  const g = new Map<string, Op[]>(); for (const o of ops) if (o.m < 0) { const k = cleOp(o); if (k) g.set(k, [...(g.get(k) ?? []), o]); }
+  return [...g.values()].flatMap(l => { const ms = new Set(l.map(o => o.d.slice(0, 7))), v = l.map(o => -o.m).sort((a, b) => a - b), med = v[Math.floor(v.length / 2)]; return ms.size >= 3 && l.length <= ms.size * 1.4 && v.filter(x => Math.abs(x - med) <= Math.max(3, med * 0.12)).length >= v.length * 0.7 ? [{ nom: titreOp(l[0], noms), montant: med, mois: ms.size, dernier: l.reduce((a, o) => (o.d > a ? o.d : a), '') }] : []; }).sort((a, b) => b.montant - a.montant);
 }
 export function csvComptable(ops: Op[], regles: Record<string, Cat>, facture: (o: Op) => string): string {
   const c = (v: string) => { const s = /^[=+@]|^-(?!\d)/.test(v) ? `'${v}` : v; return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }, eur = (n: number) => n.toFixed(2).replace('.', ',');
-  return '\ufeff' + [['Date', 'Compte', 'Libellé', 'Débit', 'Crédit', 'Catégorie', 'Facture', 'Justificatif'], ...ops.map(o => [o.d.split('-').reverse().join('/'), o.k, o.l, o.m < 0 ? eur(-o.m) : '', o.m > 0 ? eur(o.m) : '', CATS[catDe(o, regles)].nom, facture(o), o.j ? 'oui' : ''])].map(r => r.map(c).join(';')).join('\r\n');
+  return '\ufeff' + [['Date', 'Compte', 'Libellé', 'Débit', 'Crédit', 'Catégorie', 'Facture', 'Justificatif'], ...ops.map(o => [o.d.split('-').reverse().join('/'), o.k, o.n ? `${o.n} (${o.l})` : o.l, o.m < 0 ? eur(-o.m) : '', o.m > 0 ? eur(o.m) : '', CATS[catDe(o, regles)].nom, facture(o), o.j ? 'oui' : ''])].map(r => r.map(c).join(';')).join('\r\n');
 }

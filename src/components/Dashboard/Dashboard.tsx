@@ -60,7 +60,7 @@ function useFeeds() {
     const text = (e: unknown) => e instanceof Error ? e.message : 'erreur';
     // Loaded separately: a broken agenda must not hide the mails
     const load = () => {
-      fetchMails(25).then(m => { if (!stale) { setMails(m.items); setMailsErr(null); } }).catch(e => { if (!stale) setMailsErr(text(e)); });
+      fetchMails(50).then(m => { if (!stale) { setMails(m.items); setMailsErr(null); } }).catch(e => { if (!stale) setMailsErr(text(e)); });
       fetchAgenda().then(a => { if (!stale) { setAgenda(a.items); setAgendaErr(null); } }).catch(e => { if (!stale) setAgendaErr(text(e)); });
     };
     load();
