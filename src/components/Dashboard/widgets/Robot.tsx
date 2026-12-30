@@ -30,7 +30,7 @@ function Ennuis({ p }: { p: P }) {
 }
 
 function Detail({ p }: { p: P }) {
-  const plan = p.plan!, { d, erreur, etangs, branche } = useRobot(plan.robot.direct, true), v = useVeille(), points = v.points.filter(x => /robot|motralec/i.test(`${x.id} ${x.titre} ${x.quoiFaire}`)), t = d?.t ?? {}, n = (k: string) => (typeof t[k] === 'number' ? (t[k] as number) : undefined);
+  const plan = p.plan!, { d, erreur, etangs, branche } = useRobot(p, true, true), v = useVeille(), points = v.points.filter(x => /robot|motralec/i.test(`${x.id} ${x.titre} ${x.quoiFaire}`)), t = d?.t ?? {}, n = (k: string) => (typeof t[k] === 'number' ? (t[k] as number) : undefined);
   const wifi = n('wifiRssi'), chauffe = n('espTemp'), energie = n('energyWh'), suite = etapes(plan, p.suivi, p.today).filter(e => e.domaine === 'robot' && !e.faitLe);
   return (
     <div className="space-y-4">
@@ -55,7 +55,7 @@ function Detail({ p }: { p: P }) {
 const aller = (o: Ouverture, id: string) => { o.ouvrir('robot'); setTimeout(() => { const e = document.getElementById(id); e?.scrollIntoView({ block: 'center' }); e?.querySelector('input')?.focus({ preventScroll: true }); }, 450); };
 
 export default function Robot({ o }: { o: Ouverture }) {
-  const p = usePlan(), { d, erreur, branche } = useRobot(o.ouvert === 'robot' ? undefined : p.plan?.robot.direct);
+  const p = usePlan(), { d, erreur, branche } = useRobot(p, o.ouvert !== 'robot');
   if (!p.plan) return <Carte id="robot" title="Robot" icon={Bot} tone="teal" href="#plan" o={o}><a href="#plan" className="flex items-center gap-2 text-[13px] font-semibold text-[#0A4FC0]"><KeyRound size={14} />{p.etat === 'chargement' ? 'Ouverture…' : 'Ouvrir mon lien privé'}</a></Carte>;
   const phases = etatPhases(p.plan, p.suivi, p.today), i = Math.max(0, phases.findIndex(x => x.statut !== 'reussie')), ph = phases[i], faits = ph.criteres.filter(c => p.suivi.faits[c.id]).length, reste = ph.criteres.filter(c => !p.suivi.faits[c.id]), mesure = debitEssais(p.suivi.essais), ennuis = (p.suivi.ennuis ?? []).filter(e => !e.faitLe), rssi = d?.t.wifiRssi, temp = d?.t.espTemp;
   return (

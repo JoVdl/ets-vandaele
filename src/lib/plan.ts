@@ -30,7 +30,7 @@ export interface Plan {
   exercices: { nom: string; ca: number; resultat: number }[];
   pistes: Piste[];
   etapes: Etape[];
-  robot: { direct?: string; appli?: string; etat: string; phases: Phase[]; seuilM3h: number; prixM3: number; surveillanceJour: number; energieJour: number; heuresJour: number; budget: { poste: string; montant: number }[]; lecon: string; joursVises: { an: number; robots: number; jours: number; invest: number }[] };
+  robot: { direct?: string; cle?: string; appli?: string; etat: string; phases: Phase[]; seuilM3h: number; prixM3: number; surveillanceJour: number; energieJour: number; heuresJour: number; budget: { poste: string; montant: number }[]; lecon: string; joursVises: { an: number; robots: number; jours: number; invest: number }[] };
   marche: { resume: string; plansEau: { zone: string; petits: number; grands: number }[]; blocs: Texte[]; contacts: Contact[]; aides: { nom: string; quoi: string; faire: string }[]; sources: string[] };
   invest: { quand: string; quoi: string; pourquoi: string }[];
   economies: { titre: string; texte: string }[];
@@ -44,7 +44,7 @@ export interface Essai { id: string; date: string; volume: number; heures: numbe
 export interface Reglages { fixes?: number; prixJour?: number; jours?: number; solde?: number; soldeLe?: string; scenario?: Scenario; chances?: Record<string, number> }
 // What the patron does with the plan; kept apart so that an updated plan never erases it
 export interface Suivi {
-  faits: Record<string, string>; reports: Record<string, string>; reglages: Reglages; perso: Etape[]; essais: Essai[]; ennuis?: { id: string; le: string; texte: string; faitLe?: string }[];
+  faits: Record<string, string>; reports: Record<string, string>; reglages: Reglages; perso: Etape[]; essais: Essai[]; robotAcces?: import('./robotAcces').AccesRobot; ennuis?: { id: string; le: string; texte: string; faitLe?: string }[];
   contacts: Record<string, { le: string; etat: 'contacte' | 'interesse' | 'non'; note?: string }>; vendredis: Record<string, string[]>; mois: Record<string, { encaisse?: number; jours?: number; note?: string }>;
   marches: Record<string, { etat: 'etudier' | 'repondu' | 'ecarte'; le: string; objet: string; acheteur: string; limite: string; url: string; pieces?: string[] }>;
 }
