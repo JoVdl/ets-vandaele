@@ -69,7 +69,7 @@ export default function ImportButton() {
   return (
     <button
       onClick={handleImport}
-      className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors font-medium"
+      className="flex items-center gap-1.5 px-3.5 py-2 text-sm text-slate-700 bg-black/[0.05] hover:bg-black/[0.09] dark:bg-white/10 dark:text-slate-200 rounded-full transition-colors font-semibold"
     >
       <Upload size={14} />
       Importer Sheets

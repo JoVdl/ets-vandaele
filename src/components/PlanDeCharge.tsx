@@ -2,11 +2,12 @@ import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import {
   startOfMonth, endOfMonth, addMonths, subMonths, addDays, startOfDay, differenceInCalendarDays, format,
 } from 'date-fns';
+import { Badge } from './ui/kit';
 import { fr } from 'date-fns/locale';
 import {
   Plus, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Calendar, CalendarDays, BarChart2,
   TrendingUp, AlertCircle, ZoomIn, ZoomOut, Map, Wand2, Loader2, Moon, Sun, MapPin, MoreVertical,
-  List, Users, User, Receipt, Settings2, Home,
+  List, Users, User, Receipt, Settings2, ArrowLeft, CalendarRange,
 } from 'lucide-react';
 import { useTheme } from '../lib/theme';
 import { useChantiers } from '../hooks/useChantiers';
@@ -126,7 +127,8 @@ export default function PlanDeCharge({ openId }: { openId?: string }) {
     try { return localStorage.getItem('pdcClientFilter') ?? ''; } catch { return ''; }
   });
   const [geocoding, setGeocoding] = useState<{ done: number; total: number } | null>(null);
-  const [autoReorgBanner, setAutoReorgBanner] = useState<{ moved: number; warnings: string[] } | null>(null);
+  // New dates worked out for jobs whose start has passed: shown, and written only if the patron accepts
+  const [proposition, setProposition] = useState<{ lignes: { id: string; nom: string; avant: string; dateDebut: string; dateFin: string }[]; warnings: string[]; motif: string } | null>(null);
   const autoReorgDone = useRef(false);
   const [reorgSettings, setReorgSettings] = useState<ReorgSettings>(loadReorgSettings);
   const [showReorgSettings, setShowReorgSettings] = useState(false);
@@ -265,7 +267,7 @@ export default function PlanDeCharge({ openId }: { openId?: string }) {
   // ── Forecast (CA signé + jours libres × CA moyen/jour ouvré) ────────────
   // Fill rate = jours signés uniquement (les potentiels ne sont pas comptabilisés)
   // Prévisionnel = CA signé + jours encore libres × CA moyen/jour (si on remplit bien le planning)
-  const { confirmedWD, potentialWD, caPerWD, fillRate, previsionnel } = useMemo(() => {
+  const { confirmedWD, caPerWD, fillRate, previsionnel } = useMemo(() => {
     const clampWD = (c: Chantier) => {
       const s = startOfDay(new Date(c.dateDebut) < periodStart ? periodStart : new Date(c.dateDebut));
       const e = startOfDay(new Date(c.dateFin)   > periodEnd   ? periodEnd   : new Date(c.dateFin));
@@ -280,7 +282,7 @@ export default function PlanDeCharge({ openId }: { openId?: string }) {
     // Prévisionnel : CA signé + jours libres (hors signés) × CA moyen/jour
     const freeF  = Math.max(0, total - confWD);
     const prev   = perWD > 0 ? Math.round(caConfirme + freeF * perWD) : null;
-    return { confirmedWD: confWD, potentialWD: potWD, caPerWD: perWD, fillRate: rate, previsionnel: prev };
+    return { confirmedWD: confWD, caPerWD: perWD, fillRate: rate, previsionnel: prev };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [periodConf.length, periodPot.length, caConfirme, periodStart.getTime(), periodEnd.getTime()]);
 
@@ -345,6 +347,7 @@ export default function PlanDeCharge({ openId }: { openId?: string }) {
   const openEdit   = (c: Chantier)           => setModal({ open: true, chantier: c });
   const closeModal = ()                      => setModal({ open: false, chantier: null });
 
+  const enLignes = (l: { id: string; dateDebut: string; dateFin: string }[]) => l.flatMap(x => { const c = chantiers.find(y => y.id === x.id); return c && c.dateDebut !== x.dateDebut ? [{ id: x.id, nom: c.nom, avant: c.dateDebut, dateDebut: x.dateDebut, dateFin: x.dateFin }] : []; });
   const handleSave = async (data: Omit<Chantier, 'id' | 'createdAt' | 'updatedAt'>) => {
     const orig = modal.chantier;
     // Auto-lock whenever a confirmed chantier's dates are manually changed
@@ -363,9 +366,8 @@ export default function PlanDeCharge({ openId }: { openId?: string }) {
       const result = reorganize(updatedChantiers, 'all', reorgSettings.typePriorities);
       const otherMoves = result.results.filter(r => r.id !== orig.id);
       if (otherMoves.length > 0) {
-        await Promise.all(otherMoves.map(r => updateChantier(r.id, { dateDebut: r.dateDebut, dateFin: r.dateFin })));
-        setAutoReorgBanner({ moved: otherMoves.length, warnings: result.warnings });
-        setTimeout(() => setAutoReorgBanner(null), 8000);
+        const lignes = enLignes(otherMoves);
+        if (lignes.length) setProposition({ lignes, warnings: result.warnings, motif: 'Ce changement en gêne d\'autres.' });
       }
     }
   };
@@ -552,7 +554,7 @@ export default function PlanDeCharge({ openId }: { openId?: string }) {
     if (c) openEdit(c);
   }, [openId, loading, chantiers]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Auto-reorg des confirmés au démarrage si certains sont dans le passé ─────
+  // ── Dates passées : propose de nouvelles dates, n'écrit rien sans accord ─────
   useEffect(() => {
     if (loading || autoReorgDone.current || !chantiers.length) return;
     autoReorgDone.current = true;
@@ -572,12 +574,9 @@ export default function PlanDeCharge({ openId }: { openId?: string }) {
     const result = reorganize(chantiers, 'confirme', reorgSettings.typePriorities);
     if (result.moved === 0) return;
 
-    Promise.all(
-      result.results.map(r => updateChantier(r.id, { dateDebut: r.dateDebut, dateFin: r.dateFin }))
-    ).then(() => {
-      setAutoReorgBanner({ moved: result.moved, warnings: result.warnings });
-      setTimeout(() => setAutoReorgBanner(null), 8000);
-    });
+    try { if (localStorage.getItem('planning_dates_gardees') === todayLocal) return; } catch { /* storage unavailable */ }
+    const lignes = enLignes(result.results);
+    if (lignes.length) setProposition({ lignes, warnings: result.warnings, motif: 'Une date de début est passée.' });
   }, [loading, chantiers]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Drag-to-pan (pointer events, works for mouse + touch) ─────────────────
@@ -684,13 +683,13 @@ export default function PlanDeCharge({ openId }: { openId?: string }) {
       onPointerMove={onPanMove}
       onPointerUp={e => onPanUp(e)}
       onPointerCancel={e => onPanUp(e)}
-      style={{ cursor: isPanning ? 'grabbing' : undefined, touchAction: 'pan-y pinch-zoom' }}
+      style={{ cursor: isPanning ? 'grabbing' : undefined, touchAction: 'pan-y pinch-zoom', fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', Inter, system-ui, sans-serif" }}
     >
       <datalist id="planning-clients">{clientList.map(cl => <option key={cl} value={cl} />)}</datalist>
 
       {/* ── Battement global — desktop only (mobile badge is in the header row) ── */}
       {slackAnalysis && (
-        <div className={`hidden sm:flex flex-shrink-0 px-4 py-2 border-b text-xs ${
+        <div className={`${showSlackDetail ? 'hidden sm:flex' : 'hidden'} flex-shrink-0 px-6 py-2.5 border-b text-[13px] ${
           slackAnalysis.globalSlack < 0
             ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800 text-red-800 dark:text-red-300'
             : slackAnalysis.globalSlack <= 7
@@ -725,17 +724,15 @@ export default function PlanDeCharge({ openId }: { openId?: string }) {
         </div>
       )}
 
-      {/* ── Bannière auto-réorg ── */}
-      {autoReorgBanner && (
-        <div className="flex-shrink-0 flex items-center gap-2 px-4 py-2 bg-violet-50 border-b border-violet-200 text-violet-800 text-xs">
-          <Wand2 size={13} className="flex-shrink-0" />
-          <span>
-            <span className="font-semibold">{autoReorgBanner.moved} chantier{autoReorgBanner.moved > 1 ? 's' : ''} confirmé{autoReorgBanner.moved > 1 ? 's' : ''}</span> repositionné{autoReorgBanner.moved > 1 ? 's' : ''} automatiquement (dates passées détectées).
-            {autoReorgBanner.warnings.length > 0 && (
-              <details className="inline text-amber-800"><summary className="inline cursor-pointer font-semibold underline decoration-dotted ml-1">{autoReorgBanner.warnings.length} hors de leur période conseillée</summary><span className="block mt-1">{autoReorgBanner.warnings.map((w, i) => <span key={i} className="block">{w.replace(/^⚠\s*/, '')}</span>)}</span></details>
-            )}
-          </span>
-          <button onClick={() => setAutoReorgBanner(null)} className="ml-auto flex-shrink-0 opacity-60 hover:opacity-100 transition-opacity">✕</button>
+      {/* ── Proposition de nouvelles dates ── */}
+      {proposition && (
+        <div className="flex-shrink-0 px-3 sm:px-6 py-3 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-sm">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <p className="flex-1 min-w-[220px]"><b>{proposition.motif}</b> Décaler {proposition.lignes.length} chantier{proposition.lignes.length > 1 ? 's' : ''} ? Tes dates ne changent pas sans ton accord.</p>
+            <button onClick={async () => { const l = proposition.lignes; setProposition(null); await Promise.all(l.map(x => updateChantier(x.id, { dateDebut: x.dateDebut, dateFin: x.dateFin }))); }} className="px-4 py-1.5 rounded-full bg-[#0A6CFF] text-white font-semibold">Appliquer</button>
+            <button onClick={() => { try { localStorage.setItem('planning_dates_gardees', format(new Date(), 'yyyy-MM-dd')); } catch { /* storage unavailable */ } setProposition(null); }} className="px-4 py-1.5 rounded-full bg-black/10 dark:bg-white/10 font-semibold">Garder mes dates</button>
+          </div>
+          <details className="mt-1"><summary className="cursor-pointer font-medium">Voir le détail</summary><ul className="mt-1.5 grid sm:grid-cols-2 gap-x-8 gap-y-0.5 text-[13px] tabular-nums max-h-40 overflow-y-auto">{proposition.lignes.map(x => <li key={x.id} className="flex justify-between gap-3"><span className="truncate">{x.nom}</span><span className="whitespace-nowrap">{format(new Date(`${x.avant}T12:00`), 'd MMM', { locale: fr })} → <b>{format(new Date(`${x.dateDebut}T12:00`), 'd MMM', { locale: fr })}</b></span></li>)}</ul>{proposition.warnings.length > 0 && <p className="mt-1.5 text-[13px]">{proposition.warnings.length} hors de leur période conseillée : {proposition.warnings.map(w => w.replace(/^⚠\s*/, '')).join(' ')}</p>}</details>
         </div>
       )}
 
@@ -746,24 +743,15 @@ export default function PlanDeCharge({ openId }: { openId?: string }) {
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-3 sm:px-6 py-2 sm:py-3 border-b border-slate-100 dark:border-slate-700/50">
           {/* Logo + title */}
           <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
-            <a href="#"
-              className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors flex-shrink-0"
-              title="Accueil">
-              <Home size={15} />
-            </a>
-            <div className="w-7 h-7 sm:w-8 sm:h-8 bg-blue-600 rounded-lg flex items-center justify-center flex-shrink-0">
-              <BarChart2 size={14} className="text-white" />
-            </div>
-            <div>
-              <h1 className="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100">Planning</h1>
-              <p className="text-[10px] text-slate-400 hidden sm:block">ETS Vandaele</p>
-            </div>
+            <a href="#" aria-label="Retour au tableau de bord" className="w-9 h-9 sm:w-10 sm:h-10 -ml-1 flex items-center justify-center rounded-full bg-black/[0.05] dark:bg-white/10 text-slate-700 dark:text-slate-200 hover:bg-black/[0.1] active:scale-95 transition flex-shrink-0"><ArrowLeft size={18} /></a>
+            <span className="hidden sm:block"><Badge icon={CalendarRange} tone="blue" size={34} /></span>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Planning</h1>
           </div>
           {/* Slack badge — mobile only, tappable to expand detail */}
           {slackAnalysis && (
             <button
               onClick={() => setShowSlackDetail(s => !s)}
-              className={`sm:hidden flex-shrink-0 flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-bold leading-none ${
+              className={`flex-shrink-0 flex items-center gap-0.5 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-bold leading-none ${
                 slackAnalysis.globalSlack < 0
                   ? 'bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300'
                   : slackAnalysis.globalSlack <= 7
@@ -771,105 +759,44 @@ export default function PlanDeCharge({ openId }: { openId?: string }) {
                   : 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300'
               }`}
               title="Battement — tap pour le détail">
-              {slackAnalysis.globalSlack >= 0 ? '+' : ''}{slackAnalysis.globalSlack}j
+              <span className="hidden sm:inline font-medium mr-1">{slackAnalysis.globalSlack < 0 ? 'Retard' : 'Marge'}</span>{slackAnalysis.globalSlack < 0 ? '' : '+'}{Math.abs(slackAnalysis.globalSlack)} j
               {showSlackDetail ? <ChevronUp size={9} className="ml-0.5"/> : <ChevronDown size={9} className="ml-0.5"/>}
             </button>
           )}
           {/* Spacer — pushes desktop blocks to right, collapses on mobile */}
           <div className="flex-1 min-w-0" />
 
-          {/* CA summary — desktop only, scoped to current period */}
-          <div className="hidden sm:flex items-center gap-4 whitespace-nowrap overflow-x-auto max-w-full">
-            {/* Period label as context */}
-            <div className="text-right">
-              <p className="text-[9px] text-slate-300 uppercase tracking-wide mb-0.5">{periodLabel}</p>
-              <p className="text-[10px] text-slate-400 uppercase tracking-wide">CA signé</p>
-              <p className="text-sm font-bold text-slate-800 dark:text-slate-100">{caConfirme.toLocaleString('fr-FR')} €</p>
-            </div>
-            <div className="w-px h-8 bg-slate-100 dark:bg-slate-700" />
-            <div className="text-right">
-              <p className="text-[10px] text-slate-400 uppercase tracking-wide">Potentiel</p>
-              <p className="text-sm font-semibold text-slate-400">{caPotentiel.toLocaleString('fr-FR')} €</p>
-            </div>
-            {previsionnel !== null && (
-              <>
-                <div className="w-px h-8 bg-slate-100 dark:bg-slate-700" />
-                <div className="text-right">
-                  <p className="text-[10px] text-slate-400 uppercase tracking-wide flex items-center gap-1 justify-end">
-                    <TrendingUp size={10} className="text-emerald-500"/> Prévisionnel
-                  </p>
-                  <p className="text-sm font-bold text-emerald-600">{previsionnel.toLocaleString('fr-FR')} €</p>
-                  <p className="text-[10px] text-slate-400">{caPerWD.toLocaleString('fr-FR')} €/j · {fillRate}% signé</p>
-                </div>
-              </>
-            )}
-            <div className="w-px h-8 bg-slate-100 dark:bg-slate-700" />
-            <div className="text-right">
-              <p className="text-[10px] text-slate-400 uppercase tracking-wide">Remplissage</p>
-              <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
-                {fillRate}%
-                <span className="text-xs font-normal text-slate-400"> signé</span>
-              </p>
-              <p className="text-[10px]">
-                <span className="text-blue-600">{confirmedWD}j</span>
-                <span className="text-slate-400"> / {periodWd} j ouvrés</span>
-                {potentialWD > 0 && <span className="text-amber-500"> + {potentialWD}j pot.</span>}
-              </p>
-            </div>
-            {bookingHorizon && (
-              <>
-                <div className="w-px h-8 bg-slate-100 dark:bg-slate-700" />
-                <div className="text-right">
-                  <p className="text-[10px] text-slate-400 uppercase tracking-wide">Boulot jusqu'au</p>
-                  <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
-                    {format(bookingHorizon.lastConfDate, 'd MMM yyyy', { locale: fr })}
-                  </p>
-                  <p className="text-[10px]">
-                    <span className={bookingHorizon.monthsAhead >= 3 ? 'text-emerald-600' : bookingHorizon.monthsAhead >= 1.5 ? 'text-amber-500' : 'text-red-500'}>
-                      {bookingHorizon.monthsAhead >= 2
-                        ? `~${Math.round(bookingHorizon.monthsAhead)} mois d'avance`
-                        : bookingHorizon.weeksAhead > 0
-                        ? `~${bookingHorizon.weeksAhead} sem. d'avance`
-                        : 'cette semaine'}
-                    </span>
-                    {bookingHorizon.extraPotDays > 7 && (
-                      <span className="text-amber-400 ml-1" title="Extension avec potentiels">
-                        +{Math.round(bookingHorizon.extraPotDays / 7)}sem. pot.
-                      </span>
-                    )}
-                  </p>
-                </div>
-              </>
-            )}
-            {warnCount > 0 && (
-              <>
-                <div className="w-px h-8 bg-slate-100 dark:bg-slate-700" />
-                <div className="text-right">
-                  <p className="text-[10px] text-orange-400 uppercase tracking-wide">Hors période</p>
-                  <p className="text-sm font-bold text-orange-500">{warnCount} ⚠</p>
-                </div>
-              </>
-            )}
-          </div>
+          {/* The four figures that matter for the period on screen */}
+          <dl className="hidden lg:flex items-center gap-7 whitespace-nowrap">
+            {([
+              ['Signé', `${caConfirme.toLocaleString('fr-FR')} €`, caPotentiel > 0 ? `${caPotentiel.toLocaleString('fr-FR')} € possibles` : periodLabel],
+              previsionnel !== null && ['Prévisionnel', `${previsionnel.toLocaleString('fr-FR')} €`, `${caPerWD.toLocaleString('fr-FR')} € par jour`],
+              ['Rempli', `${fillRate} %`, `${confirmedWD} jours sur ${periodWd}`],
+              bookingHorizon && ['Du travail jusqu\'au', format(bookingHorizon.lastConfDate, 'd MMM yyyy', { locale: fr }), bookingHorizon.monthsAhead >= 2 ? `${Math.round(bookingHorizon.monthsAhead)} mois d'avance` : bookingHorizon.weeksAhead > 0 ? `${bookingHorizon.weeksAhead} semaines d'avance` : 'cette semaine'],
+              warnCount > 0 && ['Hors période', String(warnCount), 'à replacer'],
+            ].filter(Boolean) as [string, string, string][]).map(([l, v, d]) => (
+              <div key={l}><dt className="text-xs text-slate-500 dark:text-slate-400">{l}</dt><dd className="text-base font-bold tabular-nums leading-tight text-slate-900 dark:text-slate-100">{v}</dd><dd className="text-xs text-slate-500 dark:text-slate-400">{d}</dd></div>
+            ))}
+          </dl>
 
           {/* Fiscal + monthly CA toggles — desktop */}
           <div className="hidden sm:flex items-center gap-1.5">
             <button
               onClick={() => setShowFiscal(f => !f)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
+              className={`flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold rounded-full transition-colors ${
                 showFiscal
                   ? 'bg-indigo-600 text-white'
-                  : 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100 dark:bg-indigo-900/20 dark:text-indigo-400'
+                  : 'bg-black/[0.05] text-slate-700 hover:bg-black/[0.09] dark:bg-white/10 dark:text-slate-200'
               }`}>
               <TrendingUp size={12}/>
               Exercice {shortLabel(curFiscalYear)}
             </button>
             <button
               onClick={() => setShowMonthlyCA(s => !s)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
+              className={`flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold rounded-full transition-colors ${
                 showMonthlyCA
                   ? 'bg-blue-600 text-white'
-                  : 'bg-blue-50 text-blue-600 hover:bg-blue-100 dark:bg-blue-900/20 dark:text-blue-400'
+                  : 'bg-black/[0.05] text-slate-700 hover:bg-black/[0.09] dark:bg-white/10 dark:text-slate-200'
               }`}>
               <BarChart2 size={12}/>
               CA/mois
@@ -879,7 +806,7 @@ export default function PlanDeCharge({ openId }: { openId?: string }) {
           {/* Desktop action buttons */}
           <div className="hidden sm:flex flex-wrap items-center gap-2 w-full">
             <button onClick={() => openNew()}
-              className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-full hover:bg-blue-700 transition-colors">
+              className="flex items-center gap-1.5 px-4 py-2 bg-[#0A6CFF] text-white text-sm font-semibold rounded-full hover:bg-[#005CE6] transition-colors">
               <Plus size={15} /> Nouveau chantier
             </button>
             {/* Client filter */}
@@ -888,7 +815,7 @@ export default function PlanDeCharge({ openId }: { openId?: string }) {
                 <PopSelect label="Client" value={clientFilter} onChange={setClient} options={[{ value: '', label: 'Tous les clients' }, ...clientList.map(cl => ({ value: cl, label: cl }))]} />
               </div>
             )}
-            <div className="flex rounded-lg border border-slate-200 dark:border-slate-600 overflow-hidden text-xs">
+            <div className="flex rounded-full bg-black/[0.06] dark:bg-white/10 p-0.5 text-[13px]">
               {([
                 { key: 'all',       label: 'Tous' },
                 { key: 'confirme',  label: 'Confirmés' },
@@ -896,11 +823,7 @@ export default function PlanDeCharge({ openId }: { openId?: string }) {
                 { key: 'archive',   label: 'Archivés' },
               ] as const).map(({ key, label }) => (
                 <button key={key} onClick={() => setFilterStatus(key)}
-                  className={`px-3 py-1.5 font-medium transition-colors ${
-                    filterStatus === key
-                      ? key === 'archive' ? 'bg-slate-400 text-white' : 'bg-slate-800 text-white dark:bg-slate-600'
-                      : 'bg-white dark:bg-slate-700 text-slate-500 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-600'
-                  }`}>
+                  className={`px-3 py-1.5 font-medium rounded-full transition ${filterStatus === key ? 'bg-white text-slate-900 shadow-[0_1px_4px_rgba(0,0,0,.18)] dark:bg-slate-600 dark:text-white' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'}`}>
                   {label}
                 </button>
               ))}
@@ -910,7 +833,7 @@ export default function PlanDeCharge({ openId }: { openId?: string }) {
               onClick={handleGeocodeBatch}
               disabled={!!geocoding}
               title="Géolocaliser automatiquement les chantiers sans coordonnées"
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 text-white text-sm font-medium rounded-lg hover:bg-emerald-700 transition-colors disabled:opacity-40">
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-black/[0.05] text-slate-700 hover:bg-black/[0.09] dark:bg-white/10 dark:text-slate-200 text-sm font-semibold rounded-full transition-colors disabled:opacity-40">
               {geocoding
                 ? <><Loader2 size={14} className="animate-spin"/> {geocoding.done}/{geocoding.total}</>
                 : <><MapPin size={14}/> Géolocaliser</>}
@@ -922,14 +845,14 @@ export default function PlanDeCharge({ openId }: { openId?: string }) {
                   onClick={handleReorganize}
                   disabled={reorganizing || filterStatus === 'archive'}
                   title="Réorganiser les chantiers sélectionnés"
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-600 text-white text-sm font-medium hover:bg-violet-700 transition-colors disabled:opacity-40 rounded-l-lg">
+                  className="flex items-center gap-1.5 px-3.5 py-2 bg-black/[0.05] text-slate-700 hover:bg-black/[0.09] dark:bg-white/10 dark:text-slate-200 text-sm font-semibold transition-colors disabled:opacity-40 rounded-l-full">
                   {reorganizing ? <Loader2 size={14} className="animate-spin"/> : <Wand2 size={14}/>}
                   Réorganiser
                 </button>
                 <button
                   onClick={() => setShowReorgSettings(true)}
                   title="Paramètres de réorganisation"
-                  className={`flex items-center px-2 py-1.5 border-l border-violet-500 text-white text-sm font-medium hover:bg-violet-700 transition-colors rounded-r-lg ${reorgSettings.typePriorities.length > 0 ? 'bg-violet-700' : 'bg-violet-600'}`}>
+                  className="flex items-center px-2.5 py-2.5 border-l border-black/10 bg-black/[0.05] text-slate-700 hover:bg-black/[0.09] dark:bg-white/10 dark:text-slate-200 transition-colors rounded-r-full">
                   <Settings2 size={14}/>
                   {reorgSettings.typePriorities.length > 0 && (
                     <span className="ml-1 text-[10px] bg-white text-violet-700 rounded-full w-4 h-4 flex items-center justify-center font-bold">
@@ -1328,7 +1251,7 @@ export default function PlanDeCharge({ openId }: { openId?: string }) {
             <span className="text-xs text-slate-400 mr-1">Vue :</span>
             {([1, 2, 3, 6, 'year'] as ZoomPreset[]).map(p => (
               <button key={String(p)} onClick={() => applyPreset(p)}
-                className={`px-2.5 py-1 text-xs font-medium rounded transition-colors ${
+                className={`px-3 py-1.5 text-[13px] font-medium rounded-full transition-colors ${
                   zoomPreset === p
                     ? 'bg-slate-800 dark:bg-slate-600 text-white'
                     : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'
@@ -1340,10 +1263,10 @@ export default function PlanDeCharge({ openId }: { openId?: string }) {
             <div className="flex items-center gap-0.5 border-l border-slate-200 dark:border-slate-600 pl-1.5 ml-0.5">
               {fiscalShortcuts.map(({ year, tag }) => (
                 <button key={year} onClick={() => goToFiscalYear(year)}
-                  className={`flex items-center gap-1 px-2 py-1 text-xs font-medium rounded transition-colors ${
+                  className={`flex items-center gap-1 px-3 py-1.5 text-[13px] font-medium rounded-full transition-colors ${
                     activeFiscalYear === year
-                      ? 'bg-indigo-600 text-white'
-                      : 'text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/20'
+                      ? 'bg-slate-800 dark:bg-slate-600 text-white'
+                      : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'
                   }`}>
                   {shortLabel(year)}
                   {tag && (
@@ -1362,7 +1285,7 @@ export default function PlanDeCharge({ openId }: { openId?: string }) {
             <div className="relative border-l border-slate-200 dark:border-slate-600 ml-0.5 pl-2.5 flex items-center gap-1" ref={monthPickRef}>
               <button
                 onClick={() => { setMonthPickerOpen(o => !o); setMonthPickerAnchor(null); setMonthPickerYear(periodStart.getFullYear()); }}
-                className={`px-2.5 py-1 text-xs font-medium rounded transition-colors ${
+                className={`px-3 py-1.5 text-[13px] font-medium rounded-full transition-colors ${
                   monthPickerOpen ? 'bg-teal-600 text-white' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'
                 }`}>
                 Mois…
@@ -1421,7 +1344,7 @@ export default function PlanDeCharge({ openId }: { openId?: string }) {
                 </div>
               )}
               <button onClick={() => applyPreset('custom')}
-                className={`px-2.5 py-1 text-xs font-medium rounded transition-colors ${
+                className={`px-3 py-1.5 text-[13px] font-medium rounded-full transition-colors ${
                   zoomPreset === 'custom'
                     ? 'bg-sky-600 text-white'
                     : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'
