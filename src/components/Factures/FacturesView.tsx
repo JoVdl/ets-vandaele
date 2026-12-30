@@ -4,7 +4,7 @@ import { useChantiers } from '../../hooks/useChantiers';
 import { useClients, useDelai, useFacturable, useToday } from '../../hooks/useMetier';
 import { chantiersAFacturer, resteDe, exerciceDe, facturesCsv, lignesFactures, plusJours, texteRelance, type AFacturer, type LigneFacture } from '../../lib/factures';
 import { cleClient, nomClient } from '../../lib/clients';
-import { setChantierFacturation } from '../../lib/chantierBilling';
+import { majFacture as ecrireFacture, setChantierFacturation } from '../../lib/chantierBilling';
 import { download, mailto } from '../../lib/print';
 import type { Chantier, Facture } from '../../types';
 import Segmented from '../ui/Segmented';
@@ -60,28 +60,8 @@ export function FacturesPanel({ chantiers, loading = false, onUpdateChantier, on
   const sel = lignes.find(l => l.key === ouverte) ?? null;
   const emailDe = (c: Chantier) => fiches.find(f => cleClient(f.nom) === cleClient(nomClient(c) ?? ''))?.email;
 
-  // Writes one invoice back where it lives: detailed list, or the simple fields of the chantier
-  const majFacture = (l: LigneFacture, patch: Partial<Facture>) => {
-    const c = l.chantier, f = c.facturation ?? {};
-    if (l.simple) {
-      const keys = Object.keys(patch);
-      if (keys.every(k => k === 'payeLe' || k === 'date')) {
-        return onUpdateChantier(c.id, {
-          ...('payeLe' in patch ? { datePaiement: patch.payeLe, montantPaye: patch.payeLe ? l.facture.montant : 0 } : {}),
-          ...(patch.date ? { dateFacture: patch.date } : {}),
-        });
-      }
-      // more detail than a tick box can hold: turn it into a real invoice, keeping what was already received
-      const deja = l.paye > 0 && l.reste > 0;
-      const base: Facture = { ...l.facture, id: `${Date.now()}`, ...patch };
-      const factures = deja
-        ? [{ id: `${Date.now()}-a`, date: l.facture.date, montant: l.paye, note: 'Déjà réglé', payeLe: c.datePaiement || l.facture.date }, { ...base, montant: l.reste }]
-        : [base];
-      setOuverte(o => (o === l.key ? `${c.id}:${base.id}` : o)); // stays open on the same invoice
-      return setChantierFacturation(c.id, { ...f, factures });
-    }
-    return setChantierFacturation(c.id, { ...f, factures: (f.factures ?? []).map(x => (x.id === l.facture.id ? { ...x, ...patch } : x)) });
-  };
+  // stays open on the same invoice
+  const majFacture = (l: LigneFacture, patch: Partial<Facture>) => ecrireFacture(onUpdateChantier, l, patch, k => setOuverte(o => (o === l.key ? k : o)));
 
   return (
     <div className="space-y-4">

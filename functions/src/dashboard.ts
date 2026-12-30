@@ -96,7 +96,7 @@ export const dashboardMails = onRequest(
   },
 );
 
-// Next seven days from the private agenda feed
+// Next seven days from the private agenda feed; ?jours=45 for a longer window (62 at most), ?passe=31 to start earlier
 export const dashboardAgenda = onRequest(
   { region: 'europe-west1', secrets: [AGENDA_ICS_URL, DASHBOARD_KEY], cors: [CORS_ORIGIN], timeoutSeconds: 30 },
   async (req, res) => {
@@ -107,9 +107,11 @@ export const dashboardAgenda = onRequest(
       if (!r.ok) { res.status(503).json({ error: `Agenda refusé (${r.status}) : vérifier AGENDA_ICS_URL` }); return; }
       const ics = await r.text();
       if (!ics.includes('BEGIN:VCALENDAR')) { res.status(503).json({ error: "AGENDA_ICS_URL n'est pas une adresse iCal" }); return; }
-      const from = new Date(); from.setHours(0, 0, 0, 0);
-      const to = new Date(from.getTime() + 7 * 24 * 3600 * 1000);
-      res.json({ items: parseIcs(ics, from, to).slice(0, 20) });
+      const n = (v: unknown, d: number, max: number) => Math.min(max, Math.max(0, Math.floor(Number(v ?? d)) || 0)) || d;
+      const jours = n(req.query.jours, 7, 62), passe = n(req.query.passe, 0, 31);
+      const from = new Date(); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() - passe);
+      const to = new Date(from); to.setDate(to.getDate() + passe + jours);
+      res.json({ items: parseIcs(ics, from, to).slice(0, jours > 7 ? 200 : 20) });
     } catch {
       // The error text can contain the private address: keep it out of the answer and the logs
       res.status(503).json({ error: 'Agenda injoignable : vérifier AGENDA_ICS_URL' });

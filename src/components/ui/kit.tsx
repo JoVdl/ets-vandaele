@@ -103,7 +103,7 @@ export function NumInput({ value, onChange, placeholder, className = '', ...p }:
 }
 
 export function Pill({ children, tone = 'gray' }: { children: ReactNode; tone?: 'gray' | 'red' | 'orange' | 'green' | 'blue' }) {
-  const c = { gray: 'bg-black/[0.07] text-[#3B4943]', red: 'bg-[#E0231C]/12 text-[#A80016]', orange: 'bg-[#FF9500]/18 text-[#854700]', green: 'bg-[#34C759]/18 text-[#14602A]', blue: 'bg-[#0A6CFF]/12 text-[#0A4FC0]' }[tone];
+  const c = { gray: 'bg-black/[0.07] text-[#3B4943]', red: 'bg-[#E0231C]/[0.12] text-[#A80016]', orange: 'bg-[#FF9500]/[0.18] text-[#854700]', green: 'bg-[#34C759]/[0.18] text-[#14602A]', blue: 'bg-[#0A6CFF]/[0.12] text-[#0A4FC0]' }[tone];
   return <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${c}`}>{children}</span>;
 }
 

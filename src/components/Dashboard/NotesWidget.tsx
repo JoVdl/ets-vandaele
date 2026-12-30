@@ -26,8 +26,8 @@ function NoteItem({ n, pret, onRemove, onEdit, onPrepare }: { n: Note; pret: str
   );
 }
 
-export default function NotesWidget({ ctx }: { ctx: Contexte }) {
-  const [choisie, setChoisie] = useState<string | null>(null);
+export default function NotesWidget({ ctx, depart = null }: { ctx: Contexte; depart?: string | null }) {
+  const [choisie, setChoisie] = useState<string | null>(depart);
   const lire = (t: string) => analyser(t, ctx).intentions;
   const { items, add, update, remove, reorder } = useNotes();
   const [texte, setTexte] = useState('');

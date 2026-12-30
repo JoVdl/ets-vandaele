@@ -74,7 +74,7 @@ export default function MailsPanel() {
   );
 }
 
-function Lecture({ m, connu, onClose }: { m: MailItem; connu: boolean; onClose: () => void }) {
+export function Lecture({ m, connu, onClose }: { m: MailItem; connu: boolean; onClose: () => void }) {
   const today = useToday();
   const [mail, setMail] = useState<MailComplet | null>(null);
   const [err, setErr] = useState<string | null>(null);

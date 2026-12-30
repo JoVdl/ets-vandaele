@@ -17,10 +17,11 @@ const load = {
   devis: () => import('./components/Devis/DevisView'),
   clients: () => import('./components/Clients/ClientsView'),
   heures: () => import('./components/Heures/HeuresView'),
+  plan: () => import('./components/Plan/PlanView'),
 };
 type Tool = 'home' | keyof typeof load;
 const PlanDeCharge = lazy(load.planning), SuiviView = lazy(load.suivi), MaterielView = lazy(load.materiel), GestionView = lazy(load.gestion);
-const FacturesView = lazy(load.factures), DevisView = lazy(load.devis), ClientsView = lazy(load.clients), HeuresView = lazy(load.heures);
+const FacturesView = lazy(load.factures), DevisView = lazy(load.devis), ClientsView = lazy(load.clients), HeuresView = lazy(load.heures), PlanView = lazy(load.plan);
 
 const DARK = new Set<Tool>(['suivi']); // the tracking screen stays dark: used outdoors and at night
 
@@ -79,6 +80,7 @@ export default function App() {
       devis: () => <DevisView id={arg} />,
       clients: () => <ClientsView id={arg} />,
       heures: () => <HeuresView />,
+      plan: () => <PlanView arg={arg} />,
     }[tool]();
   }
   return (

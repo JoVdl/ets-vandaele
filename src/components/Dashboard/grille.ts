@@ -1,0 +1,122 @@
+// Arrangement of the dashboard: grid sizes, saved positions, phone order
+import { useCallback, useEffect, useState } from 'react';
+import type { Layout } from 'react-grid-layout';
+import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { db } from '../../lib/firebase';
+
+// Grid: 24 fine columns, rows of 18 px. Widgets can be placed anywhere, overlap, or push each other.
+export const COLS = 24;
+
+// Default arrangement: three bands of eight rows, which fill one screen (see useRowHeight)
+const ROWS = 24;
+export const GAP = 14;
+const DEFAULT_LAYOUT: Layout[] = [
+  { i: 'actions', x: 0, y: 0, w: 7, h: 15, minW: 5, minH: 5 },
+  { i: 'notes', x: 0, y: 15, w: 7, h: 9, minW: 4, minH: 4 },
+  { i: 'cap', x: 7, y: 0, w: 10, h: 8, minW: 6, minH: 4 },
+  { i: 'chantiers', x: 7, y: 8, w: 10, h: 8, minW: 6, minH: 5 },
+  { i: 'mails', x: 7, y: 16, w: 10, h: 8, minW: 5, minH: 4 },
+  { i: 'agenda', x: 17, y: 0, w: 7, h: 8, minW: 5, minH: 5 },
+  { i: 'compta', x: 17, y: 8, w: 7, h: 8, minW: 5, minH: 5 },
+  { i: 'meteo', x: 17, y: 16, w: 7, h: 8, minW: 5, minH: 4 },
+  // Second band, a scroll below
+  { i: 'live', x: 0, y: 24, w: 8, h: 8, minW: 4, minH: 4 },
+  { i: 'materiel', x: 8, y: 24, w: 8, h: 8, minW: 4, minH: 4 },
+  { i: 'reseaux', x: 16, y: 24, w: 8, h: 8, minW: 4, minH: 4 },
+];
+
+// Bump when the grid resolution changes so older saved arrangements do not override the new defaults
+const LAYOUT_VERSION = 7;
+export type LayoutMode = 'libre' | 'pousser';
+
+// Phone: full-width tiles, the most useful first
+const PHONE: [string, number, number][] = [
+  ['actions', 24, 13], ['cap', 24, 9], ['agenda', 24, 9], ['chantiers', 24, 9], ['meteo', 24, 7], ['compta', 24, 9],
+  ['mails', 24, 9], ['notes', 24, 8], ['live', 24, 6], ['materiel', 24, 7], ['reseaux', 24, 7],
+];
+export const PHONE_LAYOUT: Layout[] = (() => {
+  let x = 0, y = 0;
+  return PHONE.map(([i, w, h]) => {
+    const l = { i, x, y, w, h };
+    x += w;
+    if (x >= COLS) { x = 0; y += h; }
+    return l;
+  });
+})();
+
+// Row height that makes the default arrangement fill the visible area exactly
+export function useRowHeight(ref: React.RefObject<HTMLDivElement | null>, narrow: boolean) {
+  const [h, setH] = useState(18);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const cs = getComputedStyle(el);
+      const free = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      setH(narrow ? 18 : Math.max(9, Math.min(34, (free - (ROWS - 1) * GAP) / ROWS)));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref, narrow]);
+  return h;
+}
+
+// Free mode: a dropped widget may start at most GAP_ROWS below the lowest other widget, so it cannot leave an empty gap
+const GAP_ROWS = 3;
+export function clampDropped(layout: Layout[], id: string): Layout[] {
+  const lowest = layout.reduce((m, o) => (o.i === id ? m : Math.max(m, o.y + o.h)), 0);
+  const maxY = lowest + GAP_ROWS;
+  return layout.map(l => (l.i === id && l.y > maxY ? { ...l, y: maxY } : l));
+}
+
+// Free mode "Ranger": moves each widget up to the highest row where it overlaps no widget already placed above it
+export function compactUp(layout: Layout[]): Layout[] {
+  const placed: Layout[] = [];
+  const moved = new Map<string, Layout>();
+  const hits = (a: Layout, b: Layout) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  for (const l of [...layout].sort((a, b) => a.y - b.y || a.x - b.x)) {
+    let y = 0;
+    while (y < l.y && placed.some(p => hits({ ...l, y }, p))) y++;
+    const out = { ...l, y };
+    placed.push(out);
+    moved.set(l.i, out);
+  }
+  return layout.map(l => moved.get(l.i) ?? l);
+}
+
+// True below 720 px wide (phone); the grid is then shown as a single column
+export function useNarrow() {
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.innerWidth < 720);
+  useEffect(() => {
+    const f = () => setNarrow(window.innerWidth < 720);
+    window.addEventListener('resize', f);
+    return () => window.removeEventListener('resize', f);
+  }, []);
+  return narrow;
+}
+
+// Saved arrangement (Firestore config/dashboard), filled with defaults for any new widget
+export function useLayout() {
+  const [layout, setLayout] = useState<Layout[]>(DEFAULT_LAYOUT);
+  const [mode, setModeState] = useState<LayoutMode>('pousser');
+  useEffect(() => onSnapshot(doc(db, 'config', 'dashboard'), snap => {
+    const data = snap.data();
+    if (data?.mode === 'pousser' || data?.mode === 'libre') setModeState(data.mode);
+    const saved = data?.layout as Layout[] | undefined;
+    if (!saved?.length || data?.layoutVersion !== LAYOUT_VERSION) return;
+    const byId = new Map(saved.map(l => [l.i, l]));
+    setLayout(DEFAULT_LAYOUT.map(d => ({ ...d, ...(byId.get(d.i) ?? {}), minW: d.minW, minH: d.minH })));
+  }, () => { /* offline */ }), []);
+  const save = useCallback((next: Layout[]) => {
+    setLayout(next);
+    setDoc(doc(db, 'config', 'dashboard'), { layoutVersion: LAYOUT_VERSION, layout: next.map(({ i, x, y, w, h }) => ({ i, x, y, w, h })) }, { merge: true }).catch(() => undefined);
+  }, []);
+  const setMode = useCallback((m: LayoutMode) => {
+    setModeState(m);
+    setDoc(doc(db, 'config', 'dashboard'), { mode: m }, { merge: true }).catch(() => undefined);
+  }, []);
+  const reset = useCallback(() => save(DEFAULT_LAYOUT), [save]);
+  return { layout, save, reset, mode, setMode };
+}

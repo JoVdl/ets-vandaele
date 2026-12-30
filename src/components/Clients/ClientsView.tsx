@@ -47,7 +47,7 @@ export default function ClientsView({ id }: { id?: string }) {
             {vus.map(c => (
               <li key={c.cle} className="flex items-center gap-3 px-4 py-3 hover:bg-white/60">
                 <a href={`#clients/${encodeURIComponent(c.cle)}`} className="flex-1 min-w-0 flex items-center gap-3">
-                  <span className="w-10 h-10 rounded-full bg-[#AF52DE]/12 text-[#7A2FA0] font-bold flex items-center justify-center flex-shrink-0">{c.nom.replace(/^(mairie|commune) (de |d')?/i, '').slice(0, 1).toUpperCase()}</span>
+                  <span className="w-10 h-10 rounded-full bg-[#AF52DE]/[0.12] text-[#7A2FA0] font-bold flex items-center justify-center flex-shrink-0">{c.nom.replace(/^(mairie|commune) (de |d')?/i, '').slice(0, 1).toUpperCase()}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold text-[15px] truncate">{c.nom}</span>
                     <span className={`block text-xs ${MUTED} truncate`}>{[`${c.chantiers.length} chantier${c.chantiers.length > 1 ? 's' : ''}`, c.fiche?.contact, c.prochain ? `prochain le ${frDate(c.prochain)}` : c.dernier && `dernier le ${frDate(c.dernier)}`].filter(Boolean).join(' · ')}</span>
@@ -55,7 +55,7 @@ export default function ClientsView({ id }: { id?: string }) {
                   <span className="text-right"><span className="block font-bold tabular-nums">{eur(c.caSigne || c.caPotentiel)}</span>
                     {c.retard > 0 ? <Pill tone="red">{eur(c.retard)} en retard</Pill> : c.du > 0 ? <Pill tone="blue">{eur(c.du)} dû</Pill> : !c.caSigne && c.caPotentiel ? <Pill>potentiel</Pill> : null}</span>
                 </a>
-                {c.fiche?.tel && <a href={`tel:${c.fiche.tel.replace(/\s/g, '')}`} aria-label={`Appeler ${c.nom}`} className="w-9 h-9 rounded-full bg-[#34C759]/18 text-[#14602A] flex items-center justify-center"><Phone size={16} /></a>}
+                {c.fiche?.tel && <a href={`tel:${c.fiche.tel.replace(/\s/g, '')}`} aria-label={`Appeler ${c.nom}`} className="w-9 h-9 rounded-full bg-[#34C759]/[0.18] text-[#14602A] flex items-center justify-center"><Phone size={16} /></a>}
               </li>
             ))}
           </ul>

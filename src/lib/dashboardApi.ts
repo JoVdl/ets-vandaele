@@ -26,7 +26,26 @@ const json = async <T>(fn: string, params?: Record<string, string | number>) => 
 
 export const fetchMails = (limit = 8) => json<{ items: MailItem[] }>('dashboardMails', { limit });
 export const fetchMail = (uid: number) => json<MailComplet>('dashboardMails', { uid });
-export const fetchAgenda = () => json<{ items: AgendaItem[] }>('dashboardAgenda');
+export const fetchAgenda = (jours = 45) => json<{ items: AgendaItem[] }>('dashboardAgenda', { jours, passe: 31 });
+export interface NouveauRdv { id: string; titre: string; date: string; heure?: string; duree: number; lieu?: string; note?: string }
+// `reglage` tells that Google still has to be allowed to write in the calendar
+export async function ajouterRdv(r: NouveauRdv): Promise<{ ok: true } | { ok: false; reglage: 'api' | 'partage'; compte: string }> {
+  const key = getDashboardKey();
+  if (!key) throw new Error('clé non saisie');
+  let x: Response;
+  try { x = await fetch(`${BASE}/agendaAjouter`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-dashboard-key': key }, body: JSON.stringify(r) }); } catch { throw new Error('Connexion impossible. Vérifie ton réseau.'); }
+  const b = await x.json().catch(() => ({}));
+  if (x.status === 409 && b.reglage) return { ok: false, reglage: b.reglage, compte: b.compte };
+  if (!x.ok) throw new Error(b.error ?? `erreur ${x.status}`);
+  return { ok: true };
+}
+// Google Calendar opened with everything filled in: one tap on "Enregistrer" is left
+export function lienGoogle(r: Omit<NouveauRdv, 'id'>): string {
+  const c = (d: string) => d.replace(/[-:]/g, ''), jour = (d: string, n: number) => { const x = new Date(`${d}T12:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const fin = r.heure ? new Date(Date.parse(`${r.date}T${r.heure}:00Z`) + r.duree * 60000).toISOString().slice(0, 19) : '';
+  const dates = r.heure ? `${c(`${r.date}T${r.heure}:00`)}/${c(fin)}` : `${c(r.date)}/${c(jour(r.date, 1))}`;
+  return `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: 'TEMPLATE', text: r.titre, dates, ctz: 'Europe/Paris', ...(r.lieu ? { location: r.lieu } : {}), ...(r.note ? { details: r.note } : {}) })}`;
+}
 export async function fetchPiece(uid: number, f: { piece: number; name: string; type: string }): Promise<File> {
   return new File([await (await request('dashboardMails', { uid, piece: f.piece })).arrayBuffer()], f.name, { type: f.type });
 }

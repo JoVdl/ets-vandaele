@@ -1,6 +1,6 @@
 // "À traiter": what needs a decision today, worked out from the data. No AI, nothing leaves the app.
 import type { Chantier } from '../types';
-import type { Materiel, FamilleMateriel } from '../types/materiel';
+import type { Materiel } from '../types/materiel';
 import type { Relance } from '../hooks/useRelances';
 import type { Post } from '../hooks/usePosts';
 import type { Chiffrage } from './chiffrage';
@@ -9,6 +9,7 @@ import { chantiersAFacturer, ecartJours, lignesFactures } from './factures';
 import { nomClient } from './clients';
 import { getEffectiveEtat } from './etat';
 import { entretiensDus } from './entretien';
+import { familles } from './preparation';
 
 export type Urgence = 0 | 1 | 2; // 0 = red, 1 = orange, 2 = to plan
 export interface ActionItem { id: string; urgence: Urgence; titre: string; detail: string; href: string; montant?: number; domaine: 'facture' | 'chantier' | 'materiel' | 'relance' | 'devis' | 'post' }
@@ -20,15 +21,6 @@ export interface Sources {
 
 const e = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} €`;
 const j = (n: number) => `${n} jour${n > 1 ? 's' : ''}`;
-// Machine families a chantier relies on
-function familles(c: Chantier): FamilleMateriel[] {
-  const f = new Set<FamilleMateriel>();
-  if (c.drague || c.type === 'curage_aspiration') f.add('drague');
-  if (c.pelles?.length || c.type === 'curage_mecanique' || c.type === 'terrassement') f.add('pelle');
-  if (c.rouleaux) f.add('compactage');
-  return [...f];
-}
-
 export function aTraiter(s: Sources): ActionItem[] {
   const { today } = s;
   const out: ActionItem[] = [];
