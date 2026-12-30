@@ -4,7 +4,7 @@ import { doc, onSnapshot, runTransaction } from 'firebase/firestore';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { db } from './firebase';
 
-export type NomCoffre = 'plan' | 'veille' | 'etat';
+export type NomCoffre = 'plan' | 'veille' | 'etat' | 'banque';
 interface Scelle { iv: string; data: string; maj?: string }
 
 const CLE = 'coffre_cle';

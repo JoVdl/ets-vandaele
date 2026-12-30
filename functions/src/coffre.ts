@@ -5,7 +5,7 @@ import { onRequest } from 'firebase-functions/v2/https';
 import * as admin from 'firebase-admin';
 import { createHash, timingSafeEqual } from 'crypto';
 
-const NOMS = ['plan', 'veille', 'etat'];
+const NOMS = ['plan', 'veille', 'etat', 'banque'];
 const h = (s: string) => createHash('sha256').update(s).digest();
 
 export const coffre = onRequest({ region: 'europe-west1', timeoutSeconds: 30 }, async (req, res) => {
@@ -24,7 +24,7 @@ export const coffre = onRequest({ region: 'europe-west1', timeoutSeconds: 30 }, 
   if (req.method === 'GET') { const d = (await ref.get()).data(); res.status(d ? 200 : 404).json(d ?? { error: 'vide' }); return; }
   if (req.method !== 'POST') { res.status(405).json({ error: 'méthode refusée' }); return; }
   const { iv, data } = (req.body ?? {}) as Record<string, unknown>;
-  if (typeof iv !== 'string' || typeof data !== 'string' || iv.length > 40 || data.length > 800000) { res.status(400).json({ error: 'contenu invalide' }); return; }
+  if (typeof iv !== 'string' || typeof data !== 'string' || iv.length > 40 || data.length > 1000000) { res.status(400).json({ error: 'contenu invalide' }); return; }
   await ref.set({ iv, data, maj: new Date().toISOString() });
   res.json({ ok: true });
 });

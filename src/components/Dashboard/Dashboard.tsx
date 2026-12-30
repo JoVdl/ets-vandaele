@@ -190,7 +190,7 @@ export default function Dashboard() {
       </header>
 
       <div ref={scroller} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-4 sm:px-8 pt-1 pb-28">
-        {narrow && <nav aria-label="Autres outils" className="grid grid-cols-6 mb-4 mt-1">{APPS.slice(4).map(a => <AppIcon key={a.href} a={a} taille={44} />)}</nav>}
+        {narrow && <nav aria-label="Autres outils" className="grid grid-cols-7 mb-4 mt-1">{APPS.slice(4).map(a => <AppIcon key={a.href} a={a} taille={44} />)}</nav>}
         <GridLayout className="dash-grid" layout={narrow ? PHONE_LAYOUT : fixe ? TABLET_LAYOUT : layout} cols={COLS} rowHeight={rowHeight} margin={[GAP, GAP]} containerPadding={[0, 0]}
           isDraggable={arranging} isResizable={arranging} preventCollision={false}
           compactType={!fixe && layoutMode === 'pousser' ? 'vertical' : null}

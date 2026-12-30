@@ -9,7 +9,7 @@ import { createHmac, webcrypto as c } from 'crypto';
 
 const [, , action, nom, fichier] = process.argv, cle = process.env.COFFRE_CLE ?? '';
 const URL = process.env.COFFRE_URL ?? 'https://europe-west1-ets-vandaele.cloudfunctions.net/coffre';
-if (!/^[A-Za-z0-9_-]{43}$/.test(cle) || !['lire', 'ecrire'].includes(action) || !['plan', 'veille', 'etat'].includes(nom)) { console.error('usage: COFFRE_CLE=… node scripts/coffre.mjs lire|ecrire plan|veille|etat [fichier]'); process.exit(2); }
+if (!/^[A-Za-z0-9_-]{43}$/.test(cle) || !['lire', 'ecrire'].includes(action) || !['plan', 'veille', 'etat', 'banque'].includes(nom)) { console.error('usage: COFFRE_CLE=… node scripts/coffre.mjs lire|ecrire plan|veille|etat [fichier]'); process.exit(2); }
 const brut = Buffer.from(cle, 'base64url'), k = await c.subtle.importKey('raw', brut, 'AES-GCM', false, ['encrypt', 'decrypt']);
 const headers = { 'content-type': 'application/json', 'x-coffre': createHmac('sha256', brut).update('coffre').digest('base64url') };
 const p = iv => ({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(nom) });
