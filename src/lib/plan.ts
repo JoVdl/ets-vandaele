@@ -30,7 +30,7 @@ export interface Plan {
   exercices: { nom: string; ca: number; resultat: number }[];
   pistes: Piste[];
   etapes: Etape[];
-  robot: { direct?: string; cle?: string; appli?: string; etat: string; phases: Phase[]; seuilM3h: number; prixM3: number; surveillanceJour: number; energieJour: number; heuresJour: number; budget: { poste: string; montant: number }[]; lecon: string; joursVises: { an: number; robots: number; jours: number; invest: number }[] };
+  robot: { calcul?: import('./robotCalcul').CalculRobot; pieces?: import('./robotCalcul').PieceRobot[]; direct?: string; cle?: string; appli?: string; etat: string; phases: Phase[]; seuilM3h: number; prixM3: number; surveillanceJour: number; energieJour: number; heuresJour: number; budget: { poste: string; montant: number }[]; lecon: string; joursVises: { an: number; robots: number; jours: number; invest: number }[] };
   marche: { resume: string; plansEau: { zone: string; petits: number; grands: number }[]; blocs: Texte[]; contacts: Contact[]; aides: { nom: string; quoi: string; faire: string }[]; sources: string[] };
   invest: { quand: string; quoi: string; pourquoi: string }[];
   economies: { titre: string; texte: string }[];
@@ -41,7 +41,7 @@ export interface Plan {
 }
 
 export interface Essai { id: string; date: string; volume: number; heures: number; note?: string }
-export interface Reglages { fixes?: number; prixJour?: number; jours?: number; solde?: number; soldeLe?: string; scenario?: Scenario; chances?: Record<string, number> }
+export interface Reglages { fixes?: number; prixJour?: number; jours?: number; solde?: number; soldeLe?: string; scenario?: Scenario; robot?: import('./robotCalcul').ReglagesRobot; chances?: Record<string, number> }
 // What the patron does with the plan; kept apart so that an updated plan never erases it
 export interface Suivi {
   faits: Record<string, string>; reports: Record<string, string>; reglages: Reglages; perso: Etape[]; essais: Essai[]; robotAcces?: import('./robotAcces').AccesRobot; ennuis?: { id: string; le: string; texte: string; faitLe?: string }[];
@@ -133,7 +133,10 @@ export function gainRobotJour(plan: Plan, m3h: number, heures = plan.robot.heure
   return m3h * heures * prix - plan.robot.surveillanceJour - plan.robot.energieJour;
 }
 export function planRobot(plan: Plan, m3h: number, heures?: number, prix?: number): { an: number; robots: number; resultat: number; cumul: number }[] {
-  const g = gainRobotJour(plan, m3h, heures, prix); let cumul = 0;
+  return cumulRobot(plan, gainRobotJour(plan, m3h, heures, prix));
+}
+export function cumulRobot(plan: Plan, g: number): { an: number; robots: number; resultat: number; cumul: number }[] {
+  let cumul = 0;
   return plan.robot.joursVises.map(j => { const r = j.robots * j.jours * g - j.invest; cumul += r; return { an: j.an, robots: j.robots, resultat: r, cumul }; });
 }
 export type EtatPhase = 'reussie' | 'en_cours' | 'en_retard' | 'a_venir';
