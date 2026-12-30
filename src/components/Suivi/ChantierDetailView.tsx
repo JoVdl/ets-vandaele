@@ -16,6 +16,7 @@ import ChantierReport from './ChantierReport';
 import { zonesFrom, zonesGeoJSON, zonesCsv, downloadText, type CurageZone } from '../../lib/curageExport';
 import ZoneEditor from './ZoneEditor';
 import CurageVisual from './CurageVisual';
+import { joursIsoles } from '../../lib/profondeurs';
 import FuelPanel from './FuelPanel';
 import BillingPanel from './BillingPanel';
 
@@ -49,6 +50,7 @@ interface Props {
   volumeOf:        (s: SuiviSession) => number;
   rectOf:          (s: SuiviSession) => AlignedRect | undefined;
   onSaveZone?:     (id: string, corners: [number, number][] | null) => void;
+  onSetDepth?:     (id: string, parPasse: number) => void;
   onSetEtat?:      (etat: ChantierEtat) => void;
   isPatron?:       boolean;
   liveMinutes?:    number;
@@ -59,7 +61,7 @@ interface Props {
   onSessionClick?: (session: SuiviSession) => void;
 }
 
-export default function ChantierDetailView({ chantier, sessions, isDragage, volumeOf, rectOf, machineParams, onSaveZone, onSetEtat, isZoneEditable, isPatron = false, liveMinutes = 0, salarieName = 'Hugo', onClose, onSessionClick }: Props) {
+export default function ChantierDetailView({ chantier, sessions, isDragage, volumeOf, rectOf, machineParams, onSaveZone, onSetDepth, onSetEtat, isZoneEditable, isPatron = false, liveMinutes = 0, salarieName = 'Hugo', onClose, onSessionClick }: Props) {
   const [showReport, setShowReport] = useState(false);
   const [visuel, setVisuel] = useState<CurageZone[] | null>(null);
   const [showZones, setShowZones] = useState(false);
@@ -231,6 +233,12 @@ export default function ChantierDetailView({ chantier, sessions, isDragage, volu
       )}
 
       <div className="flex-1 overflow-y-auto">
+
+        {isPatron && isDragage && onSetDepth && joursIsoles(sessions).filter(j => isZoneEditable?.(j.session.id) ?? true).map(j => { const m = (x: number) => x.toFixed(2).replace('.', ','), jour = (d: string) => format(new Date(d), 'd MMMM', { locale: fr }); return (
+          <div key={j.session.id} role="alert" className="m-3 mb-0 rounded-2xl bg-amber-500/15 border border-amber-400/40 p-3.5 text-sm text-amber-50 flex flex-wrap items-center gap-3">
+            <p className="flex-1 min-w-[220px]"><b>Le {jour(j.session.dateDebut)} est à {m(j.actuelle)} m.</b> Toutes les autres journées depuis le {jour(j.depuis)} sont à {m(j.attendue)} m.</p>
+            <button onClick={() => onSetDepth(j.session.id, j.attendue / Math.max(1, j.session.nbPassesParPosition ?? 1))} className="px-4 py-2 rounded-full bg-amber-400 text-slate-950 font-semibold active:scale-95 transition">Mettre {m(j.attendue)} m</button>
+          </div>); })}
 
         {isPatron && <BillingPanel chantier={chantier} sessions={sessions} liveMinutes={liveMinutes} volumeOf={isDragage ? volumeOf : undefined} />}
         {isDragage && <FuelPanel chantierId={chantier.id} sessions={sessions} />}
