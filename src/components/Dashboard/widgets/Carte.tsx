@@ -14,10 +14,10 @@ export function Carte({ id, title, icon: Icon, children, detail, href, linkLabel
   const onTile = (e: React.MouseEvent) => { if (!o.range && !(e.target as HTMLElement).closest('button, a, input, textarea, form, [data-actif]')) voir(); };
   return (
     <>
-      <section onClick={onTile} className={`dash-tile ui-tile h-full rounded-[24px] p-4 flex flex-col min-h-0 text-[#1C1C1E] ${o.range ? 'widget-handle cursor-move select-none touch-none' : 'cursor-pointer'}`}>
-        <header className="flex items-center gap-2 mb-2.5 flex-shrink-0 h-6">
-          <Badge icon={Icon} tone={tone} size={24} />
-          <h2 className="flex-1 min-w-0 text-[13px] font-semibold tracking-tight">{/* plain text while arranging: a disabled button swallows the press and the tile would not move */}{o.range ? <span className="block truncate">{title}</span> : <button type="button" onClick={voir} className="block w-full text-left truncate">{title}</button>}</h2>
+      <section data-ton={tone} onClick={onTile} className={`dash-tile ui-tile h-full rounded-[24px] p-4 flex flex-col min-h-0 text-[#1C1C1E] ${o.range ? 'widget-handle cursor-move select-none touch-none' : 'cursor-pointer'}`}>
+        <header className="flex items-center gap-2 mb-2.5 flex-shrink-0 h-7">
+          <Badge icon={Icon} tone={tone} size={27} />
+          <h2 className="flex-1 min-w-0 text-[15px] font-bold tracking-tight">{/* plain text while arranging: a disabled button swallows the press and the tile would not move */}{o.range ? <span className="block truncate">{title}</span> : <button type="button" onClick={voir} className="block w-full text-left truncate">{title}</button>}</h2>
           {!!count && <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#E0231C] text-white text-[11px] font-semibold flex items-center justify-center tabular-nums">{count}</span>}
           {!o.range && action}
         </header>
@@ -32,4 +32,4 @@ export function Rond({ icon: Icon, label, onClick, href }: { icon: LucideIcon; l
   const c = 'w-8 h-8 -my-1 rounded-full bg-black/[0.06] hover:bg-black/[0.12] flex items-center justify-center text-[#25332D] active:scale-90 transition flex-shrink-0';
   return href ? <a href={href} aria-label={label} title={label} className={c}><Icon size={16} /></a> : <button type="button" onClick={onClick} aria-label={label} title={label} className={c}><Icon size={16} /></button>;
 }
-export const Vide = ({ children }: { children: ReactNode }) => <p className="text-[#56635D] text-[13px]">{children}</p>;
+export const Vide = ({ children }: { children: ReactNode }) => <p className="text-[#47544E] text-[13px]">{children}</p>;

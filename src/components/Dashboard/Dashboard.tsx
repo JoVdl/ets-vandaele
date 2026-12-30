@@ -91,7 +91,7 @@ const GRID_CSS = `
 .dash-grid .react-grid-placeholder { background: rgba(10,108,255,.18) !important; border-radius: 24px; opacity: 1 !important; }
 .dash-grid .react-grid-item.react-draggable-dragging, .dash-grid .react-grid-item.resizing { z-index: 50; transition: none; }
 .dash-grid .react-grid-item.react-draggable-dragging > section { transform: scale(1.02); box-shadow: 0 28px 60px -20px rgba(20,50,35,.6); }
-.dash-edit .dash-tile { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(255,255,255,.9); -webkit-user-drag: none; -webkit-touch-callout: none; outline: 2px solid rgba(10,108,255,.35); outline-offset: -2px; }
+.dash-edit .dash-tile { -webkit-backdrop-filter: none; backdrop-filter: none; -webkit-user-drag: none; -webkit-touch-callout: none; outline: 2px solid rgba(10,108,255,.35); outline-offset: -2px; }
 .dash-grid .react-resizable-handle { touch-action: none; background-image: none !important; }
 .dash-grid .react-resizable-handle::after { border-color: transparent !important; }
 .dash-grid .react-resizable-handle-se { width: 30px; height: 30px; }

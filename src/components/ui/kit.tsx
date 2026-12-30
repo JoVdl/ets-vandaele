@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode, type ComponentProps } from 'react'
 import { createPortal } from 'react-dom';
 import { ArrowLeft, X, type LucideIcon } from 'lucide-react';
 
-export const MUTED = 'text-[#56635D]';
+export const MUTED = 'text-[#47544E]';
 export const FIELD = 'w-full min-w-0 bg-black/[0.06] text-[#1C1C1E] placeholder:text-[#6B7671] text-base sm:text-sm rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-[#0A6CFF]/40 disabled:opacity-60';
 
 export const TONES = {
@@ -37,7 +37,7 @@ export function Page({ title, subtitle, icon, tone, actions, toolbar, children, 
 }) {
   const width = wide ? 'max-w-[1400px]' : 'max-w-5xl';
   return (
-    <div className="ui ui-wall fixed inset-0 flex flex-col">
+    <div data-ton={tone} className="ui ui-wall fixed inset-0 flex flex-col">
       <header className="flex-shrink-0 px-4 sm:px-6 pt-4 pb-3">
         <div className={`mx-auto ${width} flex flex-wrap items-center gap-x-3 gap-y-2.5`}>
           <a href={retour} aria-label={retour === '#' ? 'Retour au tableau de bord' : 'Retour'} className="w-10 h-10 -ml-1 rounded-full bg-white/60 hover:bg-white/90 flex items-center justify-center active:scale-95 transition"><ArrowLeft size={19} /></a>
@@ -103,7 +103,7 @@ export function NumInput({ value, onChange, placeholder, className = '', ...p }:
 }
 
 export function Pill({ children, tone = 'gray' }: { children: ReactNode; tone?: 'gray' | 'red' | 'orange' | 'green' | 'blue' }) {
-  const c = { gray: 'bg-black/[0.07] text-[#3B4943]', red: 'bg-[#E0231C]/[0.12] text-[#A80016]', orange: 'bg-[#FF9500]/[0.18] text-[#854700]', green: 'bg-[#34C759]/[0.18] text-[#14602A]', blue: 'bg-[#0A6CFF]/[0.12] text-[#0A4FC0]' }[tone];
+  const c = { gray: 'bg-white/75 text-[#3B4943] shadow-[inset_0_0_0_1px_rgba(0,0,0,.07)]', red: 'bg-[#FFDAD6] text-[#A80016]', orange: 'bg-[#FFE3B8] text-[#7A4000]', green: 'bg-[#CDF2D3] text-[#14602A]', blue: 'bg-[#D3E4FF] text-[#0A4FC0]' }[tone];
   return <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${c}`}>{children}</span>;
 }
 
@@ -140,14 +140,14 @@ export function Sheet({ title, icon, tone = 'blue', onClose, children, footer, a
   }, [onClose]);
   return createPortal(
     <div className="ui ui-backdrop fixed inset-0 z-[700] bg-black/30 backdrop-blur-md flex items-end sm:items-center justify-center sm:p-6" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label={title} className={`ui-sheet w-full ${size === 'lg' ? 'sm:max-w-4xl' : 'sm:max-w-2xl'} max-h-[92vh] flex flex-col rounded-t-[28px] sm:rounded-[28px] bg-[#F6F9F7] shadow-2xl`}>
+      <div role="dialog" aria-modal="true" aria-label={title} data-ton={tone} className={`ui-sheet overflow-hidden w-full ${size === 'lg' ? 'sm:max-w-4xl' : 'sm:max-w-2xl'} max-h-[92vh] flex flex-col rounded-t-[28px] sm:rounded-[28px] bg-[#F6F9F7] shadow-2xl`}>
         <header className="flex items-center gap-3 px-5 pt-5 pb-3.5 flex-shrink-0">
           {icon && <Badge icon={icon} tone={tone} size={36} />}
           <h2 className="text-xl font-bold tracking-tight flex-1 min-w-0 truncate">{title}</h2>
           {actions}
           <button onClick={onClose} aria-label="Fermer" className="w-9 h-9 rounded-full bg-black/[0.07] flex items-center justify-center text-[#4A5751] flex-shrink-0"><X size={17} /></button>
         </header>
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-6">{children}</div>
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 pt-3 pb-6">{children}</div>
         {footer && <footer className="flex-shrink-0 flex flex-wrap items-center gap-2 px-5 pt-3 pb-[max(18px,env(safe-area-inset-bottom))] border-t border-black/[0.07]">{footer}</footer>}
       </div>
     </div>, document.body);

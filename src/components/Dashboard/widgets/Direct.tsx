@@ -29,7 +29,7 @@ export default function Direct({ live, today, o }: { live: LiveSession[]; today:
       {grand && <a href={`https://www.google.com/maps/search/?api=1&query=${l.lat},${l.lng}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 mt-2 rounded-full bg-black/[0.06] px-4 py-2 text-sm font-semibold"><MapPin size={15} />Voir où il est</a>}
     </li>); };
   return (
-    <Carte id="live" title="En direct" icon={Radio} tone="orange" href="#suivi" linkLabel={n ? 'Ouvrir le suivi' : 'Démarrer'} o={o} action={<Rond icon={Play} label="Ouvrir le suivi" href="#suivi" />} detail={<>
+    <Carte id="live" title="En direct" icon={Radio} tone="green" href="#suivi" linkLabel={n ? 'Ouvrir le suivi' : 'Démarrer'} o={o} action={<Rond icon={Play} label="Ouvrir le suivi" href="#suivi" />} detail={<>
       {n > 0 && <ul className="mb-5">{live.map(l => enCours(l, true))}</ul>}
       <div className="grid grid-cols-2 gap-2.5 mb-4"><Kpi label="7 derniers jours" value={duree(sem)} /><Kpi label="7 jours d'avant" value={duree(avant)} /></div>
       {sem + avant > 0 && barres(jours, 120)}

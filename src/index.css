@@ -114,8 +114,26 @@ html, body, #root {
 
 /* ── Light screens: iPad-like wallpaper, frosted tiles and dock ── */
 .ui { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', Inter, system-ui, sans-serif; color: #1C1C1E; -webkit-tap-highlight-color: transparent; }
-.ui-wall { background: radial-gradient(90% 70% at 12% 0%, #F4F8EC 0%, transparent 60%), radial-gradient(80% 80% at 100% 10%, #C3DFEA 0%, transparent 60%), linear-gradient(170deg, #DCEBE1 0%, #B4D3C2 60%, #93BDA8 100%); }
-.ui-tile { background: rgba(255,255,255,.74); -webkit-backdrop-filter: blur(24px) saturate(1.5); backdrop-filter: blur(24px) saturate(1.5); box-shadow: 0 1px 2px rgba(20,50,35,.06), 0 10px 28px -14px rgba(20,50,35,.35); }
+.ui-wall { background: radial-gradient(80% 60% at 0% 0%, #DCE9E4 0%, transparent 65%), radial-gradient(80% 80% at 100% 0%, #B7D0DC 0%, transparent 60%), linear-gradient(170deg, #C6DACF 0%, #9FC1B1 60%, #7FAB97 100%); }
+/* ── One soft colour per tool: top of the tile, bottom, and the ink of its title and key figures ── */
+[data-ton="blue"] { --ton: #C6DCFB; --ton-clair: #E2EDFD; --encre: #0B4A9E; }
+[data-ton="brand"] { --ton: #B5DDC7; --ton-clair: #DAEFE3; --encre: #14523A; }
+[data-ton="green"] { --ton: #C3EBC6; --ton-clair: #E1F5E2; --encre: #17603A; }
+[data-ton="red"] { --ton: #FFCFC8; --ton-clair: #FFE7E3; --encre: #9C2418; }
+[data-ton="orange"] { --ton: #FFDCB0; --ton-clair: #FFEEDA; --encre: #8A4300; }
+[data-ton="yellow"] { --ton: #FBE896; --ton-clair: #FDF4CB; --encre: #6B5200; }
+[data-ton="teal"] { --ton: #B9E6EF; --ton-clair: #DDF3F8; --encre: #0B5568; }
+[data-ton="indigo"] { --ton: #D3D1FC; --ton-clair: #E9E8FE; --encre: #3F3AA8; }
+[data-ton="purple"] { --ton: #E6CCF7; --ton-clair: #F2E5FB; --encre: #6C2A94; }
+[data-ton="pink"] { --ton: #FFCCDC; --ton-clair: #FFE6EE; --encre: #A01848; }
+[data-ton="gray"] { --ton: #D3DBDD; --ton-clair: #E8EDEE; --encre: #36464C; }
+.ui-tile { background: linear-gradient(165deg, var(--ton, #fff) 0%, var(--ton-clair, #fff) 62%); box-shadow: inset 0 1px 0 rgba(255,255,255,.65), 0 1px 2px rgba(20,50,35,.08), 0 12px 28px -14px rgba(20,50,35,.42); }
+.ui-tile h2 { color: var(--encre); }
+:where(.ui-tile) :where(.font-bold.tabular-nums) { color: var(--encre); }
+.ui-wall[data-ton] { background: radial-gradient(80% 60% at 100% 0%, var(--ton-clair) 0%, transparent 65%), linear-gradient(170deg, var(--ton-clair) 0%, var(--ton) 100%); }
+.ui-wall[data-ton] h1 { color: var(--encre); }
+.ui-sheet[data-ton] > header { background: linear-gradient(180deg, var(--ton), var(--ton-clair)); }
+.ui-sheet[data-ton] > header h2 { color: var(--encre); }
 .ui-card { background: rgba(255,255,255,.86); box-shadow: 0 1px 2px rgba(20,50,35,.06), 0 8px 22px -14px rgba(20,50,35,.3); }
 .ui-dock { background: rgba(255,255,255,.55); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 14px 34px -14px rgba(20,50,35,.5); }
 .ui-backdrop { animation: ui-in .18s ease-out; }

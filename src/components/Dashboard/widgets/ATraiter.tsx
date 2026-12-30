@@ -20,10 +20,10 @@ export default function ATraiter({ actions, v, onReporter, o }: { actions: Actio
   const action = (a: ActionItem) => (
     <li key={a.id} className="flex items-center gap-2 py-1">
       <a href={a.href} className="flex-1 min-w-0 flex items-center gap-3 py-2"><span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${COULEUR[a.urgence]}`} /><span className="flex-1 min-w-0"><span className="block text-[15px] font-semibold">{a.titre}</span><span className={`block text-[13px] ${MUTED}`}>{a.detail}</span></span><ChevronRight size={16} className="text-[#7B8580] flex-shrink-0" /></a>
-      <button type="button" onClick={() => onReporter(a)} aria-label={`Reporter d'une semaine : ${a.titre}`} title="Reporter d'une semaine" className="p-2.5 rounded-full text-[#56635D] hover:bg-black/[0.06]"><AlarmClock size={16} /></button>
+      <button type="button" onClick={() => onReporter(a)} aria-label={`Reporter d'une semaine : ${a.titre}`} title="Reporter d'une semaine" className="p-2.5 rounded-full text-[#47544E] hover:bg-black/[0.06]"><AlarmClock size={16} /></button>
     </li>);
   return (
-    <Carte id="actions" title="À traiter" icon={ListChecks} tone="blue" count={urgents} o={o} large detail={<>
+    <Carte id="actions" title="À traiter" icon={ListChecks} tone="purple" count={urgents} o={o} large detail={<>
       <div className="mb-3"><Segmented light value={vue} onChange={setVue} options={[{ value: 'tout', label: 'Tout' }, { value: 'savoir', label: `Repéré pour toi (${v.points.length})` }, { value: 'app', label: `Dans l'app (${actions.length})` }, { value: 'rappels', label: 'Rappels' }]} /></div>
       {ferme && vue !== 'app' && vue !== 'rappels' && <div className="rounded-2xl bg-[#0A6CFF]/[0.07] p-4 mb-3"><p className="text-sm font-semibold mb-2 text-center">Ouvre ton lien privé pour voir les points repérés dans tes mails et tes papiers</p><OuvrirPlan /></div>}
       {(vue === 'tout' || vue === 'savoir') && v.points.length > 0 && <>{vue === 'tout' && <h3 className="font-bold text-[15px] mb-0.5">Repéré pour toi</h3>}{v.veille?.maj && <p className={`text-xs ${MUTED} mb-1`}>Relu le {new Date(v.veille.maj).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</p>}<ul className="divide-y divide-black/[0.07] mb-5">{v.points.map(p => <PointLigne key={p.id} p={p} o={v} />)}</ul></>}
