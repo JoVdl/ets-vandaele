@@ -140,7 +140,8 @@ import { regrouper } from '../../lib/clients';
 import { DEPOT_LAT, DEPOT_LON } from '../../lib/constants';
 import Segmented from '../ui/Segmented';
 import KeyForm from '../ui/KeyForm';
-import { Badge, eur, Kpi, MUTED, Pill, Sheet, toastError, type Tone } from '../ui/kit';
+import { Badge, eur, Kpi, MUTED, Pill, Sheet, toast, toastError, type Tone } from '../ui/kit';
+import { lienCalendrier } from '../../lib/connexion';
 import RelancesPanel from '../Gestion/RelancesPanel';
 import NotesWidget from './NotesWidget';
 import ReseauxWidget from './ReseauxWidget';
@@ -240,6 +241,20 @@ function heure(iso: string): string {
 function jour(d: Date): string {
   const demain = new Date(); demain.setDate(demain.getDate() + 1);
   return isSameDay(d, new Date()) ? "Aujourd'hui" : isSameDay(d, demain) ? 'Demain' : cap(format(d, 'EEEE d MMMM', { locale: fr }));
+}
+
+// The private address to add once to the phone's calendar
+function LienCalendrier() {
+  const [lien, setLien] = useState('');
+  const obtenir = async () => { try { setLien(await lienCalendrier()); } catch (e) { toastError(e instanceof Error ? e.message : 'Lien indisponible'); } };
+  return (
+    <div className="mt-5 rounded-2xl bg-black/[0.04] p-4 text-sm">
+      <p className="font-semibold">Tes chantiers dans le calendrier du téléphone</p>
+      {lien ? <><p className={`text-xs ${MUTED} mt-1 mb-2.5`}>Ce lien est privé : ne le donne qu'à qui peut voir tes chantiers.</p>
+        <div className="flex flex-wrap gap-2"><a href={lien.replace(/^https/, 'webcal')} className="px-4 py-2 rounded-full bg-[#0A6CFF] text-white font-semibold">Ajouter au calendrier</a><button onClick={() => navigator.clipboard.writeText(lien).then(() => toast('Lien copié'), () => toastError('Copie refusée par le navigateur'))} className="px-4 py-2 rounded-full bg-black/[0.07] font-semibold">Copier le lien</button></div></>
+        : <button onClick={obtenir} className="mt-2 px-4 py-2 rounded-full bg-black/[0.07] font-semibold">Obtenir le lien privé</button>}
+    </div>
+  );
 }
 
 const POINT = ['bg-[#E0231C]', 'bg-[#FF9500]', 'bg-[#0A6CFF]'];
@@ -511,7 +526,7 @@ export default function Dashboard() {
                     {(i === 0 || !isSameDay(new Date(a.start), new Date(evenements[i - 1].start))) && <h3 className="text-sm font-bold mt-4 first:mt-0 mb-1">{jour(new Date(a.start))}</h3>}
                     <p className="flex items-center gap-3 py-2 text-sm"><span className={`w-2.5 h-2.5 rounded-full ${a.chantier ? 'bg-[#34C759]' : 'bg-[#FF3B30]'}`} /><span className={`w-16 tabular-nums ${MUTED}`}>{heure(a.start)}</span><span className="flex-1">{a.title}</span>{!a.chantier && <Pill>Google</Pill>}</p>
                   </div>
-                ))}{agendaPied}</>}>
+                ))}<LienCalendrier />{agendaPied}</>}>
               <div className="flex gap-4 h-full">
                 <div className="flex-shrink-0">
                   <p className="text-[11px] font-bold uppercase text-[#C4001A]">{format(new Date(), 'EEE', { locale: fr })}</p>
