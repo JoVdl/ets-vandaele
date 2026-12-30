@@ -34,7 +34,7 @@ export default function Robot({ plan, o }: { plan: Plan; o: OutilsPlan }) {
           <p className={`text-xs ${MUTED} mt-3 pt-2.5 border-t border-black/[0.07]`}>Sinon : {p.sinon}</p>
         </li>))}</ol></Section>
       <div className="grid lg:grid-cols-2 gap-4 items-start">
-        <Section title="Carnet d'essais">
+        <div id="robot-essai" className="scroll-mt-4"><Section title="Carnet d'essais">
           <div className="flex items-baseline gap-3 mb-3"><p className="text-3xl font-bold tracking-tight tabular-nums">{mesure == null ? 'Aucun' : `${num(mesure, 1)} m³/h`}</p><p className={`text-sm ${MUTED}`}>{mesure == null ? 'curage mesuré pour l\'instant' : 'mesurés en moyenne'}</p>{mesure != null && <Pill tone={mesure >= R.seuilM3h ? 'green' : 'red'}>{mesure >= R.seuilM3h ? 'Examen réussi' : `Il faut ${R.seuilM3h} m³/h`}</Pill>}</div>
           <form onSubmit={e => { e.preventDefault(); noter(); }} className="grid grid-cols-2 gap-2">
             <Field label="Volume retiré" suffix="m³"><NumInput value={essai.volume} onChange={v => setEssai({ ...essai, volume: v })} /></Field><Field label="Temps de pompage" suffix="h"><NumInput value={essai.heures} onChange={v => setEssai({ ...essai, heures: v })} /></Field>
@@ -42,7 +42,7 @@ export default function Robot({ plan, o }: { plan: Plan; o: OutilsPlan }) {
             <Button kind="primary" type="submit" icon={FlaskConical} disabled={!essai.volume || !essai.heures} className="col-span-2">Enregistrer l'essai</Button>
           </form>
           {o.suivi.essais.length > 0 && <ul className="divide-y divide-black/[0.07] mt-3">{[...o.suivi.essais].reverse().map(e => <li key={e.id} className="flex items-center gap-3 py-2 text-sm"><span className="flex-1 min-w-0"><b>{num(e.volume / e.heures, 1)} m³/h</b> <span className={MUTED}>{num(e.volume, 1)} m³ en {num(e.heures, 1)} h, {jour(e.date)}{e.note && `, ${e.note}`}</span></span><button type="button" onClick={() => o.changer(s => ({ ...s, essais: s.essais.filter(x => x.id !== e.id) }))} aria-label="Supprimer l'essai" className="p-1.5 text-[#7B8580] hover:text-[#C4001A]"><Trash2 size={15} /></button></li>)}</ul>}
-        </Section>
+        </Section></div>
         <Section title="Est-ce rentable ?">
           <div className="flex items-baseline gap-3 mb-4"><p className={`text-3xl font-bold tracking-tight tabular-nums ${gain < 0 ? 'text-[#A80016]' : 'text-[#14602A]'}`}>{eur(Math.round(gain))}</p><p className={`text-sm ${MUTED}`}>gagnés par jour de travail</p></div>
           <div className="space-y-4">
