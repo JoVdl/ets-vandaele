@@ -8,10 +8,10 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'crypto';
 
 type Role = 'patron' | 'salarie';
 const SALARIE_ACTIF = false; // salarié access is paused; set to true to restore it
-const ORIGINES = process.env.FUNCTIONS_EMULATOR ? true : ['https://jovdl.github.io'];
+export const ORIGINES = process.env.FUNCTIONS_EMULATOR ? true : ['https://jovdl.github.io'];
 const ESSAIS_ADRESSE = 6, ESSAIS_TOTAL = 60, FENETRE_MS = 60 * 60 * 1000;
 
-class Refus extends Error { constructor(readonly statut: number, message: string) { super(message); } }
+export class Refus extends Error { constructor(readonly statut: number, message: string) { super(message); } }
 const hacher = (code: string, sel: string) => scryptSync(code, sel, 32).toString('hex');
 const pareil = (a: string, b: string) => { const x = createHash('sha256').update(a).digest(), y = createHash('sha256').update(b).digest(); return timingSafeEqual(x, y); };
 const db = () => admin.firestore();
@@ -43,7 +43,7 @@ async function verifier(code: string): Promise<{ role: Role; aChanger: boolean }
   return ancien && pareil(code, String(ancien)) ? { role: 'patron', aChanger: true } : null;
 }
 
-async function exigerPatron(req: Request): Promise<void> {
+export async function exigerPatron(req: Request): Promise<void> {
   const jeton = /^Bearer (.+)$/.exec(req.get('authorization') ?? '')?.[1];
   const t = jeton ? await admin.auth().verifyIdToken(jeton).catch(() => null) : null;
   if (t?.role !== 'patron') throw new Refus(401, 'Connexion patron requise');

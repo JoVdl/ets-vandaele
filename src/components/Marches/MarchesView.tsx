@@ -4,6 +4,8 @@ import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useMarches, type EtatMarche } from '../../hooks/useMarches';
 import { chargerDetail, type Avis, type DetailAvis } from '../../lib/marches';
+import { useVeille } from '../../hooks/usePlan';
+import DossierMarche, { MaLecture } from './Dossier';
 import { cleClient } from '../../lib/clients';
 import { versVisite } from '../../lib/devisAuto';
 import Segmented from '../ui/Segmented';
@@ -18,7 +20,7 @@ const PIECES: [string, string, string?][] = [['dossier', 'Dossier téléchargé 
 const phrase = (t: string) => { const x = t.trim(); return x === x.toUpperCase() ? x.charAt(0) + x.slice(1).toLowerCase() : x; };
 
 export function DetailMarche({ a, m, onClose }: { a: Avis; m: M; onClose: () => void }) {
-  const [d, setD] = useState<DetailAvis | null>(null), [err, setErr] = useState<string | null>(null), etat = m.etats[a.id]?.etat;
+  const [d, setD] = useState<DetailAvis | null>(null), [err, setErr] = useState<string | null>(null), etat = m.etats[a.id]?.etat, lecture = useVeille().veille?.lectures?.[a.id];
   useEffect(() => { let stale = false; chargerDetail(a.id).then(x => { if (!stale) setD(x); }).catch(e => { if (!stale) setErr(e instanceof Error ? e.message : 'Détail indisponible'); }); return () => { stale = true; }; }, [a.id]);
   const bouton = (e: EtatMarche, icon: typeof Check, t: string) => <Button icon={icon} aria-pressed={etat === e} className={etat === e ? '!bg-[#2B6B4E] !text-white' : ''} onClick={() => m.poser(a, etat === e ? null : e)}>{t}</Button>;
   return (
@@ -26,6 +28,8 @@ export function DetailMarche({ a, m, onClose }: { a: Avis; m: M; onClose: () => 
       <p className="text-[17px] font-semibold leading-snug">{phrase(a.objet)}</p>
       <p className={`text-sm ${MUTED} mt-1`}>{a.acheteur}</p>
       <div className="flex flex-wrap items-center gap-1.5 mt-3"><Limite n={m.jours(a)} /><Pill>Avant le {d?.limite && d.limite.length === 16 ? format(new Date(d.limite), "d MMMM 'à' HH'h'mm", { locale: fr }) : format(new Date(`${a.limite.slice(0, 10)}T12:00`), 'd MMMM', { locale: fr })}</Pill><Pill><MapPin size={11} className="mr-1" />{a.deps.slice(0, 4).join(', ')}{a.km < 9999 ? `, environ ${a.km} km` : ''}</Pill>{a.raisons.map(r => <Pill key={r} tone="green">{r}</Pill>)}</div>
+      {lecture && <MaLecture l={lecture} />}
+      {d && <DossierMarche id={a.id} libre={!!d.libre} lien={d.dossier} />}
       {etat === 'etudier' && (() => { const x = m.etats[a.id]?.pieces ?? []; return (
         <div className="mt-4 rounded-2xl bg-[#0A6CFF]/[0.06] p-4"><div className="flex items-center justify-between gap-3 mb-2"><h3 className="font-bold text-[15px]">Ta réponse</h3><span className="text-[13px] font-semibold tabular-nums">{x.length} sur {PIECES.length}</span></div>
           <div className="h-2 rounded-full bg-black/[0.07] overflow-hidden mb-2"><div className="h-full bg-[#34C759] rounded-full transition-[width] duration-500" style={{ width: `${(x.length / PIECES.length) * 100}%` }} /></div>
@@ -35,7 +39,7 @@ export function DetailMarche({ a, m, onClose }: { a: Avis; m: M; onClose: () => 
         <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-4">{([['Montant estimé', d.montant && eur(d.montant)], ['Maximum prévu', d.plafond && eur(d.plafond)], ['Durée', d.mois && (d.mois >= 24 && d.mois % 12 === 0 ? `${d.mois / 12} ans` : `${num(d.mois)} mois`)]] as const).filter(x => x[1]).map(([l, v]) => <div key={l} className="rounded-2xl bg-white/80 px-4 py-3"><dt className={`text-xs ${MUTED}`}>{l}</dt><dd className="text-lg font-bold tabular-nums">{v}</dd></div>)}</dl>
         {d.lots.length > 1 && <><h3 className="font-bold text-[15px] mt-5 mb-1">{d.lots.length} lots</h3><ul className="divide-y divide-black/[0.07]">{d.lots.map((l, i) => <li key={i} className="py-2.5 text-sm"><p className="flex justify-between gap-3"><b>{l.nom || `Lot ${i + 1}`}</b>{l.montant && <span className="font-semibold whitespace-nowrap tabular-nums">{eur(l.montant)}</span>}</p>{l.texte && l.texte !== l.nom && <p className={`${MUTED} line-clamp-3`}>{l.texte}</p>}</li>)}</ul></>}
         {d.textes.length > 0 && <><h3 className="font-bold text-[15px] mt-5 mb-1">Ce que dit l'avis</h3><div className="space-y-2.5 text-[15px] leading-relaxed">{d.textes.slice(0, 6).map(t => <p key={t}>{t.slice(0, 900)}{t.length > 900 ? '…' : ''}</p>)}</div></>}
-        <div className="flex flex-wrap gap-2 mt-5">{d.dossier && <a href={d.dossier} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full bg-[#0A6CFF] text-white px-4 py-2 text-sm font-semibold">Télécharger le dossier<ExternalLink size={14} /></a>}<a href={a.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.06] px-4 py-2 text-sm font-semibold">Avis officiel<ExternalLink size={14} /></a>{d.tel && <a href={`tel:${d.tel.replace(/\s/g, '')}`} className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.06] px-4 py-2 text-sm font-semibold"><Phone size={14} />Appeler</a>}{d.mail && <a href={`mailto:${d.mail}?subject=${encodeURIComponent(`Avis ${a.id} : question`)}`} className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.06] px-4 py-2 text-sm font-semibold"><Mail size={14} />Écrire</a>}</div>
+        <div className="flex flex-wrap gap-2 mt-5"><a href={a.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.06] px-4 py-2 text-sm font-semibold">Avis officiel<ExternalLink size={14} /></a>{d.tel && <a href={`tel:${d.tel.replace(/\s/g, '')}`} className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.06] px-4 py-2 text-sm font-semibold"><Phone size={14} />Appeler</a>}{d.mail && <a href={`mailto:${d.mail}?subject=${encodeURIComponent(`Avis ${a.id} : question`)}`} className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.06] px-4 py-2 text-sm font-semibold"><Mail size={14} />Écrire</a>}</div>
       </>}
     </Sheet>
   );

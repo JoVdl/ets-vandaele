@@ -3,7 +3,7 @@ import { KM_DEPARTEMENT } from './departements';
 
 export interface Avis { id: string; objet: string; acheteur: string; deps: string[]; limite: string; paruLe: string; url: string; type: string; km: number; score: number; raisons: string[] }
 export interface Lot { nom: string; texte?: string; montant?: number }
-export interface DetailAvis { textes: string[]; lots: Lot[]; montant?: number; plafond?: number; mois?: number; dossier?: string; tel?: string; mail?: string; visite: boolean; limite?: string }
+export interface DetailAvis { textes: string[]; lots: Lot[]; montant?: number; plafond?: number; mois?: number; dossier?: string; tel?: string; mail?: string; visite: boolean; limite?: string; libre?: boolean }
 
 const API = 'https://boamp-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/boamp/records';
 const MOTS = ['curage', 'curages', 'faucardage', 'faucardages', 'faucardement', 'dragage', 'désenvasement', 'dévasement', 'zone humide', 'zones humides', 'marais', 'roselière', 'roseaux', 'berges', 'berge', 'cours d\'eau', 'plan d\'eau', 'plans d\'eau', 'étang', 'étangs', 'lagune', 'lagunes', 'watergang', 'watergangs', 'wateringues', 'fossés', 'ripisylve', 'mares', 'débroussaillage', 'broyage'];
@@ -79,6 +79,10 @@ export function lireDetail(donnees: unknown): DetailAvis {
   d.lots = d.lots.filter(l => l.nom || l.texte);
   if (d.montant == null && d.lots.some(l => l.montant)) d.montant = d.plafond == null ? d.lots.reduce((a, l) => a + (l.montant ?? 0), 0) : undefined;
   if (d.dossier && !/^https?:\/\//.test(d.dossier)) d.dossier = /^[\w.-]+\.[a-z]{2,}/i.test(d.dossier) ? `https://${d.dossier}` : undefined;
+  // Platforms the server can fetch from by itself (same list as functions/src/dossier.ts)
+  const liens = [...JSON.stringify(donnees ?? '').replace(/&amp;/g, '&').matchAll(/https?:\/\/[^"\\ <>]+/g)].map(m => m[0]);
+  d.libre = liens.some(u => /^https?:\/\/(www\.)?marchespublics596280\.fr(\/|$)/.test(u));
+  d.dossier = liens.find(u => /\/consultation\/\d+\?/.test(u)) ?? d.dossier ?? liens.find(u => /marches-?publics|achatpublic|marches-securises/.test(u));
   return d;
 }
 export async function chargerDetail(id: string): Promise<DetailAvis> {
