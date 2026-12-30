@@ -1,5 +1,5 @@
 // Arrangement of the dashboard: grid sizes, saved positions, phone order
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Layout } from 'react-grid-layout';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
@@ -104,6 +104,33 @@ export function useEcran() {
     return () => window.removeEventListener('resize', f);
   }, []);
   return e;
+}
+
+// While a widget is dragged near the top or the bottom, the page scrolls under it
+const BORD = 90;
+export function useDefilement(ref: React.RefObject<HTMLDivElement | null>) {
+  const etat = useRef<{ x: number; y: number; souris: boolean; image: number; fond: number } | null>(null);
+  const arreter = useCallback(() => { if (etat.current) cancelAnimationFrame(etat.current.image); etat.current = null; }, []);
+  useEffect(() => {
+    // iPad: a system gesture cancels the touch and the grid library ignores it, which leaves the widget stuck in the air
+    const lacher = (e: TouchEvent) => { if (etat.current && typeof TouchEvent === 'function') e.target?.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [], targetTouches: [], changedTouches: [...e.changedTouches] })); };
+    document.addEventListener('touchcancel', lacher);
+    return () => { document.removeEventListener('touchcancel', lacher); arreter(); };
+  }, [arreter]);
+  return useMemo(() => ({ arreter, suivre: (e: MouseEvent | TouchEvent) => {
+    const p = 'touches' in e ? e.touches[0] : e; if (!p) return;
+    if (etat.current) { etat.current.x = p.clientX; etat.current.y = p.clientY; return; }
+    const pas = () => {
+      const s = etat.current, el = ref.current; if (!s || !el) return;
+      const r = el.getBoundingClientRect(), bas = s.y - (r.bottom - BORD - 40), haut = r.top + BORD - s.y, v = bas > 0 ? Math.min(18, 3 + bas / 6) : haut > 0 ? -Math.min(18, 3 + haut / 6) : 0, avant = el.scrollTop;
+      if (v) { el.scrollTop = Math.min(el.scrollTop + v, Math.max(s.fond, avant)); // the grid only follows the pointer when it moves: repeat its last position
+        if (el.scrollTop !== avant && s.souris) document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: s.x, clientY: s.y })); }
+      if (etat.current) etat.current.image = requestAnimationFrame(pas);
+    };
+    // The grid grows under the dragged widget: stop a little after what existed at the start, or the page would scroll for ever
+    const el = ref.current, fond = el ? el.scrollHeight - el.clientHeight + 160 : 0;
+    etat.current = { x: p.clientX, y: p.clientY, souris: !('touches' in e), image: requestAnimationFrame(pas), fond };
+  } }), [ref, arreter]);
 }
 
 // Saved arrangement (Firestore config/dashboard), filled with defaults for any new widget

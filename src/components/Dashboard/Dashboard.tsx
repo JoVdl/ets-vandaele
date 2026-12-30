@@ -25,7 +25,7 @@ import { chantiersAFacturer, lignesFactures, plusJours } from '../../lib/facture
 import KeyForm from '../ui/KeyForm';
 import Segmented from '../ui/Segmented';
 import { attempt, Badge, toastError } from '../ui/kit';
-import { clampDropped, COLS, compactUp, GAP, PHONE_LAYOUT, TABLET_LAYOUT, useEcran, useLayout, useRowHeight, type LayoutMode } from './grille';
+import { clampDropped, COLS, compactUp, GAP, PHONE_LAYOUT, TABLET_LAYOUT, useEcran, useDefilement, useLayout, useRowHeight, type LayoutMode } from './grille';
 import Recherche from './Recherche';
 import { APPS } from './tools';
 import ATraiter from './widgets/ATraiter';
@@ -91,7 +91,7 @@ const GRID_CSS = `
 .dash-grid .react-grid-placeholder { background: rgba(10,108,255,.18) !important; border-radius: 24px; opacity: 1 !important; }
 .dash-grid .react-grid-item.react-draggable-dragging, .dash-grid .react-grid-item.resizing { z-index: 50; transition: none; }
 .dash-grid .react-grid-item.react-draggable-dragging > section { transform: scale(1.02); box-shadow: 0 28px 60px -20px rgba(20,50,35,.6); }
-.dash-edit .dash-tile { outline: 2px solid rgba(10,108,255,.35); outline-offset: -2px; }
+.dash-edit .dash-tile { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(255,255,255,.9); -webkit-user-drag: none; -webkit-touch-callout: none; outline: 2px solid rgba(10,108,255,.35); outline-offset: -2px; }
 .dash-grid .react-resizable-handle { touch-action: none; background-image: none !important; }
 .dash-grid .react-resizable-handle::after { border-color: transparent !important; }
 .dash-grid .react-resizable-handle-se { width: 30px; height: 30px; }
@@ -161,6 +161,7 @@ export default function Dashboard() {
   const arranging = editing && !fixe;
   // Libre: the dropped or resized widget is clamped; push mode keeps the grid's own vertical compaction
   const onStop = (l: Layout[], _old: Layout, item: Layout) => saveLayout(layoutMode === 'libre' ? clampDropped(l, item.i) : l);
+  const defile = useDefilement(scroller);
   const o = { ouvert, ouvrir, range: arranging };
   const agendaPied = (!feeds.key || feeds.agendaErr === 'clé invalide') ? <div className="mt-4"><KeyForm light error={feeds.key ? feeds.agendaErr : null} onSubmit={feeds.setKey} /></div> : feeds.agendaErr ? <p className="text-xs text-[#A80016] mt-3">Google Agenda : {feeds.agendaErr}</p> : null;
   const rappel = (titre: string, date: string) => attempt(() => addRelance({ client: titre, sujet: 'Rendez-vous', dateRappel: date, statut: 'a_faire', creeLe: new Date().toISOString() }), 'Gardé dans les rappels');
@@ -194,7 +195,8 @@ export default function Dashboard() {
           isDraggable={arranging} isResizable={arranging} preventCollision={false}
           compactType={!fixe && layoutMode === 'pousser' ? 'vertical' : null}
           draggableHandle=".widget-handle" resizeHandles={['n', 'e', 's', 'w', 'ne', 'nw', 'sw', 'se']}
-          onDragStop={onStop} onResizeStop={onStop}>
+          onDrag={(_l, _o, _n, _p, e) => defile.suivre(e)} onResize={(_l, _o, _n, _p, e) => defile.suivre(e)}
+          onDragStop={(l, a, b) => { defile.arreter(); onStop(l, a, b); }} onResizeStop={(l, a, b) => { defile.arreter(); onStop(l, a, b); }}>
           <div key="actions"><ATraiter actions={actions} v={veille} onReporter={reporter} o={o} /></div>
           <div key="cap"><CapAnnee chantiers={chantiers} o={o} /></div>
           <div key="chantiers"><ChantiersPrets enCours={lignes} chantiers={chantiers} materiel={materiel} fiches={fiches} today={today} onMaj={updateChantier} o={o} /></div>

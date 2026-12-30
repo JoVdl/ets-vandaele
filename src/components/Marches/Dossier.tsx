@@ -20,11 +20,11 @@ export function MaLecture({ l }: { l: Lecture }) {
   );
 }
 
-export default function DossierMarche({ id, libre, lien }: { id: string; libre: boolean; lien?: string }) {
-  const [d, setD] = useState<D | null | undefined>(undefined), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [vu, setVu] = useState<{ piece: Piece; page?: number } | null>(null);
+export default function DossierMarche({ id, libre, lien, onTexte }: { id: string; libre: boolean; lien?: string; onTexte?: (t: string) => void }) {
+  const [d, setD] = useState<D | null | undefined>(undefined), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [vu, setVu] = useState<{ piece: Piece; page?: number; cherche?: string } | null>(null);
   const [texte, setTexte] = useState<PageTexte[] | null>(null), [q, setQ] = useState(''), [puce, setPuce] = useState<string | null>(null), choix = useRef<HTMLInputElement>(null);
   useEffect(() => { let fini = false; lireDossier(id).then(x => { if (!fini) setD(x ?? null); }); return () => { fini = true; }; }, [id]);
-  useEffect(() => { if (!d) return; let fini = false; textes([...ranger(d.pieces).lire, ...ranger(d.pieces).remplir.filter(p => !d.pieces.some(x => x.type === 'pdf' && x.nom.replace(/\.\w+$/, '') === p.nom.replace(/\.\w+$/, '')))]).then(t => { if (!fini) setTexte(t); }); return () => { fini = true; }; }, [d]);
+  useEffect(() => { if (!d) return; let fini = false; textes([...ranger(d.pieces).lire, ...ranger(d.pieces).remplir.filter(p => !d.pieces.some(x => x.type === 'pdf' && x.nom.replace(/\.\w+$/, '') === p.nom.replace(/\.\w+$/, '')))]).then(t => { if (!fini) { setTexte(t); onTexte?.(t.map(x => x.texte).join('\n')); } }); return () => { fini = true; }; }, [d, onTexte]);
   const faire = async (f: () => Promise<D>) => { setBusy(true); setErr(''); try { const x = await f(); setTexte(null); setD(x); } catch (e) { setErr(e instanceof Error ? e.message : 'Dossier indisponible'); } finally { setBusy(false); } };
   const importer = (l: FileList | null) => { if (l?.length) faire(() => ajouter(id, [...l], d?.pieces)); };
   const saisie = <input ref={choix} type="file" multiple accept=".zip,.pdf,.docx,.doc,.odt,.rtf,.xlsx,.xls,.ods,.png,.jpg,.jpeg" aria-label="Fichiers du dossier" className="hidden" onChange={e => { importer(e.target.files); e.target.value = ''; }} />;
@@ -52,12 +52,12 @@ export default function DossierMarche({ id, libre, lien }: { id: string; libre: 
       {d.pieces.some(p => p.type !== 'autre') && <div className="mt-3 pt-3 border-t border-black/[0.07]">
         <div className="relative"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6B7671]" /><input value={q} onChange={e => { setQ(e.target.value); setPuce(null); }} placeholder="Chercher dans toutes les pièces" className={`${FIELD} !pl-9`} /></div>
         <div className="flex flex-wrap gap-1.5 mt-2">{QUESTIONS.map(([t]) => <button key={t} type="button" aria-pressed={puce === t} onClick={() => { setQ(''); setPuce(puce === t ? null : t); }} className={`rounded-full px-3 py-1.5 text-[13px] font-medium ${puce === t ? 'bg-[#0A6CFF] text-white' : 'bg-black/[0.06]'}`}>{t}</button>)}</div>
-        {motif && (!texte ? <p className={`text-sm ${MUTED} mt-3`}>Lecture des pièces…</p> : !texte.some(t => t.texte.length > 80) ? <p className={`text-sm ${MUTED} mt-3`}>Ces pièces sont des images scannées : la recherche ne peut pas les lire.</p> : !trouves.length ? <p className={`text-sm ${MUTED} mt-3`}>Rien trouvé. Vérifie quand même dans la pièce.</p> : <ul className="mt-2 divide-y divide-black/[0.06] max-h-[360px] overflow-y-auto">{trouves.map((r, i) => <li key={i}><button type="button" onClick={() => setVu({ piece: d.pieces.find(p => p.nom === r.piece)!, page: r.page || undefined })} className="w-full text-left py-2.5 text-sm leading-snug"><span className="block text-xs font-semibold text-[#0A5BD6] mb-0.5">{famille(r.piece).titre}{r.page > 0 && `, page ${r.page}`}</span>…{r.avant}<mark className="bg-[#FFD60A]/50 rounded px-0.5">{r.mot}</mark>{r.apres}…</button></li>)}</ul>)}
+        {motif && (!texte ? <p className={`text-sm ${MUTED} mt-3`}>Lecture des pièces…</p> : !texte.some(t => t.texte.length > 80) ? <p className={`text-sm ${MUTED} mt-3`}>Ces pièces sont des images scannées : la recherche ne peut pas les lire.</p> : !trouves.length ? <p className={`text-sm ${MUTED} mt-3`}>Rien trouvé. Vérifie quand même dans la pièce.</p> : <ul className="mt-2 divide-y divide-black/[0.06] max-h-[360px] overflow-y-auto">{trouves.map((r, i) => <li key={i}><button type="button" onClick={() => setVu({ piece: d.pieces.find(p => p.nom === r.piece)!, page: r.page || undefined, cherche: r.mot + r.apres })} className="w-full text-left py-2.5 text-sm leading-snug"><span className="block text-xs font-semibold text-[#0A5BD6] mb-0.5">{famille(r.piece).titre}{r.page > 0 && `, page ${r.page}`}</span>…{r.avant}<mark className="bg-[#FFD60A]/50 rounded px-0.5">{r.mot}</mark>{r.apres}…</button></li>)}</ul>)}
       </div>}
       <div className="flex flex-wrap gap-2 mt-4"><Button icon={Plus} disabled={busy} onClick={() => choix.current?.click()}>Ajouter un fichier</Button>{libre && <Button icon={FolderOpen} disabled={busy} onClick={() => faire(() => recuperer(id))}>{busy ? 'Je récupère…' : 'Reprendre la dernière version'}</Button>}{site}</div>
       <p className={`text-xs ${MUTED} mt-2.5`}>L'acheteur peut modifier le dossier en cours de route. Reprends-le avant de répondre, et retire-le avec ton compte sur le site pour être prévenu.</p>
       {saisie}{alerte}
-      {vu && <Suspense fallback={null}><Lecteur piece={vu.piece} page={vu.page} onClose={() => setVu(null)} /></Suspense>}
+      {vu && <Suspense fallback={null}><Lecteur piece={vu.piece} page={vu.page} cherche={vu.cherche} onClose={() => setVu(null)} /></Suspense>}
     </section>
   );
 }

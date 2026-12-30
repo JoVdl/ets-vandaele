@@ -1,9 +1,10 @@
 // Public tenders open today, read live from the official BOAMP open data. Sorted by trade and by distance.
 import { KM_DEPARTEMENT } from './departements';
+import { categoriesDe, estimer, type Categorie, type Estimation } from './estimation';
 
-export interface Avis { id: string; objet: string; acheteur: string; deps: string[]; limite: string; paruLe: string; url: string; type: string; km: number; score: number; raisons: string[] }
+export interface Avis { id: string; objet: string; acheteur: string; deps: string[]; limite: string; paruLe: string; url: string; type: string; km: number; score: number; raisons: string[]; est?: Estimation; cats?: Categorie[] }
 export interface Lot { nom: string; texte?: string; montant?: number }
-export interface DetailAvis { textes: string[]; lots: Lot[]; montant?: number; plafond?: number; mois?: number; dossier?: string; tel?: string; mail?: string; visite: boolean; limite?: string; libre?: boolean }
+export interface DetailAvis { textes: string[]; lots: Lot[]; montant?: number; plafond?: number; mois?: number; dossier?: string; tel?: string; mail?: string; visite: boolean; limite?: string; libre?: boolean; reconductions?: number; bas?: number; haut?: number }
 
 const API = 'https://boamp-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/boamp/records';
 const MOTS = ['curage', 'curages', 'faucardage', 'faucardages', 'faucardement', 'dragage', 'désenvasement', 'dévasement', 'zone humide', 'zones humides', 'marais', 'roselière', 'roseaux', 'berges', 'berge', 'cours d\'eau', 'plan d\'eau', 'plans d\'eau', 'étang', 'étangs', 'lagune', 'lagunes', 'watergang', 'watergangs', 'wateringues', 'fossés', 'ripisylve', 'mares', 'débroussaillage', 'broyage'];
@@ -36,12 +37,18 @@ async function demander<T>(p: Record<string, string>): Promise<{ total_count: nu
   if (!r.ok) throw new Error(`Le site des marchés publics ne répond pas (${r.status})`);
   return r.json();
 }
-const GARDE = 'marches_v1', DUREE = 3 * 36e5;
+const GARDE = 'marches_v2', DUREE = 3 * 36e5;
 export async function chargerAvis(force = false): Promise<{ le: number; avis: Avis[] }> {
   try { const c = JSON.parse(localStorage.getItem(GARDE) ?? 'null'); if (c && !force && Date.now() - c.le < DUREE) return c; } catch { /* storage unavailable */ }
   const where = `(${MOTS.map(m => `objet like "${m}"`).join(' or ')}) and datelimitereponse > now() and nature_libelle = "Avis de marché"`, select = 'idweb,objet,nomacheteur,code_departement,datelimitereponse,dateparution,type_marche,url_avis', out: Brut[] = [];
   for (let o = 0; o < 400; o += 100) { const d = await demander<Brut>({ where, select, limit: '100', offset: String(o), order_by: 'datelimitereponse' }); out.push(...d.results); if (out.length >= d.total_count || !d.results.length) break; }
   const r = { le: Date.now(), avis: out.map(versAvis).filter(a => a.score >= 3) };
+  // Amounts and durations come from the full notices, read in one go; without them the list still works
+  await Promise.all(Array.from({ length: Math.ceil(r.avis.length / 25) }, async (_, i) => {
+    const lot = r.avis.slice(i * 25, i * 25 + 25), d = await demander<{ idweb: string; donnees: string }>({ where: `idweb in (${lot.map(a => `"${a.id}"`).join(',')})`, select: 'idweb,donnees', limit: '100' }).catch(() => null);
+    for (const x of d?.results ?? []) { const a = lot.find(y => y.id === x.idweb); if (a) try { const f = lireDetail(JSON.parse(x.donnees)); a.est = estimer(f); a.cats = categoriesDe(`${a.objet} ${f.textes.slice(0, 2).join(' ').slice(0, 600)}`); } catch { /* unreadable notice */ } }
+  }));
+  for (const a of r.avis) a.cats ??= categoriesDe(a.objet);
   try { localStorage.setItem(GARDE, JSON.stringify(r)); } catch { /* storage unavailable */ }
   return r;
 }
@@ -65,6 +72,7 @@ export function lireDetail(donnees: unknown): DetailAvis {
         else if (k === 'Name' && ici && /ProcurementProject$/.test(chemin)) ici.nom ||= val;
         else if (/EstimatedOverallContractAmount|^valeurEstimee|^montantEstime/i.test(k)) { if (ici) ici.montant = n(v); else d.montant ??= n(v); }
         else if (/FrameworkMaximumAmount|^montantMaxi/i.test(k)) { if (ici) ici.montant ??= n(v); else d.plafond ??= n(v); }
+        else if (k === 'MaximumNumberNumeric' && /ContractExtension/.test(chemin)) d.reconductions = n(v);
         else if (/^dureeMois$/.test(k) || (/PlannedPeriod/.test(chemin) && k === 'DurationMeasure')) { const unite = (v as Record<string, unknown>)?.['@unitCode']; const m = n(v); if (m) d.mois ??= unite === 'YEAR' ? m * 12 : unite === 'DAY' ? Math.max(1, Math.round(m / 30)) : unite === 'WEEK' ? Math.max(1, Math.round((m * 7) / 30)) : m; }
         else if ((k === 'URI' && /CallForTenders/.test(chemin)) || /^urlProfilAch$/.test(k)) d.dossier ??= val.replace(/&amp;/g, '&');
         // Time as written in the notice: the search service shifts it for some forms
@@ -72,6 +80,8 @@ export function lireDetail(donnees: unknown): DetailAvis {
         else if (k === 'EndDate' && /TenderSubmissionDeadlinePeriod$/.test(chemin)) { const h = s((o as Record<string, unknown>)['cbc:EndTime']); d.limite ??= `${val.slice(0, 10)}T${h?.slice(0, 5) ?? '00:00'}`; }
         else if (/^telContact$/.test(k)) d.tel ??= val; else if (/^adresseMailContact$/.test(k)) d.mail ??= val;
       }
+      // Simple forms: { estimationValeur: { valeur } } per lot, { valeurEstimee: { fourchette } } for the whole
+      if (v && typeof v === 'object' && /^(estimationValeur|valeurEstimee)$/.test(k)) { const x = v as Record<string, unknown>, f = (x.fourchette ?? {}) as Record<string, unknown>, u = n(x.valeur), h = n(f.valeurHaute), b = n(f.valeurBasse); if (u) { if (ici) ici.montant ??= u; else d.montant ??= u; } if (h) { if (ici) ici.montant ??= h; else { d.haut ??= h; d.bas ??= b; } } }
       if (v && typeof v === 'object') visiter(v, c, ici);
     }
   };

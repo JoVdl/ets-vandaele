@@ -10,7 +10,7 @@ type Trois = Record<Scenario, number>;
 
 export interface Point { id: string; urgence: 0 | 1 | 2; titre: string; detail: string; quoiFaire: string; source: string; montant?: number; echeance?: string; lien?: string; lienTexte?: string; remplace?: string[]; mail?: { a: string; objet: string; texte: string } }
 // What Claude noted after reading the documents of a tender
-export interface Lecture { avis: string; faits: [string, string][]; pieges: string[] }
+export interface Lecture { avis: string; faits: [string, string][]; pieges: string[]; est?: import('./estimation').Estimation }
 export interface Veille { maj: string; points: Point[]; resume?: string; lectures?: Record<string, Lecture> }
 
 export type Domaine = 'argent' | 'clients' | 'robot' | 'materiel' | 'equipe';

@@ -17,7 +17,7 @@ export function Carte({ id, title, icon: Icon, children, detail, href, linkLabel
       <section onClick={onTile} className={`dash-tile ui-tile h-full rounded-[24px] p-4 flex flex-col min-h-0 text-[#1C1C1E] ${o.range ? 'widget-handle cursor-move select-none touch-none' : 'cursor-pointer'}`}>
         <header className="flex items-center gap-2 mb-2.5 flex-shrink-0 h-6">
           <Badge icon={Icon} tone={tone} size={24} />
-          <h2 className="flex-1 min-w-0 text-[13px] font-semibold tracking-tight"><button type="button" disabled={o.range} onClick={voir} className="block w-full text-left truncate">{title}</button></h2>
+          <h2 className="flex-1 min-w-0 text-[13px] font-semibold tracking-tight">{/* plain text while arranging: a disabled button swallows the press and the tile would not move */}{o.range ? <span className="block truncate">{title}</span> : <button type="button" onClick={voir} className="block w-full text-left truncate">{title}</button>}</h2>
           {!!count && <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#E0231C] text-white text-[11px] font-semibold flex items-center justify-center tabular-nums">{count}</span>}
           {!o.range && action}
         </header>
