@@ -1,0 +1,22 @@
+name: Deploy database rules
+
+on:
+  push:
+    branches: [claude/loving-wright-Gx3KB]
+    paths:
+      - 'firestore.rules'
+      - '.github/workflows/deploy-rules.yml'
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Deploy the Firestore rules
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: npx firebase-tools@16 deploy --only firestore:rules --token "$FIREBASE_TOKEN" --project ets-vandaele --non-interactive
