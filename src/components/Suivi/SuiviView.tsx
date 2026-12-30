@@ -26,8 +26,7 @@ import {
   pushLiveSession, clearLiveSession, useLiveSessions,
 } from '../../hooks/useLiveSessions';
 import { saveActiveSession, loadActiveSession, clearActiveSession } from '../../lib/suiviOffline';
-import { loadSuiviConfig, saveSuiviConfig } from '../../lib/suiviConfig';
-import { changerCode } from '../../lib/connexion';
+import { clearSession, loadSuiviConfig } from '../../lib/suiviConfig';
 import { writeChantierEvent, listenChantierEvents, getDeviceId } from '../../lib/chantierEvents';
 import { showNotification, notificationsEnabled, setNotificationsEnabled, requestAndEnable, notificationApiAvailable } from '../../lib/notifications';
 import { registerFcmToken } from '../../lib/fcm';
@@ -902,6 +901,7 @@ export default function SuiviView({ role, onLogout }: Props) {
   };
 
   const handleLogout = () => {
+    clearSession();
     location.hash = '';
     onLogout();
   };
@@ -935,7 +935,7 @@ export default function SuiviView({ role, onLogout }: Props) {
       <div className="flex items-center gap-2 px-3 py-2 bg-slate-900/75 backdrop-blur-xl border-b border-white/[0.07] flex-shrink-0 z-10">
 
         {/* Home */}
-        <a href="#" aria-label="Tableau de bord" onClick={() => { if (role !== 'patron') onLogout(); }}
+        <a href="#" onClick={() => { clearSession(); onLogout(); }}
           className="p-1.5 rounded-lg text-slate-500 hover:text-slate-300 flex-shrink-0">
           <Home size={15} />
         </a>
@@ -2838,25 +2838,29 @@ function NotificationToggle() {
 }
 
 function SettingsPanel() {
-  const [codes, setCodes] = useState({ patron: '', salarie: '' });
+  const [salaryPin,   setSalaryPin]   = useState('');
+  const [patronPin,   setPatronPin]   = useState('');
   const [salarieName, setSalarieName] = useState('Hugo');
-  const [message, setMessage] = useState<{ ok: boolean; t: string } | null>(null);
-  const [saving, setSaving]   = useState(false);
+  const [saved, setSaved]             = useState(false);
+  const [saving, setSaving]           = useState(false);
 
-  useEffect(() => { loadSuiviConfig().then(cfg => { if (cfg.salarieName) setSalarieName(cfg.salarieName); }); }, []);
+  useEffect(() => {
+    import('../../lib/suiviConfig').then(({ loadSuiviConfig }) => {
+      loadSuiviConfig().then(cfg => { if (cfg.salarieName) setSalarieName(cfg.salarieName); });
+    });
+  }, []);
 
-  const incomplet = [codes.patron, codes.salarie].some(c => c && c.length < 6);
   const handleSave = async () => {
-    if (incomplet) return;
-    setSaving(true); setMessage(null);
+    if (salaryPin.length < 4 || patronPin.length < 4) return;
+    setSaving(true);
     try {
-      await saveSuiviConfig({ salarieName: salarieName.trim() || 'Hugo' });
-      if (codes.patron) await changerCode('patron', codes.patron);
-      if (codes.salarie) await changerCode('salarie', codes.salarie);
-      setCodes({ patron: '', salarie: '' });
-      setMessage({ ok: true, t: 'Enregistré' });
-    } catch (e) { setMessage({ ok: false, t: e instanceof Error ? e.message : 'Enregistrement impossible' }); }
-    finally { setSaving(false); }
+      const { saveSuiviConfig } = await import('../../lib/suiviConfig');
+      await saveSuiviConfig({ salaryPin, patronPin, salarieName: salarieName.trim() || 'Hugo' });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -2873,25 +2877,24 @@ function SettingsPanel() {
         </div>
         <div>
           <label className="text-slate-400 text-xs uppercase tracking-wide block mb-1">
-            Nouveau code salarié (6 chiffres au moins)
+            Code salarié
           </label>
-          <input type="password" inputMode="numeric" autoComplete="new-password" placeholder="Laisser vide pour ne pas changer" value={codes.salarie}
-            onChange={e => setCodes(c => ({ ...c, salarie: e.target.value.replace(/\D/g, '').slice(0, 12) }))}
-            className="w-full bg-white/[0.08] border border-white/[0.10] text-white rounded-xl px-3 py-2.5 text-base outline-none focus:ring-2 focus:ring-green-500/60" />
+          <input type="number" placeholder="ex: 1234" value={salaryPin}
+            onChange={e => setSalaryPin(e.target.value.slice(0, 6))}
+            className="w-full bg-white/[0.08] border border-white/[0.10] text-white rounded-xl px-3 py-2.5 text-base tracking-widest outline-none focus:ring-2 focus:ring-green-500/60" />
         </div>
         <div>
           <label className="text-slate-400 text-xs uppercase tracking-wide block mb-1">
-            Nouveau code patron (6 chiffres au moins)
+            Code patron
           </label>
-          <input type="password" inputMode="numeric" autoComplete="new-password" placeholder="Laisser vide pour ne pas changer" value={codes.patron}
-            onChange={e => setCodes(c => ({ ...c, patron: e.target.value.replace(/\D/g, '').slice(0, 12) }))}
-            className="w-full bg-white/[0.08] border border-white/[0.10] text-white rounded-xl px-3 py-2.5 text-base outline-none focus:ring-2 focus:ring-green-500/60" />
+          <input type="number" placeholder="ex: 0000" value={patronPin}
+            onChange={e => setPatronPin(e.target.value.slice(0, 6))}
+            className="w-full bg-white/[0.08] border border-white/[0.10] text-white rounded-xl px-3 py-2.5 text-base tracking-widest outline-none focus:ring-2 focus:ring-green-500/60" />
         </div>
-        <button onClick={handleSave} disabled={saving || incomplet}
+        <button onClick={handleSave} disabled={saving || salaryPin.length < 4 || patronPin.length < 4}
           className="w-full h-12 rounded-xl bg-green-600 text-white font-bold disabled:opacity-40 hover:bg-green-500 transition-colors">
-          {saving ? 'Enregistrement…' : 'Enregistrer'}
+          {saved ? '✓ Enregistré' : saving ? 'Enregistrement…' : 'Enregistrer les codes'}
         </button>
-        {message && <p role="status" className={`text-sm text-center ${message.ok ? 'text-emerald-300' : 'text-red-300'}`}>{message.t}</p>}
       </div>
       <NotificationToggle />
       <div className="bg-white/[0.04] border border-white/[0.06] rounded-2xl p-4">

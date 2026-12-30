@@ -1,10 +1,10 @@
 import { useState, useEffect, lazy, Suspense, type ReactNode } from 'react';
 import Dashboard from './components/Dashboard/Dashboard';
-import Connexion from './components/Connexion';
+import PlanningPinGate from './components/PlanningPinGate';
+import PinGate from './components/Suivi/PinGate';
 import ErrorBoundary from './components/ui/ErrorBoundary';
 import { Toasts } from './components/ui/kit';
-import { loadSession, loadPlanningSession } from './lib/suiviConfig';
-import { auth, codeAChanger, sortir } from './lib/connexion';
+import { loadSession, loadPlanningSession, saveSession } from './lib/suiviConfig';
 import type { PinRole } from './types/suivi';
 
 // Each tool is its own file, loaded on first use and prefetched once the dashboard is quiet
@@ -44,14 +44,9 @@ function Loading({ dark }: { dark: boolean }) {
 
 export default function App() {
   const [{ tool, arg }, setRoute] = useState(parseHash);
-  // null = the saved account has not been read yet (works without network)
-  const [compte, setCompte] = useState<boolean | null>(null);
-  const [role, setRole] = useState<PinRole | null>(() => (loadPlanningSession() ? 'patron' : loadSession()));
-  const [aChanger, setAChanger] = useState(codeAChanger);
-  useEffect(() => auth.onAuthStateChanged(u => { setAChanger(codeAChanger()); setCompte(!!u); }), []);
-  const patron = !!compte && role === 'patron' && !aChanger;
-  const entre = tool === 'suivi' ? patron || (!!compte && role === 'salarie') : patron;
-  const dark = DARK.has(tool) && entre;
+  const [planningOk, setPlanningOk] = useState(loadPlanningSession);
+  const [suiviRole, setSuiviRole] = useState<PinRole | null>(loadSession);
+  const dark = DARK.has(tool) || !planningOk;
 
   useEffect(() => {
     const handler = () => setRoute(parseHash());
@@ -63,16 +58,17 @@ export default function App() {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0E1914' : '#DCEBE1');
   }, [dark]);
   useEffect(() => {
-    if (tool !== 'home' || !patron) return;
+    if (tool !== 'home' || !planningOk) return;
     const t = setTimeout(() => Object.values(load).forEach(f => { f().catch(() => undefined); }), 2500);
     return () => clearTimeout(t);
-  }, [tool, patron]);
+  }, [tool, planningOk]);
 
   let screen: ReactNode;
-  if (compte === null) screen = <Loading dark={DARK.has(tool)} />;
-  else if (!entre) screen = <Connexion key={String(compte)} connecte={compte} onEntree={r => { setRole(r); setAChanger(codeAChanger()); }} />;
-  else if (tool === 'suivi') {
-    screen = <SuiviView role={role!} onLogout={() => { setRole(null); sortir().catch(() => undefined); }} />;
+  if (tool === 'suivi') {
+    screen = suiviRole ? <SuiviView role={suiviRole} onLogout={() => setSuiviRole(null)} /> : <PinGate onUnlock={setSuiviRole} />;
+  } else if (!planningOk) {
+    // The patron code opens every tool, the tracking one included
+    screen = <PlanningPinGate onUnlock={() => { setPlanningOk(true); if (suiviRole !== 'patron') { saveSession('patron'); setSuiviRole('patron'); } }} />;
   } else {
     screen = {
       home: () => <Dashboard />,

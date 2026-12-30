@@ -2,10 +2,12 @@ import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
 
 export interface SuiviConfig {
+  salaryPin:    string;
+  patronPin:    string;
   salarieName?: string;  // prénom affiché à la place de "Salarié"
 }
 
-const DEFAULTS: SuiviConfig = { salarieName: 'Hugo' };
+const DEFAULTS: SuiviConfig = { salaryPin: '1234', patronPin: '2001', salarieName: 'Hugo' };
 const SESSION_KEY = 'suivi_pin_role';
 
 export async function loadSuiviConfig(): Promise<SuiviConfig> {
@@ -18,6 +20,16 @@ export async function loadSuiviConfig(): Promise<SuiviConfig> {
 
 export async function saveSuiviConfig(cfg: SuiviConfig): Promise<void> {
   await setDoc(doc(db, 'config', 'suivi'), cfg, { merge: true });
+}
+
+// Salarié access is paused: new logins with the salarié code are refused. Sessions already open on a
+// device keep working until they expire, so a session in progress is not cut. Set to true to restore.
+export const SALARIE_ACCESS_ENABLED = false;
+
+export function checkPin(entered: string, cfg: SuiviConfig): 'patron' | 'salarie' | null {
+  if (entered === cfg.patronPin) return 'patron';
+  if (SALARIE_ACCESS_ENABLED && entered === cfg.salaryPin) return 'salarie';
+  return null;
 }
 
 // ── Session storage (so PIN isn't re-entered on every open) ─────────────────
