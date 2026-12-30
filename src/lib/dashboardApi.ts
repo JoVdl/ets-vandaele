@@ -9,7 +9,7 @@ export function setDashboardKey(k: string): void {
   try { localStorage.setItem(KEY_NAME, k.trim()); } catch { /* storage unavailable */ }
 }
 
-export interface MailItem { uid?: number; from: string; address?: string; subject: string; date: string; unseen: boolean }
+export interface MailItem { uid?: number; from: string; address?: string; subject: string; date: string; unseen: boolean; auto?: true; rep?: true } // auto: sent by a machine or to a list; rep: answer within a conversation
 export interface MailComplet { from: string; address: string; subject: string; date: string; text: string; files: { piece: number; name: string; type: string; size: number }[] }
 export interface AgendaItem { title: string; start: string; end?: string }
 

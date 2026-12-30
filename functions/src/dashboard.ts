@@ -22,6 +22,9 @@ function authorized(req: { query: Record<string, unknown>; headers: Record<strin
   return key.length > 0 && key === DASHBOARD_KEY.value().trim();
 }
 
+// Sent by a machine or to a list: newsletters, alerts, notifications. Read from the headers, whatever the subject says.
+export const automatique = (entetes: string) => /^(list-unsubscribe|list-id|feedback-id|x-csa-complaints|x-mailgun-|x-sg-eid|x-mj-|x-sib-id|x-mc-user)/im.test(entetes) || /^precedence:\s*(bulk|list|junk)/im.test(entetes) || /^auto-submitted:\s*(?!no\b)\S/im.test(entetes);
+
 // Inbox, read only: nothing is stored, marked as read, moved or sent.
 //   (no parameter)      latest mails: sender, subject, date
 //   ?limit=40           longer list (50 at most)
@@ -67,9 +70,11 @@ export const dashboardMails = onRequest(
         return;
       }
       const total = Number(client.mailbox && typeof client.mailbox === 'object' ? client.mailbox.exists ?? 0 : 0);
-      const items: { uid: number; from: string; address: string; subject: string; date: string; unseen: boolean }[] = [];
+      const items: { uid: number; from: string; address: string; subject: string; date: string; unseen: boolean; auto?: true; rep?: true }[] = [];
+      // Gmail already sets advertising apart: ask it. Without an answer, the headers are enough.
+      const promos = new Set<number>((total > 0 && await client.search({ gmraw: 'in:inbox {category:promotions category:social category:forums} newer_than:60d' }, { uid: true }).catch(() => [])) || []);
       if (total > 0) {
-        for await (const msg of client.fetch(`${Math.max(1, total - limit - 1)}:*`, { envelope: true, flags: true })) {
+        for await (const msg of client.fetch(`${Math.max(1, total - limit - 1)}:*`, { envelope: true, flags: true, headers: true })) {
           const env = msg.envelope;
           if (!env) continue;
           items.push({
@@ -79,6 +84,7 @@ export const dashboardMails = onRequest(
             subject: env.subject ?? '(sans objet)',
             date: env.date ? new Date(env.date).toISOString() : '',
             unseen: !(msg.flags?.has('\\Seen')),
+            ...(automatique(String(msg.headers ?? '')) || promos.has(msg.uid) ? { auto: true as const } : {}), ...(env.inReplyTo ? { rep: true as const } : {}),
           });
         }
       }

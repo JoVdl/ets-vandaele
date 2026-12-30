@@ -3,11 +3,12 @@ import { RefreshCw, Reply, BellPlus, Calculator, UserPlus, Paperclip, Search, Ma
 import { format, isSameDay } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { fetchMail, fetchMails, fetchPiece, getDashboardKey, setDashboardKey, type MailComplet, type MailItem } from '../../lib/dashboardApi';
-import { categorie, CATEGORIES, sansCitation, type Categorie } from '../../lib/mails';
+import { categorie, CATEGORIES, cleMail, sansCitation, type Categorie } from '../../lib/mails';
 import { cleClient } from '../../lib/clients';
 import { versVisite } from '../../lib/devisAuto';
 import { plusJours } from '../../lib/factures';
 import { mailto } from '../../lib/print';
+import { useTriMails } from '../../hooks/useTriMails';
 import { useRelances } from '../../hooks/useRelances';
 import { useClients, useToday } from '../../hooks/useMetier';
 import KeyForm from '../ui/KeyForm';
@@ -27,7 +28,7 @@ export default function MailsPanel() {
   const [ouvert, setOuvert] = useState<MailItem | null>(null);
   const [vus, setVus] = useState(lus);
   const [hasKey, setHasKey] = useState(() => !!getDashboardKey());
-  const { items: clients } = useClients();
+  const { items: clients } = useClients(), { tri } = useTriMails();
   const adresses = useMemo(() => new Set(clients.map(c => c.email?.toLowerCase()).filter((x): x is string => !!x)), [clients]);
 
   const load = useCallback(async () => {
@@ -37,7 +38,7 @@ export default function MailsPanel() {
   }, []);
   useEffect(() => { load(); }, [load]); // eslint-disable-line react-hooks/set-state-in-effect
 
-  const liste = useMemo(() => (mails ?? []).map(m => ({ m, cat: categorie(m, adresses), nonLu: m.unseen && !vus.includes(`${m.uid}`) })), [mails, adresses, vus]);
+  const liste = useMemo(() => (mails ?? []).map(m => ({ m, cat: categorie(m, adresses, tri), nonLu: m.unseen && !vus.includes(`${m.uid}`) })), [mails, adresses, vus, tri]);
   const compte = (c: Categorie) => liste.filter(x => x.cat === c).length;
   const visibles = liste.filter(x => (filtre === 'tous' || (filtre === 'non_lus' ? x.nonLu : x.cat === filtre)) && cleClient(`${x.m.from} ${x.m.subject}`).includes(cleClient(q)));
   const ouvrir = (m: MailItem) => {
@@ -69,13 +70,13 @@ export default function MailsPanel() {
             ))}
           </ul>)}
       </Section>
-      {ouvert && <Lecture m={ouvert} connu={adresses.has((ouvert.address ?? '').toLowerCase())} onClose={() => setOuvert(null)} />}
+      {ouvert && <Lecture m={ouvert} connu={adresses.has((ouvert.address ?? '').toLowerCase())} cat={categorie(ouvert, adresses, tri)} onClose={() => setOuvert(null)} />}
     </div>
   );
 }
 
-export function Lecture({ m, connu, onClose }: { m: MailItem; connu: boolean; onClose: () => void }) {
-  const today = useToday();
+export function Lecture({ m, connu, cat, onClose }: { m: MailItem; connu: boolean; cat: Categorie; onClose: () => void }) {
+  const today = useToday(), { ranger } = useTriMails();
   const [mail, setMail] = useState<MailComplet | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [tout, setTout] = useState(false);
@@ -112,6 +113,7 @@ export function Lecture({ m, connu, onClose }: { m: MailItem; connu: boolean; on
       {!connu && adresse && <Button icon={UserPlus} onClick={() => attempt(() => addClient({ nom: m.from.replace(/"/g, ''), email: adresse.toLowerCase(), prospect: true }), 'Ajouté aux clients')}>Ajouter aux clients</Button>}
     </>}>
       <p className={`text-sm ${MUTED} mb-4`}>{m.from}{adresse && adresse !== m.from ? ` · ${adresse}` : ''}{m.date && ` · ${format(new Date(m.date), "d MMMM yyyy 'à' HH:mm", { locale: fr })}`}</p>
+      <label className="flex flex-wrap items-center gap-2 text-sm mb-4"><span className={MUTED}>Ranger cet expéditeur dans</span><select value={cat} onChange={e => ranger(cleMail(m), e.target.value as Categorie)} className="rounded-xl bg-black/[0.06] px-3 py-2 font-semibold">{(Object.keys(CATEGORIES) as Categorie[]).map(c => <option key={c} value={c}>{CATEGORIES[c].label}</option>)}</select></label>
       {!!mail?.files.length && <div className="flex flex-wrap gap-2 mb-4">{mail.files.map(f => <button key={f.piece} disabled={piece !== null} onClick={() => ouvrirPiece(f)} className="flex items-center gap-2 px-3 py-2 rounded-xl bg-black/[0.06] hover:bg-black/[0.1] text-sm max-w-full disabled:opacity-60">{piece === f.piece ? <RefreshCw size={14} className="animate-spin" /> : <Paperclip size={14} />}<span className="truncate">{f.name}</span><span className={`text-xs ${MUTED}`}>{f.size > 1e6 ? `${(f.size / 1e6).toFixed(1).replace('.', ',')} Mo` : `${Math.max(1, Math.round(f.size / 1000))} ko`}</span><ExternalLink size={13} className="text-[#7B8580]" /></button>)}</div>}
       {err ? <p className="text-sm text-[#A80016]">{err}</p> : !m.uid ? <p className={`text-sm ${MUTED}`}>Le contenu sera lisible après la prochaine actualisation.</p> : !mail ? <p className={`text-sm ${MUTED}`}>Ouverture…</p> : (
         <div className="text-[15px] leading-relaxed whitespace-pre-wrap break-words">
