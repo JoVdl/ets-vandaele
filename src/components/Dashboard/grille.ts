@@ -35,6 +35,12 @@ const PHONE: [string, number, number][] = [
   ['actions', 24, 13], ['cap', 24, 9], ['agenda', 24, 9], ['chantiers', 24, 9], ['meteo', 24, 7], ['compta', 24, 9],
   ['mails', 24, 9], ['notes', 24, 8], ['marches', 24, 9], ['live', 24, 6], ['materiel', 24, 7], ['reseaux', 24, 7],
 ];
+// Upright tablet: two columns, each filled from top to bottom
+const TABLET: [string, number, number, number][] = [
+  ['actions', 0, 0, 16], ['cap', 12, 0, 9], ['agenda', 12, 9, 10], ['notes', 0, 16, 9], ['chantiers', 12, 19, 10], ['mails', 0, 25, 10],
+  ['compta', 12, 29, 9], ['meteo', 0, 35, 8], ['marches', 12, 38, 9], ['materiel', 0, 43, 8], ['live', 12, 47, 7], ['reseaux', 0, 51, 8],
+];
+export const TABLET_LAYOUT: Layout[] = TABLET.map(([i, x, y, h]) => ({ i, x, y, w: 12, h }));
 export const PHONE_LAYOUT: Layout[] = (() => {
   let x = 0, y = 0;
   return PHONE.map(([i, w, h]) => {
@@ -87,15 +93,17 @@ export function compactUp(layout: Layout[]): Layout[] {
   return layout.map(l => moved.get(l.i) ?? l);
 }
 
-// True below 720 px wide (phone); the grid is then shown as a single column
-export function useNarrow() {
-  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.innerWidth < 720);
+// Phone and upright tablet have a fixed arrangement; wider screens use the one the patron chose
+export type Ecran = 'tel' | 'tablette' | 'large';
+const mesurer = (): Ecran => (typeof window === 'undefined' || window.innerWidth >= 1000 ? 'large' : window.innerWidth < 720 ? 'tel' : 'tablette');
+export function useEcran() {
+  const [e, setE] = useState<Ecran>(mesurer);
   useEffect(() => {
-    const f = () => setNarrow(window.innerWidth < 720);
+    const f = () => setE(mesurer());
     window.addEventListener('resize', f);
     return () => window.removeEventListener('resize', f);
   }, []);
-  return narrow;
+  return e;
 }
 
 // Saved arrangement (Firestore config/dashboard), filled with defaults for any new widget

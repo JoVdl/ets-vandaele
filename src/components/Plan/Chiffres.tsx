@@ -33,7 +33,7 @@ export default function Chiffres({ plan, o, chantiers }: { plan: Plan; o: Outils
         <Section title="Résultat (hors taxes)">
           <div className="flex flex-wrap items-end gap-x-8 gap-y-2 mb-4"><div><p className={`text-xs ${MUTED}`}>Résultat avant impôt</p><p className={`text-4xl font-bold tracking-tight tabular-nums ${r.resultat < 0 ? 'text-[#A80016]' : 'text-[#14602A]'}`}>{eur(Math.round(r.resultat))}</p></div><div><p className={`text-xs ${MUTED}`}>Chiffre d'affaires</p><p className="text-2xl font-bold tracking-tight tabular-nums">{eur(Math.round(r.ca))}</p></div></div>
           <Jauge tranches={tranchesDe(r)} seuil={r.seuil} />
-          <p className="text-sm mt-3.5 pt-3 border-t border-black/[0.07]">{r.manque > 0 ? <>Pour atteindre l'équilibre : <b>{r.joursManquants} jours de plus</b> à {eur(r.prixJour)}.</> : <>Chaque journée de plus à {eur(r.prixJour)} rapporte <b>{eur(Math.round(r.prixJour * (1 - plan.base.varPct)))}</b> après gasoil et consommables.</>}</p>
+          <p className="text-sm mt-3.5 pt-3 border-t border-black/[0.07]">{r.manque > 0 ? <>Pour atteindre l'équilibre : <b>{r.joursManquants} jour{r.joursManquants > 1 ? 's' : ''} de plus</b> à {eur(r.prixJour)}.</> : <>Chaque journée de plus à {eur(r.prixJour)} rapporte <b>{eur(Math.round(r.prixJour * (1 - plan.base.varPct)))}</b> après gasoil et consommables.</>}</p>
         </Section>
         <Section title="Fais varier">
           <div className="space-y-5">

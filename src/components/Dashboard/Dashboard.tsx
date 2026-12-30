@@ -25,7 +25,7 @@ import { chantiersAFacturer, lignesFactures, plusJours } from '../../lib/facture
 import KeyForm from '../ui/KeyForm';
 import Segmented from '../ui/Segmented';
 import { attempt, Badge, toastError } from '../ui/kit';
-import { clampDropped, COLS, compactUp, GAP, PHONE_LAYOUT, useLayout, useNarrow, useRowHeight, type LayoutMode } from './grille';
+import { clampDropped, COLS, compactUp, GAP, PHONE_LAYOUT, TABLET_LAYOUT, useEcran, useLayout, useRowHeight, type LayoutMode } from './grille';
 import Recherche from './Recherche';
 import { APPS } from './tools';
 import ATraiter from './widgets/ATraiter';
@@ -156,9 +156,9 @@ export default function Dashboard() {
     window.addEventListener('keydown', f);
     return () => window.removeEventListener('keydown', f);
   }, []);
-  const narrow = useNarrow();
-  const rowHeight = useRowHeight(scroller, narrow);
-  const arranging = editing && !narrow;
+  const ecran = useEcran(), narrow = ecran === 'tel', fixe = ecran !== 'large';
+  const rowHeight = useRowHeight(scroller, fixe);
+  const arranging = editing && !fixe;
   // Libre: the dropped or resized widget is clamped; push mode keeps the grid's own vertical compaction
   const onStop = (l: Layout[], _old: Layout, item: Layout) => saveLayout(layoutMode === 'libre' ? clampDropped(l, item.i) : l);
   const o = { ouvert, ouvrir, range: arranging };
@@ -181,7 +181,7 @@ export default function Dashboard() {
           </div>
         )}
         {!arranging && <button onClick={() => setRecherche(true)} aria-label="Rechercher" className="flex items-center gap-2 px-4 py-2 rounded-full bg-white/60 hover:bg-white/80 text-sm font-medium text-[#40504A]"><Search size={15} /><span className="hidden sm:inline">Rechercher</span><kbd className="hidden lg:inline text-[11px] font-sans text-[#56635D] bg-black/[0.06] rounded px-1.5 py-0.5">⌘ K</kbd></button>}
-        {!narrow && (
+        {!fixe && (
           <button onClick={() => setEditing(e => !e)} className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold transition-colors ${editing ? 'bg-[#0A6CFF] text-white' : 'bg-white/60 hover:bg-white/80'}`}>
             {editing ? 'Terminé' : <><SlidersHorizontal size={14} /> Organiser</>}
           </button>
@@ -190,9 +190,9 @@ export default function Dashboard() {
 
       <div ref={scroller} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-4 sm:px-8 pt-1 pb-28">
         {narrow && <nav aria-label="Autres outils" className="grid grid-cols-6 mb-4 mt-1">{APPS.slice(4).map(a => <AppIcon key={a.href} a={a} taille={44} />)}</nav>}
-        <GridLayout className="dash-grid" layout={narrow ? PHONE_LAYOUT : layout} cols={COLS} rowHeight={rowHeight} margin={[GAP, GAP]} containerPadding={[0, 0]}
+        <GridLayout className="dash-grid" layout={narrow ? PHONE_LAYOUT : fixe ? TABLET_LAYOUT : layout} cols={COLS} rowHeight={rowHeight} margin={[GAP, GAP]} containerPadding={[0, 0]}
           isDraggable={arranging} isResizable={arranging} preventCollision={false}
-          compactType={!narrow && layoutMode === 'pousser' ? 'vertical' : null}
+          compactType={!fixe && layoutMode === 'pousser' ? 'vertical' : null}
           draggableHandle=".widget-handle" resizeHandles={['n', 'e', 's', 'w', 'ne', 'nw', 'sw', 'se']}
           onDragStop={onStop} onResizeStop={onStop}>
           <div key="actions"><ATraiter actions={actions} v={veille} onReporter={reporter} o={o} /></div>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, ChevronDown, Copy, HardHat, Mail, Navigation, Phone, Play, Radio, SquareCheckBig, TriangleAlert } from 'lucide-react';
+import { Check, ChevronDown, Copy, HardHat, LockKeyhole, Mail, Navigation, Phone, Play, Radio, SquareCheckBig, TriangleAlert } from 'lucide-react';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { deleteField, doc, setDoc } from 'firebase/firestore';
@@ -29,9 +29,10 @@ function Anneau({ pct, tone = '#34C759', taille = 40 }: { pct: number; tone?: st
 const quand = (n: number) => (n < 0 ? `prévu depuis ${-n} j` : n === 0 ? 'aujourd\'hui' : n === 1 ? 'demain' : `dans ${n} jours`);
 
 // The message a client expects: its dates, with a fallback for each
-function PlanningClient({ clients, fiches, today }: { clients: ClientPlanning[]; fiches: FicheClient[]; today: string }) {
+function PlanningClient({ clients, fiches, today, onMaj }: { clients: ClientPlanning[]; fiches: FicheClient[]; today: string; onMaj: (id: string, p: Partial<Chantier>) => Promise<void> }) {
   const [nom, setNom] = useState<string | null>(null), [delai, setDelai] = useState(7), [texte, setTexte] = useState('');
   const p = clients.find(c => c.nom === nom), choisir = (c: ClientPlanning, d = delai) => { setNom(c.nom); setDelai(d); setTexte(textePlanning(c, d, today)); };
+  const libres = p?.chantiers.filter(c => !c.datesVerrouillees) ?? [];
   const mail = p && fiches.find(f => cleClient(f.nom) === cleClient(p.nom))?.email;
   return (
     <div className="mt-6"><h3 className="font-bold text-[15px]">Envoyer son planning à un client</h3><p className={`text-[13px] ${MUTED} mb-2`}>Le message est écrit pour toi, avec une date de repli par chantier.</p>
@@ -40,6 +41,7 @@ function PlanningClient({ clients, fiches, today }: { clients: ClientPlanning[];
         <div className="flex flex-wrap items-center gap-2 mb-2.5 text-[13px]">Repli après la fin prévue :<Segmented light value={String(delai)} onChange={v => choisir(p, Number(v))} options={[{ value: '7', label: '1 semaine' }, { value: '14', label: '2 semaines' }, { value: '21', label: '3 semaines' }]} /></div>
         <textarea value={texte} onChange={e => setTexte(e.target.value)} rows={12} aria-label="Message au client" className="w-full rounded-xl bg-white/90 p-3 text-base sm:text-sm leading-relaxed outline-none focus:ring-2 focus:ring-[#0A6CFF]/40" />
         <div className="flex flex-wrap gap-2 mt-2.5"><a href={mailto(mail, 'Planning de vos chantiers', texte)} className="inline-flex items-center gap-1.5 rounded-full bg-[#0A6CFF] text-white px-4 py-2 text-sm font-semibold"><Mail size={15} />Ouvrir le mail</a><Button icon={Copy} onClick={() => navigator.clipboard.writeText(texte).then(() => toast('Message copié'), () => toastError('Copie refusée par le navigateur'))}>Copier</Button></div>
+        {libres.length > 0 ? <div className="mt-3 rounded-xl bg-[#FF9500]/[0.12] p-3 text-[13px]"><p><b>Une fois le message envoyé, verrouille ces dates.</b> Sinon le planning peut les décaler tout seul quand tu l'ouvres.</p><Button icon={LockKeyhole} className="mt-2" onClick={() => attempt(() => Promise.all(libres.map(c => onMaj(c.id, { datesVerrouillees: true }))), 'Dates verrouillées')}>Verrouiller {libres.length > 1 ? `ces ${libres.length} dates` : 'cette date'}</Button></div> : <p className="mt-3 text-[13px] font-semibold text-[#14602A]">Ces dates sont verrouillées dans le planning.</p>}
         {!mail && <p className={`text-xs ${MUTED} mt-2`}>Ajoute son adresse dans Clients pour qu'elle se remplisse toute seule.</p>}
       </div>}
     </div>
@@ -70,7 +72,7 @@ export default function ChantiersPrets({ enCours, chantiers, materiel, fiches, t
             <div className="flex flex-wrap gap-2 mt-2">{outils(c)}<a href={`#planning/${c.id}`} className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.06] px-4 py-2 text-sm font-semibold"><SquareCheckBig size={15} />Fiche</a>{dans <= 1 && <Button icon={Play} onClick={() => attempt(() => onMaj(c.id, { etat: 'en_cours' }), 'Chantier démarré')}>Démarrer</Button>}</div>
           </div>}
         </li>); })}</ul>}
-      <PlanningClient clients={clientsAPrevenir(chantiers)} fiches={fiches} today={today} />
+      <PlanningClient clients={clientsAPrevenir(chantiers)} fiches={fiches} today={today} onMaj={onMaj} />
     </>}>
       {enCours.length > 0 && <ul className="mb-1">{enCours.map(l => <li key={l.c.id} className="flex items-center gap-3 py-1.5"><Anneau pct={l.pct ?? 0} /><div className="flex-1 min-w-0"><p className="text-[15px] font-semibold tracking-tight truncate">{l.c.nom}</p><p className={`text-xs ${MUTED} tabular-nums truncate`}>{Math.round(l.heures)} h{l.c.dureeEstimeeH ? ` sur ${l.c.dureeEstimeeH}` : ''}{l.fin ? `, fin vers le ${format(l.fin.date, 'd MMM', { locale: fr })}` : ''}</p></div></li>)}</ul>}
       {venir.length === 0 && !enCours.length && <Vide>Aucun chantier prévu</Vide>}
