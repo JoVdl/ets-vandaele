@@ -9,6 +9,11 @@ describe('appels d\'offres', () => {
   it('écarte les faux amis', () => {
     for (const o of ['Curage des réseaux d\'eaux usées et pluviales', 'Travaux de curage, désamiantage et démolition d\'un bâtiment', 'Acquisition d\'un véhicule pour l\'Étang-Test', 'Mission de maîtrise d\'œuvre pour la restauration des berges', 'Étude de scénarii sur le devenir de l\'étang', 'Suivi en continu de la qualité des cours d\'eau']) expect(bon(o), o).toBeLessThanOrEqual(0);
   });
+  it('« mise en place » n\'est pas une adresse, « rue des marais » en est une', () => { expect(bon('Mise en place de fascines en pied de berge')).toBeGreaterThan(3); expect(bon('Réfection de la rue des Marais')).toBe(0); expect(bon('Location de grue pour travaux de berges')).toBeGreaterThan(3); });
+  it('garde l\'heure écrite dans l\'avis', () => {
+    expect(lireDetail({ FNSimple: { initial: { procedure: { dateReceptionOffres: '2030-01-15T12:00:00.000+01:00' } } } }).limite).toBe('2030-01-15T12:00');
+    expect(lireDetail({ EFORMS: { ContractNotice: { 'cac:ProcurementProjectLot': { 'cac:TenderingProcess': { 'cac:TenderSubmissionDeadlinePeriod': { 'cbc:EndDate': '2030-01-21+01:00', 'cbc:EndTime': '11:30:00+01:00' } } } } } }).limite).toBe('2030-01-21T11:30');
+  });
   it('le plus proche passe devant', () => expect(bon('Faucardage de la rivière', ['62'])).toBeGreaterThan(bon('Faucardage de la rivière', ['06'])));
   it('lit les deux formes d\'avis', () => {
     const e = lireDetail({ EFORMS: { ContractNotice: { 'cac:ProcurementProject': { 'cbc:Description': { '#text': 'Une visite sur site est obligatoire avant toute remise d\'offre.' } }, 'cac:ProcurementProjectLot': [{ 'cac:ProcurementProject': { 'cbc:Name': { '#text': 'Lot étang' }, 'cbc:Description': { '#text': 'Faucardage de l\'étang et mise en tas.' }, 'cac:RequestedTenderTotal': { 'cbc:EstimatedOverallContractAmount': { '@currencyID': 'EUR', '#text': '60000' } }, 'cac:PlannedPeriod': { 'cbc:DurationMeasure': { '@unitCode': 'YEAR', '#text': '1' } } } }] } } });

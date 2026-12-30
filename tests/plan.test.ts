@@ -24,17 +24,23 @@ describe('plan', () => {
     expect(partClient(cs, plan)).toBeCloseTo(1 / 3);
   });
   it('seuil, manque et résultat', () => {
-    const l = carnet(plan, [c({ id: 'b', chiffreAffaire: 60000 })], 'central'); // 50 000 HT: a large job
-    const r = simuler(plan, l, 'central');
-    expect(r.ca).toBeCloseTo(50000 + 5000 + 20000); expect(r.seuil).toBeCloseTo(105000); expect(r.plancher).toBeCloseTo(1050);
-    expect(r.variables).toBeCloseTo(25000 * 0.2 + 50000 * 0.3); expect(r.resultat).toBeCloseTo(75000 - 20000 - 80000 - 4000);
-    expect(r.joursManquants).toBe(30);
+    const r = simuler(plan, carnet(plan, [c({ id: 'b', chiffreAffaire: 24000 })], 'central'), 'central'); // 20 000 HT
+    expect(r.ca).toBeCloseTo(20000 + 5000 + 20000); expect(r.seuil).toBeCloseTo(105000); expect(r.plancher).toBeCloseTo(1050); expect(r.joursManquants).toBe(60);
+    // large jobs cost more: break-even moves up with them, and never contradicts the result
+    const g = simuler(plan, carnet(plan, [c({ id: 'b', chiffreAffaire: 99000 })], 'central'), 'central');
+    expect(g.ca).toBeGreaterThan(105000); expect(g.resultat).toBeLessThan(0); expect(g.manque).toBeGreaterThan(0); expect(g.seuil).toBeGreaterThan(g.ca);
   });
-  it('trésorerie : le solde suit les entrées et sorties, un impayé ancien tombe en janvier', () => {
-    const l = carnet(plan, [c({ id: 'b' })], 'central'), r = simuler(plan, l, 'central');
-    const t = tresorerie(plan, l, r, 1000, [{ date: '2029-12-01', montant: 700 }]);
+  it('trésorerie : part du jour où le solde est noté, sans compter deux fois', () => {
+    const l = carnet(plan, [c({ id: 'b' })], 'central'), r = simuler(plan, l, 'central'), somme = (x: { entrees: number }[]) => x.reduce((a, m) => a + m.entrees, 0);
+    const t = tresorerie(plan, l, r, 1000, { le: '2029-12-30', dus: [{ date: '2029-12-01', montant: 700 }] });
     expect(t).toHaveLength(12); expect(t[0].entrees).toBe(700); expect(t[2].entrees).toBeCloseTo(12000 + r.journees * 1.2 / 10);
     expect(t[11].solde).toBeCloseTo(1000 + t.reduce((a, m) => a + m.entrees - m.sorties, 0));
+    const juin = tresorerie(plan, l, r, 1000, { le: '2030-06-16' });
+    expect(juin.map(m => m.mois)).toEqual([5, 6, 7, 8, 9, 10, 11]); expect(juin[0].sorties).toBeLessThan(juin[1].sorties);
+    expect(somme(tresorerie(plan, l, r, 0, { le: '2030-01-01', factures: { b: 5000 }, dus: [{ date: '2030-02-20', montant: 5000 }] }))).toBeCloseTo(somme(tresorerie(plan, l, r, 0, { le: '2030-01-01' })));
+    const fini = carnet(plan, [c({ id: 'b', etat: 'termine' })], 'central');
+    expect(somme(tresorerie(plan, fini, simuler(plan, fini, 'central'), 0, { le: '2030-03-01', dus: [{ date: '2030-04-10', montant: 12000 }] }))).toBeGreaterThan(12000);
+    expect(tresorerie(plan, l, r, 0, { le: '2031-02-01' })).toEqual([]);
   });
   it('robot : débit mesuré, gain et phases dans l\'ordre', () => {
     expect(debitEssais([])).toBeNull(); expect(debitEssais([{ id: '1', date: '', volume: 10, heures: 4 }, { id: '2', date: '', volume: 5, heures: 1 }])).toBe(3);

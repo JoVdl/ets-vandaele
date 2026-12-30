@@ -3,7 +3,7 @@ import { KM_DEPARTEMENT } from './departements';
 
 export interface Avis { id: string; objet: string; acheteur: string; deps: string[]; limite: string; paruLe: string; url: string; type: string; km: number; score: number; raisons: string[] }
 export interface Lot { nom: string; texte?: string; montant?: number }
-export interface DetailAvis { textes: string[]; lots: Lot[]; montant?: number; plafond?: number; mois?: number; dossier?: string; tel?: string; mail?: string; visite: boolean }
+export interface DetailAvis { textes: string[]; lots: Lot[]; montant?: number; plafond?: number; mois?: number; dossier?: string; tel?: string; mail?: string; visite: boolean; limite?: string }
 
 const API = 'https://boamp-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/boamp/records';
 const MOTS = ['curage', 'curages', 'faucardage', 'faucardages', 'faucardement', 'dragage', 'désenvasement', 'dévasement', 'zone humide', 'zones humides', 'marais', 'roselière', 'roseaux', 'berges', 'berge', 'cours d\'eau', 'plan d\'eau', 'plans d\'eau', 'étang', 'étangs', 'lagune', 'lagunes', 'watergang', 'watergangs', 'wateringues', 'fossés', 'ripisylve', 'mares', 'débroussaillage', 'broyage'];
@@ -18,7 +18,7 @@ const REELS = /faucard|foss|watergang|lagune|[ée]tang|roseau|pi[èe]ce d.eau|be
 
 export function noter(objet: string, deps: string[], type = ''): { score: number; km: number; raisons: string[] } {
   const t = objet.toLowerCase().normalize('NFC')
-    .replace(/[’]/g, '\'').replace(/(quai|rue|avenue|place|chemin|hors)\b[^,.]{0,45}?(marais|[ée]tangs?|berges?|zones humides)/g, ' ')
+    .replace(/[’]/g, '\'').replace(/(re)?mises? en place/g, ' ').replace(/\b(quai|rue|avenue|place|chemin|hors)\b[^,.]{0,45}?(marais|[ée]tangs?|berges?|zones humides)/g, ' ')
     , km = Math.min(...deps.map(d => KM_DEPARTEMENT[d.padStart(2, '0')] ?? 9999), 9999);
   let s = 0; const raisons: string[] = [];
   for (const [r, p, nom] of METIER) if (r.test(t)) { s += p; if (!raisons.includes(nom)) raisons.push(nom); }
@@ -65,8 +65,11 @@ export function lireDetail(donnees: unknown): DetailAvis {
         else if (k === 'Name' && ici && /ProcurementProject$/.test(chemin)) ici.nom ||= val;
         else if (/EstimatedOverallContractAmount|^valeurEstimee|^montantEstime/i.test(k)) { if (ici) ici.montant = n(v); else d.montant ??= n(v); }
         else if (/FrameworkMaximumAmount|^montantMaxi/i.test(k)) { if (ici) ici.montant ??= n(v); else d.plafond ??= n(v); }
-        else if (/^dureeMois$/.test(k) || (/PlannedPeriod/.test(chemin) && k === 'DurationMeasure')) { const unite = (v as Record<string, unknown>)?.['@unitCode']; const m = n(v); if (m) d.mois ??= unite === 'YEAR' ? m * 12 : unite === 'DAY' ? Math.round(m / 30) : m; }
+        else if (/^dureeMois$/.test(k) || (/PlannedPeriod/.test(chemin) && k === 'DurationMeasure')) { const unite = (v as Record<string, unknown>)?.['@unitCode']; const m = n(v); if (m) d.mois ??= unite === 'YEAR' ? m * 12 : unite === 'DAY' ? Math.max(1, Math.round(m / 30)) : unite === 'WEEK' ? Math.max(1, Math.round((m * 7) / 30)) : m; }
         else if ((k === 'URI' && /CallForTenders/.test(chemin)) || /^urlProfilAch$/.test(k)) d.dossier ??= val.replace(/&amp;/g, '&');
+        // Time as written in the notice: the search service shifts it for some forms
+        else if (/^dateReceptionOffres$/i.test(k)) d.limite ??= val.slice(0, 16);
+        else if (k === 'EndDate' && /TenderSubmissionDeadlinePeriod$/.test(chemin)) { const h = s((o as Record<string, unknown>)['cbc:EndTime']); d.limite ??= `${val.slice(0, 10)}T${h?.slice(0, 5) ?? '00:00'}`; }
         else if (/^telContact$/.test(k)) d.tel ??= val; else if (/^adresseMailContact$/.test(k)) d.mail ??= val;
       }
       if (v && typeof v === 'object') visiter(v, c, ici);

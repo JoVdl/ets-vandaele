@@ -20,12 +20,15 @@ export default function Chiffres({ plan, o, chantiers }: { plan: Plan; o: Outils
   const poser = (r: Partial<Reglages>) => { setBrouillon(b => ({ ...b, ...r })); o.regler(r); };
   const lignes = carnet(plan, chantiers, s, reg), r = simuler(plan, lignes, s, reg);
   const autres = (Object.keys(SCENARIOS) as Scenario[]).map(x => ({ x, r: simuler(plan, carnet(plan, chantiers, x), x) }));
-  // Invoices already sent and finished work not invoiced yet: the first money of the year
-  const dus = useMemo(() => [...lignesFactures(chantiers, o.today).filter(l => l.statut === 'attente' || l.statut === 'retard').map(l => ({ date: l.echeance < o.today ? plusJours(o.today, 15) : l.echeance, montant: l.reste })),
-    ...chantiersAFacturer(chantiers, o.today).filter(a => a.chantier.dateFin < `${plan.annee}-01-01`).map(a => ({ date: plusJours(o.today, 40), montant: Math.min(a.reste, plan.base.corrections?.[a.chantier.id] ?? a.reste) }))], [chantiers, o.today, plan]);
-  const mois = tresorerie(plan, lignes, r, reg.solde ?? 0, dus);
+  const le = reg.solde != null ? reg.soldeLe ?? o.today : o.today;
+  // Invoices already sent and finished work not invoiced yet: the first money to come
+  const dus = useMemo(() => [...lignesFactures(chantiers, o.today).filter(l => l.statut === 'attente' || l.statut === 'retard' || (l.statut === 'verifier' && l.facture.date >= `${plan.annee}-01-01`)).map(l => ({ date: l.echeance, montant: l.reste })),
+    ...chantiersAFacturer(chantiers, o.today).map(a => ({ date: plusJours(o.today, 40), montant: Math.min(a.reste, plan.base.corrections?.[a.chantier.id] ?? a.reste) }))], [chantiers, o.today, plan]);
+  const dejaFacture = useMemo(() => lignesFactures(chantiers, o.today).reduce<Record<string, number>>((a, l) => { a[l.chantier.id] = (a[l.chantier.id] ?? 0) + l.facture.montant; return a; }, {}), [chantiers, o.today]);
+  const mois = tresorerie(plan, lignes, r, reg.solde ?? 0, { le, dus, factures: dejaFacture });
   const modifie = !!Object.keys(reg.chances ?? {}).length || reg.fixes != null || reg.jours != null || reg.prixJour != null;
-  const chance = (l: LigneCarnet, v: number) => poser({ chances: { ...reg.chances, [l.id]: v } });
+  // merged with what is stored, so another device's corrections are kept
+  const chance = (l: LigneCarnet, v: number) => { setBrouillon(b => ({ ...b, chances: { ...reg.chances, [l.id]: v } })); o.changer(x => ({ ...x, reglages: { ...x.reglages, chances: { ...x.reglages.chances, [l.id]: v } } })); };
   return (
     <>
       <div className="flex flex-wrap items-center gap-2"><Segmented light value={s} onChange={x => poser({ scenario: x })} options={(Object.keys(SCENARIOS) as Scenario[]).map(x => ({ value: x, label: SCENARIOS[x] }))} />{modifie && <Button kind="soft" icon={RotateCcw} onClick={() => { const v = { chances: {}, fixes: undefined, jours: undefined, prixJour: undefined }; setBrouillon(b => ({ ...b, ...v })); o.changer(x => { const { fixes: _f, jours: _j, prixJour: _p, ...reste } = x.reglages; void _f; void _j; void _p; return { ...x, reglages: { ...reste, chances: {} } }; }, 'Valeurs du plan remises'); }}>Remettre le plan</Button>}</div>
@@ -52,8 +55,8 @@ export default function Chiffres({ plan, o, chantiers }: { plan: Plan; o: Outils
             {l.reglable && <span className="flex rounded-full bg-black/[0.05] p-0.5" role="radiogroup" aria-label={`Chance de ${l.nom}`}>{CHANCES.map(c => { const on = Math.abs(l.chance - c) < 0.125; return <button key={c} type="button" role="radio" aria-checked={on} onClick={() => chance(l, c)} className={`px-2.5 py-1 rounded-full text-xs font-semibold tabular-nums ${on ? 'bg-[#2B6B4E] text-white' : 'text-[#3B4943] hover:bg-black/[0.06]'}`}>{Math.round((on ? l.chance : c) * 100)}</button>; })}</span>}</li>))}</ul></div>)}
       </Section>
       <Section title="Argent sur le compte, mois par mois (TTC)">
-        <Field label="Solde du compte aujourd'hui" suffix="€" className="max-w-[220px] mb-4" hint={reg.solde == null ? 'À remplir : sans lui, la courbe part de zéro' : undefined}><NumInput value={reg.solde} onChange={v => setBrouillon(b => ({ ...b, solde: v }))} onBlur={() => poser({ solde: reg.solde, soldeLe: o.today })} /></Field>
-        <Courbe mois={mois} />
+        <Field label="Solde du compte aujourd'hui" suffix="€" className="max-w-[220px] mb-4" hint={reg.solde == null ? 'À remplir : sans lui, la courbe part de zéro' : reg.soldeLe ? `Noté le ${reg.soldeLe.split('-').reverse().join('/')}. La courbe part de ce jour` : undefined}><NumInput value={reg.solde} onChange={v => setBrouillon(b => ({ ...b, solde: v }))} onBlur={() => { if ('solde' in brouillon && brouillon.solde !== o.suivi.reglages.solde) poser({ solde: reg.solde, soldeLe: o.today }); }} /></Field>
+        {mois.length > 0 ? <Courbe mois={mois} /> : <p className={`text-sm ${MUTED}`}>L'année du plan est terminée.</p>}
         <p className={`text-xs ${MUTED} mt-2`}>Ordre de grandeur : clients payés 45 jours après les travaux, charges étalées, TVA simplifiée, dettes connues comprises.</p>
       </Section>
     </>

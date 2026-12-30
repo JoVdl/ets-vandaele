@@ -67,7 +67,7 @@ function useFeeds() {
   }, [key, attempt]);
   const submit = (k: string) => { setDashboardKey(k); setMailsErr(null); setAgendaErr(null); setKey(k.trim()); setAttempt(n => n + 1); };
   const tout = useMemo(() => { const a = agenda ?? [], deja = new Set(a.map(x => x.title + Date.parse(x.start))); return [...a, ...ajoutes.filter(x => !deja.has(x.title + Date.parse(x.start)))]; }, [agenda, ajoutes]);
-  return { key, setKey: submit, mails, agenda: tout, mailsErr, agendaErr, ajouter: useCallback((x: AgendaItem) => setAjoutes(l => [...l, x]), []) };
+  return { key, setKey: submit, mails, agenda: tout, agendaLu: agenda ? 'oui' as const : key && !agendaErr ? 'chargement' as const : 'non' as const, mailsErr, agendaErr, ajouter: useCallback((x: AgendaItem) => setAjoutes(l => [...l, x]), []) };
 }
 
 function greeting(): string {
@@ -198,7 +198,7 @@ export default function Dashboard() {
           <div key="actions"><ATraiter actions={actions} v={veille} onReporter={reporter} o={o} /></div>
           <div key="cap"><CapAnnee chantiers={chantiers} o={o} /></div>
           <div key="chantiers"><ChantiersPrets enCours={lignes} chantiers={chantiers} materiel={materiel} fiches={fiches} today={today} onMaj={updateChantier} o={o} /></div>
-          <div key="agenda"><Agenda google={feeds.agenda} onAjoute={feeds.ajouter} chantiers={chantiers} relances={relances} onRappel={rappel} today={today} pied={agendaPied} o={o} /></div>
+          <div key="agenda"><Agenda google={feeds.agenda} lu={feeds.agendaLu} onAjoute={feeds.ajouter} chantiers={chantiers} relances={relances} onRappel={rappel} today={today} pied={agendaPied} o={o} /></div>
           <div key="compta"><Argent factures={factures} aFacturer={aFacturer} chantiers={chantiers} today={today} onMaj={updateChantier} o={o} /></div>
           <div key="mails"><Courrier mails={feeds.mails} erreur={feeds.mailsErr} cle={feeds.key} onCle={feeds.setKey} fiches={fiches} o={o} /></div>
           <div key="notes"><NotesRapides notes={notes} ctx={contexte} o={o} /></div>

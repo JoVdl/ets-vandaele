@@ -31,19 +31,19 @@ export function Courbe({ mois }: { mois: { mois: number; entrees: number; sortie
   const W = 640, H = 210, g = 52, b = 24, v = mois.map(m => m.solde), lo = Math.min(0, ...v), hi = Math.max(0, ...v), et = hi - lo || 1;
   const pas = [1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000].find(p => et / p <= 5) ?? 500000;
   const min = Math.floor(lo / pas) * pas, max = Math.ceil(hi / pas) * pas || pas;
-  const X = (k: number) => g + (k * (W - g - 14)) / 11, Y = (n: number) => 10 + ((max - n) / (max - min)) * (H - b - 14);
+  const pas1 = (W - g - 14) / Math.max(1, mois.length - 1), X = (k: number) => g + k * pas1, Y = (n: number) => 10 + ((max - n) / (max - min)) * (H - b - 14);
   const traits = Array.from({ length: Math.round((max - min) / pas) + 1 }, (_, k) => min + k * pas);
-  const bas = v.indexOf(Math.min(...v)), m = mois[i ?? bas];
-  const viser = (e: React.PointerEvent<SVGSVGElement>) => { const r = e.currentTarget.getBoundingClientRect(); setI(Math.max(0, Math.min(11, Math.round((((e.clientX - r.left) / r.width) * W - g) / ((W - g - 14) / 11))))); };
+  const bas = v.indexOf(Math.min(...v)), ici = Math.min(i ?? bas, mois.length - 1), m = mois[ici];
+  const viser = (e: React.PointerEvent<SVGSVGElement>) => { const r = e.currentTarget.getBoundingClientRect(); setI(Math.max(0, Math.min(mois.length - 1, Math.round((((e.clientX - r.left) / r.width) * W - g) / pas1)))); };
   return (
     <div>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 text-[13px] min-h-[40px]"><p className="text-sm"><b className="capitalize">{MOIS[m.mois]}</b>{i === null && <span className={MUTED}> (mois le plus bas)</span>} : <b className={m.solde < 0 ? 'text-[#A80016]' : ''}>{eur(Math.round(m.solde))}</b></p><p className={`${MUTED} tabular-nums`}>{eur(Math.round(m.entrees))} encaissés, {eur(Math.round(m.sorties))} dépensés</p></div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full touch-pan-y" onPointerMove={viser} onPointerDown={viser} onPointerLeave={() => setI(null)} role="img" aria-label="Solde du compte à la fin de chaque mois">
         {traits.map(n => <g key={n}><line x1={g} x2={W - 14} y1={Y(n)} y2={Y(n)} stroke={n === 0 ? '#7B8580' : '#DDE6E1'} strokeWidth={n === 0 ? 1.2 : 1} /><text x={g - 8} y={Y(n) + 4} textAnchor="end" fontSize="12" fill="#56635D">{n === 0 ? '0' : `${n / 1000} k`}</text></g>)}
-        {MOIS.map((n, k) => <text key={n} x={X(k)} y={H - 6} textAnchor="middle" fontSize="12" fill="#56635D">{n[0].toUpperCase()}</text>)}
-        <line x1={X(m.mois)} x2={X(m.mois)} y1={6} y2={H - b} stroke="#9AA5A0" strokeDasharray="3 3" />
+        {mois.map((x, k) => <text key={x.mois} x={X(k)} y={H - 6} textAnchor="middle" fontSize="12" fill="#56635D">{MOIS[x.mois][0].toUpperCase()}</text>)}
+        <line x1={X(ici)} x2={X(ici)} y1={6} y2={H - b} stroke="#9AA5A0" strokeDasharray="3 3" />
         <polyline points={v.map((n, k) => `${X(k)},${Y(n)}`).join(' ')} fill="none" stroke="#0A6CFF" strokeWidth="2.2" strokeLinejoin="round" />
-        {v.map((n, k) => <circle key={k} cx={X(k)} cy={Y(n)} r={k === m.mois ? 6 : 3.2} fill={n < 0 ? '#C4001A' : '#0A6CFF'} stroke="#fff" strokeWidth="2" />)}
+        {v.map((n, k) => <circle key={k} cx={X(k)} cy={Y(n)} r={k === ici ? 6 : 3.2} fill={n < 0 ? '#C4001A' : '#0A6CFF'} stroke="#fff" strokeWidth="2" />)}
       </svg>
       <details className="text-[13px] mt-1"><summary className={`cursor-pointer ${MUTED}`}>Voir le tableau</summary><div className="overflow-x-auto"><table className="w-full mt-2 tabular-nums"><thead><tr className={`text-left ${MUTED}`}><th className="font-medium py-1">Mois</th><th className="font-medium text-right">Encaissé</th><th className="font-medium text-right">Dépensé</th><th className="font-medium text-right">Solde</th></tr></thead><tbody>{mois.map(x => <tr key={x.mois} className="border-t border-black/[0.06]"><td className="py-1 capitalize">{MOIS[x.mois]}</td><td className="text-right">{eur(Math.round(x.entrees))}</td><td className="text-right">{eur(Math.round(x.sorties))}</td><td className={`text-right font-semibold ${x.solde < 0 ? 'text-[#A80016]' : ''}`}>{eur(Math.round(x.solde))}</td></tr>)}</tbody></table></div></details>
     </div>

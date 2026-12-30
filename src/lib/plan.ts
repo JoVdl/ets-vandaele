@@ -44,7 +44,7 @@ export interface Reglages { fixes?: number; prixJour?: number; jours?: number; s
 export interface Suivi {
   faits: Record<string, string>; reports: Record<string, string>; reglages: Reglages; perso: Etape[]; essais: Essai[];
   contacts: Record<string, { le: string; etat: 'contacte' | 'interesse' | 'non'; note?: string }>; vendredis: Record<string, string[]>; mois: Record<string, { encaisse?: number; jours?: number; note?: string }>;
-  marches: Record<string, { etat: 'etudier' | 'repondu' | 'ecarte'; le: string; objet: string; acheteur: string; limite: string; url: string }>;
+  marches: Record<string, { etat: 'etudier' | 'repondu' | 'ecarte'; le: string; objet: string; acheteur: string; limite: string; url: string; pieces?: string[] }>;
 }
 export const SUIVI_VIDE: Suivi = { faits: {}, reports: {}, reglages: {}, perso: [], essais: [], contacts: {}, vendredis: {}, mois: {}, marches: {} };
 export const suiviDe = (s: Suivi | null): Suivi => ({ ...SUIVI_VIDE, ...(s ?? {}) });
@@ -82,7 +82,6 @@ export function carnet(plan: Plan, chantiers: Chantier[], s: Scenario, r: Reglag
 export interface Resultat {
   ca: number; fait: number; signe: number; pistes: number; developper: number; journees: number; gros: number;
   variables: number; fixes: number; robot: number; renfort: number; resultat: number; seuil: number; manque: number; plancher: number; joursManquants: number; prixJour: number; jours: number;
-  partCle: number; // share of the signed work held by the key client
 }
 export function simuler(plan: Plan, lignes: LigneCarnet[], s: Scenario, r: Reglages = {}): Resultat {
   const b = plan.base, fixes = r.fixes ?? b.fixes, prixJour = r.prixJour ?? b.prixJour, jv = r.jours ?? b.joursVendus[s];
@@ -91,8 +90,9 @@ export function simuler(plan: Plan, lignes: LigneCarnet[], s: Scenario, r: Regla
   const journees = jv * prixJour, ca = fait + signe + pistes + developper + journees;
   const robot = b.robot * (s === 'prudent' ? 0.4 : 1), renfort = gros > b.grosHT * 2 ? b.renfort : 0;
   const variables = (ca - gros) * b.varPct + gros * b.varGrosPct;
-  const seuil = (fixes + b.robot) / (1 - b.varPct), resultat = ca - variables - fixes - robot - renfort, manque = Math.max(0, seuil - ca);
-  return { ca, fait, signe, pistes, developper, journees, gros, variables, fixes, robot, renfort, resultat, seuil, manque, prixJour, jours: jv, plancher: seuil / b.joursAn, joursManquants: prixJour > 0 ? Math.ceil(manque / prixJour) : 0, partCle: 0 };
+  // Break-even is measured from the result itself: large jobs and extra staff cost more than ordinary days
+  const resultat = ca - variables - fixes - robot - renfort, marge = 1 - b.varPct, seuil = ca - resultat / marge, manque = Math.max(0, seuil - ca);
+  return { ca, fait, signe, pistes, developper, journees, gros, variables, fixes, robot, renfort, resultat, seuil, manque, prixJour, jours: jv, plancher: (fixes + b.robot) / marge / b.joursAn, joursManquants: prixJour > 0 ? Math.ceil(manque / prixJour - 1e-9) : 0 };
 }
 export function partClient(chantiers: Chantier[], plan: Plan): number {
   let total = 0, cle = 0;
@@ -100,24 +100,29 @@ export function partClient(chantiers: Chantier[], plan: Plan): number {
   return total ? cle / total : 0;
 }
 
-// Money in the bank at the end of each month (tax included, simplified): work is paid 45 days after its end
+// Money in the bank at the end of each month (tax included, simplified): work is paid 45 days after its end.
+// The forecast starts the day the balance was read; what is late by then is expected two weeks later.
+// `factures`: amounts already invoiced on a job, which are in `dus` or in the bank and must not count twice.
 export interface MoisTreso { mois: number; entrees: number; sorties: number; solde: number }
-export function tresorerie(plan: Plan, lignes: LigneCarnet[], res: Resultat, solde: number, dus: { date: string; montant: number }[] = []): MoisTreso[] {
-  const an = plan.annee, ent = Array<number>(12).fill(0);
-  const verser = (date: string, m: number) => { if (date.startsWith(String(an))) ent[Number(date.slice(5, 7)) - 1] += m; else if (date < `${an}`) ent[0] += m; };
+export function tresorerie(plan: Plan, lignes: LigneCarnet[], res: Resultat, solde: number, o: { le: string; dus?: { date: string; montant: number }[]; factures?: Record<string, number> }): MoisTreso[] {
+  const an = plan.annee, le = o.le < `${an}-01-01` ? `${an}-01-01` : o.le;
+  if (le > `${an}-12-31`) return [];
+  const m0 = Number(le.slice(5, 7)) - 1, reste = Math.max(0, 1 - (Number(le.slice(8, 10)) - 1) / 30), ent = Array<number>(12).fill(0);
+  const verser = (date: string, m: number) => { const d = date <= o.le ? plusJours(o.le, 15) : date; if (d < `${an}-01-01`) ent[0] += m; else if (d.startsWith(String(an))) ent[Number(d.slice(5, 7)) - 1] += m; };
   for (const l of lignes) {
-    const m = l.ht * l.chance * TVA;
-    if (l.fin && l.nature !== 'fait') verser(plusJours(l.fin, 45), m); else if (!l.fin) for (let i = 3; i < 12; i++) ent[i] += m / 9;
+    if (l.nature === 'fait') continue; // finished work comes through `dus`
+    const m = Math.max(0, l.ht * l.chance * TVA - (o.factures?.[l.id] ?? 0));
+    if (l.fin) verser(plusJours(l.fin, 45), m); else for (let i = Math.max(3, m0); i < 12; i++) ent[i] += m / 9;
   }
-  for (let i = 2; i < 12; i++) ent[i] += (res.journees * TVA) / 10;
-  for (const d of dus) verser(d.date, d.montant);
-  const charges = (res.fixes * 1.08 + res.variables * TVA + (res.robot + res.renfort) * TVA) / 12;
+  for (let i = Math.max(2, m0); i < 12; i++) ent[i] += (res.journees * TVA) / 10;
+  for (const d of o.dus ?? []) verser(d.date, d.montant);
+  const charges = (res.fixes * 1.08 + res.variables * TVA + (res.robot + res.renfort) * TVA) / 12, out: MoisTreso[] = [];
   let s = solde;
-  return ent.map((e, i) => {
-    const sorties = charges + (e / TVA) * 0.12 + plan.base.dettes.filter(d => d.mois === i + 1).reduce((a, d) => a + d.montant, 0);
-    s += e - sorties;
-    return { mois: i, entrees: e, sorties, solde: s };
-  });
+  for (let i = m0; i < 12; i++) {
+    const sorties = charges * (i === m0 ? reste : 1) + (ent[i] / TVA) * 0.12 + plan.base.dettes.filter(d => d.mois === i + 1).reduce((a, d) => a + d.montant, 0);
+    s += ent[i] - sorties; out.push({ mois: i, entrees: ent[i], sorties, solde: s });
+  }
+  return out;
 }
 
 // ── Robot ──

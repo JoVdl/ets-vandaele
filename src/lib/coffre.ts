@@ -38,7 +38,7 @@ export async function ouvrir<T>(cle: string, nom: string, s: Scelle): Promise<T>
 
 export const useCle = () => useSyncExternalStore(f => { abonnes.add(f); return () => { abonnes.delete(f); }; }, lireCle);
 
-export type EtatCoffre = 'sans_cle' | 'chargement' | 'absent' | 'illisible' | 'ok';
+export type EtatCoffre = 'sans_cle' | 'chargement' | 'absent' | 'hors_ligne' | 'illisible' | 'ok';
 const memoire = new Map<string, unknown>(); // shown at once when coming back to a screen
 let file: Promise<unknown> = Promise.resolve(); // one write at a time: quick taps never compete
 
@@ -51,15 +51,26 @@ export function useCoffre<T>(nom: NomCoffre): { etat: EtatCoffre; valeur: T | nu
   useEffect(() => {
     if (!cle) return;
     let n = 0; // only the latest answer counts
-    const off = onSnapshot(doc(db, 'coffre', nom), async s => {
-      const moi = ++n;
-      if (!s.exists()) { setR({ pour: cle, etat: 'absent', valeur: null }); return; }
+    const montrer = async (d: Scelle, moi: number) => {
       try {
-        const v = await ouvrir<T>(cle, nom, s.data() as Scelle);
+        const v = await ouvrir<T>(cle, nom, d);
         if (moi !== n) return;
         memoire.set(cle + nom, v); setR({ pour: cle, etat: 'ok', valeur: v });
       } catch { if (moi === n) setR({ pour: cle, etat: 'illisible', valeur: null }); }
-    }, () => setR(x => (x.valeur ? x : { pour: cle, etat: 'absent', valeur: null })));
+    };
+    // Without network: the last sealed copy kept on this device, still encrypted
+    const copie = () => { try { const c = localStorage.getItem(`coffre_${nom}`); if (c) { montrer(JSON.parse(c) as Scelle, ++n); return true; } } catch { /* storage unavailable */ } return false; };
+    if (!memoire.has(cle + nom)) copie();
+    const off = onSnapshot(doc(db, 'coffre', nom), { includeMetadataChanges: true }, s => {
+      if (!s.exists()) {
+        if (!s.metadata.fromCache) { n++; setR({ pour: cle, etat: 'absent', valeur: null }); }
+        else if (!memoire.has(cle + nom) && !copie()) setR({ pour: cle, etat: 'hors_ligne', valeur: null });
+        return;
+      }
+      const d = s.data() as Scelle;
+      try { localStorage.setItem(`coffre_${nom}`, JSON.stringify({ iv: d.iv, data: d.data })); } catch { /* storage unavailable */ }
+      montrer(d, ++n);
+    }, () => { if (!memoire.has(cle + nom) && !copie()) setR({ pour: cle, etat: 'hors_ligne', valeur: null }); });
     return () => { n = -1; off(); };
   }, [cle, nom]);
   // Reads the latest version before writing, so two devices never erase each other's ticks

@@ -20,6 +20,9 @@ const identifiant = () => Array.from(crypto.getRandomValues(new Uint8Array(12)),
 
 function Formulaire({ date, chantiers, onAjoute, onRappel, onFermer }: { date: string; chantiers: Chantier[]; onAjoute: (a: AgendaItem) => void; onRappel: (titre: string, date: string) => Promise<unknown>; onFermer: () => void }) {
   const [r, setR] = useState<NouveauRdv>(() => ({ id: identifiant(), titre: '', date, heure: '09:00', duree: 60 }));
+  // A tap on another day of the calendar only changes the date: what was typed stays
+  const [vue, setVue] = useState(date);
+  if (vue !== date) { setVue(date); setR(x => ({ ...x, date })); }
   const [entier, setEntier] = useState(false), [busy, setBusy] = useState(false), [reglage, setReglage] = useState<{ reglage: 'api' | 'partage'; compte: string } | null>(null);
   const pretR = { ...r, titre: r.titre.trim(), heure: entier ? undefined : r.heure };
   const envoyer = async () => {
@@ -50,11 +53,19 @@ function Formulaire({ date, chantiers, onAjoute, onRappel, onFermer }: { date: s
   );
 }
 
-export default function Agenda({ google, onAjoute, chantiers, relances, onRappel, today, pied, o }: { google: AgendaItem[]; onAjoute: (a: AgendaItem) => void; chantiers: Chantier[]; relances: Relance[]; onRappel: (titre: string, date: string) => Promise<unknown>; today: string; pied: React.ReactNode; o: Ouverture }) {
+// Every day an event covers; the end of an all-day event is the morning after
+export function joursDe(a: AgendaItem): string[] {
+  const d = new Date(a.start), f = a.end ? new Date(a.end) : d, out = [cle(d)];
+  for (let j = addDays(new Date(d.getFullYear(), d.getMonth(), d.getDate()), 1); j < f && out.length < 60; j = addDays(j, 1)) out.push(cle(j));
+  return out;
+}
+const JOURS_LUS = 45;
+
+export default function Agenda({ google, lu, onAjoute, chantiers, relances, onRappel, today, pied, o }: { google: AgendaItem[]; lu: 'oui' | 'chargement' | 'non'; onAjoute: (a: AgendaItem) => void; chantiers: Chantier[]; relances: Relance[]; onRappel: (titre: string, date: string) => Promise<unknown>; today: string; pied: React.ReactNode; o: Ouverture }) {
   const [mois, setMois] = useState(() => startOfMonth(new Date(`${today}T12:00`))), [choisi, setChoisi] = useState(today), [form, setForm] = useState(false);
   const actifs = useMemo(() => chantiers.filter(c => c.status === 'confirme' && getEffectiveEtat(c) !== 'termine').sort((a, b) => a.dateDebut.localeCompare(b.dateDebut)), [chantiers]);
   const evts = useMemo<Evt[]>(() => ([
-    ...google.map(a => { const d = new Date(a.start), h = format(d, 'HH:mm'); return { titre: a.title, debut: cle(d), genre: 'google' as const, heure: h === '00:00' ? undefined : h }; }),
+    ...google.flatMap(a => { const h = format(new Date(a.start), 'HH:mm'), js = joursDe(a); return js.map((debut, i) => ({ titre: js.length > 1 ? `${a.title} (${i + 1} sur ${js.length})` : a.title, debut, genre: 'google' as const, heure: h === '00:00' || i > 0 ? undefined : h })); }),
     ...actifs.flatMap(c => [{ titre: `Début : ${c.nom}`, debut: c.dateDebut, genre: 'chantier' as const, href: `#planning/${c.id}` }, ...(c.dateFin !== c.dateDebut ? [{ titre: `Fin prévue : ${c.nom}`, debut: c.dateFin, genre: 'chantier' as const, href: `#planning/${c.id}` }] : [])]),
     ...relances.filter(r => r.statut !== 'fait' && r.dateRappel).map(r => ({ titre: `Rappeler ${r.client} : ${r.sujet}`, debut: r.dateRappel!, genre: 'rappel' as const, href: '#gestion/relances' })),
   ] as Evt[]).sort((a, b) => a.debut.localeCompare(b.debut) || (a.heure ?? '').localeCompare(b.heure ?? '')), [google, actifs, relances]);
@@ -65,7 +76,7 @@ export default function Agenda({ google, onAjoute, chantiers, relances, onRappel
   const ligne = (e: Evt, i: number) => { const x = <><span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${POINT[e.genre]}`} /><span className={`w-14 tabular-nums ${MUTED}`}>{e.heure ?? 'Journée'}</span><span className="flex-1 min-w-0">{e.titre}</span></>; return <li key={i}>{e.href ? <a href={e.href} className="flex items-center gap-3 py-2 text-sm hover:underline">{x}</a> : <p className="flex items-center gap-3 py-2 text-sm">{x}</p>}</li>; };
   return (
     <Carte id="agenda" title="Agenda" icon={CalendarDays} tone="red" o={{ ...o, ouvrir: x => { if (!x) setForm(false); o.ouvrir(x); } }} large action={<Rond icon={Plus} label="Ajouter un rendez-vous" onClick={ajouter} />} detail={<>
-      {form ? <Formulaire key={choisi} date={choisi} chantiers={actifs} onAjoute={onAjoute} onRappel={onRappel} onFermer={() => setForm(false)} /> : <Button kind="primary" icon={Plus} className="mb-4" onClick={() => setForm(true)}>Rendez-vous</Button>}
+      {form ? <Formulaire date={choisi} chantiers={actifs} onAjoute={onAjoute} onRappel={onRappel} onFermer={() => setForm(false)} /> : <Button kind="primary" icon={Plus} className="mb-4" onClick={() => setForm(true)}>Rendez-vous</Button>}
       <div className="grid md:grid-cols-[1.15fr_1fr] gap-6 items-start">
         <div>
           <div className="flex items-center justify-between mb-2"><h3 className="text-lg font-bold capitalize">{format(mois, 'MMMM yyyy', { locale: fr })}</h3><span className="flex gap-1.5"><Rond icon={ChevronLeft} label="Mois précédent" onClick={() => setMois(m => startOfMonth(addDays(m, -1)))} /><Rond icon={ChevronRight} label="Mois suivant" onClick={() => setMois(m => startOfMonth(addDays(m, 32)))} /></span></div>
@@ -78,14 +89,14 @@ export default function Agenda({ google, onAjoute, chantiers, relances, onRappel
         <div>
           <h3 className="font-bold text-[15px]">{jour(choisi, today)}</h3>
           {surPlace.length > 0 && <p className="text-[13px] mt-1">{surPlace.map(c => <Pill key={c.id} tone="green">{c.nom}</Pill>)}</p>}
-          {duJour.length ? <ul className="divide-y divide-black/[0.07]">{duJour.map(ligne)}</ul> : <p className={`text-sm ${MUTED} py-2`}>{surPlace.length ? 'Rien d\'autre ce jour-là.' : 'Journée libre.'}</p>}
+          {duJour.length ? <ul className="divide-y divide-black/[0.07]">{duJour.map(ligne)}</ul> : <p className={`text-sm ${MUTED} py-2`}>{lu === 'non' ? 'Google Agenda n\'a pas pu être lu : rien d\'autre n\'est connu ici.' : choisi > plusJours(today, JOURS_LUS) ? `Google Agenda n'est lu que ${JOURS_LUS} jours à l'avance.` : surPlace.length ? 'Rien d\'autre ce jour-là.' : 'Journée libre.'}</p>}
           <h3 className="font-bold text-[15px] mt-5">Les 14 jours à venir</h3>
           {suite.length ? <ul>{suite.map((e, i) => <li key={i}>{(i === 0 || suite[i - 1].debut !== e.debut) && <p className={`text-xs font-semibold mt-2 ${MUTED}`}>{jour(e.debut, today)}</p>}<ul>{ligne(e, i)}</ul></li>)}</ul> : <Vide>Rien de prévu.</Vide>}{pied}
         </div>
       </div>
     </>}>
       <div className="grid grid-cols-7 text-center mb-2">{semaine.map(d => { const es = evts.filter(e => e.debut === d), x = new Date(`${d}T12:00`), ch = actifs.some(c => c.dateDebut <= d && c.dateFin >= d); return <button key={d} type="button" onClick={() => { setChoisi(d); setMois(startOfMonth(x)); o.ouvrir('agenda'); }} aria-label={format(x, 'EEEE d MMMM', { locale: fr })} className="rounded-lg py-0.5 hover:bg-black/[0.05]"><span className={`block text-[10px] font-semibold uppercase ${MUTED}`}>{format(x, 'EEEEE', { locale: fr })}</span><span className={`mx-auto w-7 h-7 rounded-full flex items-center justify-center text-[13px] font-semibold tabular-nums ${d === today ? 'bg-[#E0231C] text-white' : ch ? 'bg-[#34C759]/20' : ''}`}>{format(x, 'd')}</span><span className="flex justify-center gap-0.5 h-1.5 mt-0.5">{[...new Set(es.map(e => e.genre))].map(g => <span key={g} className={`w-1.5 h-1.5 rounded-full ${POINT[g]}`} />)}</span></button>; })}</div>
-      {suite.length === 0 ? <Vide>Rien de prévu dans les 14 jours</Vide> : suite.map((e, i) => <div key={i} className="flex gap-2 mb-1.5"><span className={`w-1 rounded-full flex-shrink-0 ${POINT[e.genre]}`} /><div className="min-w-0"><p className="text-[13px] font-medium truncate">{e.titre}</p><p className={`text-xs ${MUTED} truncate`}>{jour(e.debut, today)}{e.heure && `, ${e.heure}`}</p></div></div>)}
+      {suite.length === 0 ? <Vide>{lu === 'chargement' ? 'Lecture de Google Agenda…' : lu === 'non' ? 'Google Agenda non lu' : 'Rien de prévu dans les 14 jours'}</Vide> : suite.map((e, i) => <div key={i} className="flex gap-2 mb-1.5"><span className={`w-1 rounded-full flex-shrink-0 ${POINT[e.genre]}`} /><div className="min-w-0"><p className="text-[13px] font-medium truncate">{e.titre}</p><p className={`text-xs ${MUTED} truncate`}>{jour(e.debut, today)}{e.heure && `, ${e.heure}`}</p></div></div>)}
     </Carte>
   );
 }
