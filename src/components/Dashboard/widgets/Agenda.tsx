@@ -10,6 +10,7 @@ import { getEffectiveEtat } from '../../../lib/etat';
 import Segmented from '../../ui/Segmented';
 import { Button, Field, FIELD, MUTED, Pill, toast, toastError } from '../../ui/kit';
 import { Carte, Rond, Vide, type Ouverture } from './Carte';
+import LienCalendrier from './LienCalendrier';
 
 export interface Evt { titre: string; debut: string; genre: 'google' | 'chantier' | 'rappel'; heure?: string; lieu?: string; href?: string }
 const POINT = { google: 'bg-[#FF3B30]', chantier: 'bg-[#34C759]', rappel: 'bg-[#FF9500]' } as const;
@@ -91,7 +92,7 @@ export default function Agenda({ google, lu, onAjoute, chantiers, relances, onRa
           {surPlace.length > 0 && <p className="text-[13px] mt-1">{surPlace.map(c => <Pill key={c.id} tone="green">{c.nom}</Pill>)}</p>}
           {duJour.length ? <ul className="divide-y divide-black/[0.07]">{duJour.map(ligne)}</ul> : <p className={`text-sm ${MUTED} py-2`}>{lu === 'non' ? 'Google Agenda n\'a pas pu être lu : rien d\'autre n\'est connu ici.' : choisi > plusJours(today, JOURS_LUS) ? `Google Agenda n'est lu que ${JOURS_LUS} jours à l'avance.` : surPlace.length ? 'Rien d\'autre ce jour-là.' : 'Journée libre.'}</p>}
           <h3 className="font-bold text-[15px] mt-5">Les 14 jours à venir</h3>
-          {suite.length ? <ul>{suite.map((e, i) => <li key={i}>{(i === 0 || suite[i - 1].debut !== e.debut) && <p className={`text-xs font-semibold mt-2 ${MUTED}`}>{jour(e.debut, today)}</p>}<ul>{ligne(e, i)}</ul></li>)}</ul> : <Vide>Rien de prévu.</Vide>}{pied}
+          {suite.length ? <ul>{suite.map((e, i) => <li key={i}>{(i === 0 || suite[i - 1].debut !== e.debut) && <p className={`text-xs font-semibold mt-2 ${MUTED}`}>{jour(e.debut, today)}</p>}<ul>{ligne(e, i)}</ul></li>)}</ul> : <Vide>Rien de prévu.</Vide>}{pied}<LienCalendrier />
         </div>
       </div>
     </>}>
