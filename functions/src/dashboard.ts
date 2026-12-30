@@ -3,6 +3,7 @@ import { defineSecret } from 'firebase-functions/params';
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
 import { parseIcs } from './ics';
+import { evenement, idAgenda } from './agenda';
 
 // Secrets: set once with `firebase functions:secrets:set <NAME>` (never in the code).
 const MAIL_USER = defineSecret('MAIL_USER');              // the patron's Gmail address
@@ -113,5 +114,34 @@ export const dashboardAgenda = onRequest(
       // The error text can contain the private address: keep it out of the answer and the logs
       res.status(503).json({ error: 'Agenda injoignable : vérifier AGENDA_ICS_URL' });
     }
+  },
+);
+
+// Adds one appointment to the patron's Google calendar. The patron must have shared that calendar, with the right
+// to make changes, with the account this function runs as. Nothing can be read, moved or deleted from here.
+const META = 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default';
+const meta = async (chemin: string) => {
+  const r = await fetch(`${META}/${chemin}`, { headers: { 'Metadata-Flavor': 'Google' } });
+  if (!r.ok) throw new Error(`metadata ${r.status}`);
+  return r.text();
+};
+export const agendaAjouter = onRequest(
+  { region: 'europe-west1', secrets: [AGENDA_ICS_URL, DASHBOARD_KEY], cors: [CORS_ORIGIN], timeoutSeconds: 30 },
+  async (req, res) => {
+    if (!authorized(req)) { res.status(403).json({ error: 'clé invalide' }); return; }
+    if (req.method !== 'POST') { res.status(405).json({ error: 'Méthode refusée' }); return; }
+    const ev = evenement(req.body ?? {});
+    if (typeof ev === 'string') { res.status(400).json({ error: ev }); return; }
+    const agenda = idAgenda(AGENDA_ICS_URL.value());
+    if (!agenda) { res.status(503).json({ error: "AGENDA_ICS_URL n'est pas une adresse Google Agenda" }); return; }
+    try {
+      const jeton = JSON.parse(await meta('token?scopes=https://www.googleapis.com/auth/calendar.events')).access_token as string;
+      const r = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(agenda)}/events`, { method: 'POST', headers: { Authorization: `Bearer ${jeton}`, 'Content-Type': 'application/json' }, body: JSON.stringify(ev) });
+      if (r.ok || r.status === 409) { res.json({ ok: true }); return; } // 409: already added by a first try
+      const t = await r.text();
+      console.error('agenda', r.status, t.match(/"reason":\s*"([^"]+)"/)?.[1]);
+      if (r.status === 403 || r.status === 404) { res.status(409).json({ error: 'Agenda pas encore partagé', reglage: /accessNotConfigured|SERVICE_DISABLED/.test(t) ? 'api' : 'partage', compte: await meta('email') }); return; }
+      res.status(502).json({ error: `Google Agenda a refusé (${r.status})` });
+    } catch (e) { console.error('agenda', e instanceof Error ? e.message : ''); res.status(503).json({ error: 'Google Agenda injoignable' }); }
   },
 );
