@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Calculator, DatabaseBackup, HardHat, Mail, Plus, ReceiptEuro, Search, StickyNote, Users, Wrench, type LucideIcon } from 'lucide-react';
+import { Calculator, CalendarPlus, CircleAlert, DatabaseBackup, HardHat, Mail, Plus, ReceiptEuro, Search, StickyNote, Users, Wrench, type LucideIcon } from 'lucide-react';
 import type { Chantier } from '../../types';
 import type { Materiel } from '../../types/materiel';
 import type { Client } from '../../lib/clients';
 import type { Chiffrage } from '../../lib/chiffrage';
 import type { MailItem } from '../../lib/dashboardApi';
 import { cleClient, nomClient } from '../../lib/clients';
+import type { Point } from '../../lib/plan';
 import { sauvegarder } from '../../lib/sauvegarde';
 import { Badge, MUTED, toast, toastError, type Tone } from '../ui/kit';
 import { APPS } from './tools';
@@ -14,7 +15,8 @@ import { APPS } from './tools';
 interface Resultat { id: string; titre: string; detail: string; icon: LucideIcon; tone: Tone; href?: string; action?: () => void }
 
 // One field for everything: tools, jobs, clients, machines, quotes, mails, notes. Cmd or Ctrl + K opens it.
-export default function Recherche({ chantiers, clients, materiel, chiffrages, mails, notes, today, onClose }: {
+export default function Recherche({ chantiers, clients, materiel, chiffrages, mails, notes, points, onWidget, today, onClose }: {
+  points: Point[]; onWidget: (id: string) => void;
   chantiers: Chantier[]; clients: Client[]; materiel: Materiel[]; chiffrages: Chiffrage[]; mails: MailItem[]; notes: { id: string; texte: string }[]; today: string; onClose: () => void;
 }) {
   const [q, setQ] = useState('');
@@ -25,6 +27,8 @@ export default function Recherche({ chantiers, clients, materiel, chiffrages, ma
     const ok = (t: string) => { const x = cleClient(t); return mots.every(m => x.includes(m)); };
     const outils: Resultat[] = [
       ...APPS.map(a => ({ id: a.href, titre: a.label, detail: 'Ouvrir', icon: a.icon, tone: a.tone, href: a.href, mots: a.mots })),
+      { id: 'rdv', titre: 'Ajouter un rendez-vous', detail: 'Dans ton agenda', icon: CalendarPlus, tone: 'red' as Tone, mots: 'agenda calendrier rdv nouveau', action: () => onWidget('agenda') },
+      { id: 'simu', titre: 'Simuler l\'année', detail: 'Jours, prix, chantiers', icon: Calculator, tone: 'brand' as Tone, href: '#plan/chiffres', mots: 'plan chiffres scenario tresorerie objectif' },
       { id: 'dev', titre: 'Devis après une visite', detail: 'Notes ou dictée', icon: Plus, tone: 'orange' as Tone, href: '#devis/visite', mots: 'chiffrer nouveau visite notes' },
       { id: 'site', titre: 'Demandes du site', detail: 'Pré-devis du simulateur', icon: Calculator, tone: 'orange' as Tone, href: '#devis/site', mots: 'simulateur estimation devis' },
       { id: 'sauv', titre: 'Sauvegarder les données', detail: "Télécharge une copie de tout sur cet appareil", icon: DatabaseBackup, tone: 'gray' as Tone, mots: 'export copie backup', action: () => { sauvegarder(today).then(n => toast(`${n} fiches sauvegardées`), () => toastError('Sauvegarde impossible. Vérifie la connexion.')); } },
@@ -32,6 +36,7 @@ export default function Recherche({ chantiers, clients, materiel, chiffrages, ma
     if (!mots.length) return outils;
     return [
       ...outils.slice(0, 3),
+      ...points.filter(p => ok(`${p.titre} ${p.detail} ${p.quoiFaire}`)).slice(0, 4).map(p => ({ id: `pt${p.id}`, titre: p.titre, detail: p.detail, icon: CircleAlert, tone: 'red' as Tone, action: () => onWidget('actions') })),
       ...clients.filter(c => ok(`${c.nom} ${c.fiche?.contact ?? ''} ${c.fiche?.tel ?? ''}`)).slice(0, 5).map(c => ({ id: `cl${c.cle}`, titre: c.nom, detail: `Client, ${c.chantiers.length} chantier${c.chantiers.length > 1 ? 's' : ''}`, icon: Users, tone: 'purple' as Tone, href: `#clients/${encodeURIComponent(c.cle)}` })),
       ...chantiers.filter(c => ok(`${c.nom} ${nomClient(c) ?? ''} ${c.lieu ?? ''} ${c.adresse ?? ''}`)).sort((a, b) => b.dateDebut.localeCompare(a.dateDebut)).slice(0, 7).map(c => ({ id: `ch${c.id}`, titre: c.nom, detail: `Chantier du ${c.dateDebut.split('-').reverse().join('/')}`, icon: HardHat, tone: 'green' as Tone, href: `#planning/${c.id}` })),
       ...chantiers.filter(c => c.facturation?.factures?.some(f => f.numero && ok(f.numero))).map(c => ({ id: `fa${c.id}`, titre: c.nom, detail: 'Facture', icon: ReceiptEuro, tone: 'indigo' as Tone, href: '#factures' })),
@@ -40,7 +45,7 @@ export default function Recherche({ chantiers, clients, materiel, chiffrages, ma
       ...mails.filter(m => ok(`${m.from} ${m.subject}`)).slice(0, 4).map((m, k) => ({ id: `m${m.uid ?? k}`, titre: m.subject, detail: `Mail de ${m.from}`, icon: Mail, tone: 'teal' as Tone, href: '#gestion' })),
       ...notes.filter(n => ok(n.texte)).slice(0, 3).map(n => ({ id: `n${n.id}`, titre: n.texte.slice(0, 80), detail: 'Note', icon: StickyNote, tone: 'yellow' as Tone })),
     ];
-  }, [q, chantiers, clients, materiel, chiffrages, mails, notes, today]);
+  }, [q, chantiers, clients, materiel, chiffrages, mails, notes, points, onWidget, today]);
   const sel = Math.min(i, Math.max(0, resultats.length - 1));
   useEffect(() => { liste.current?.children[sel]?.scrollIntoView({ block: 'nearest' }); }, [sel]);
   const ouvrir = (r?: Resultat) => { if (!r) return; onClose(); if (r.action) r.action(); else if (r.href) location.hash = r.href.slice(1); };

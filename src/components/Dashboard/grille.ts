@@ -20,19 +20,20 @@ const DEFAULT_LAYOUT: Layout[] = [
   { i: 'compta', x: 17, y: 8, w: 7, h: 8, minW: 5, minH: 5 },
   { i: 'meteo', x: 17, y: 16, w: 7, h: 8, minW: 5, minH: 4 },
   // Second band, a scroll below
-  { i: 'live', x: 0, y: 24, w: 8, h: 8, minW: 4, minH: 4 },
-  { i: 'materiel', x: 8, y: 24, w: 8, h: 8, minW: 4, minH: 4 },
-  { i: 'reseaux', x: 16, y: 24, w: 8, h: 8, minW: 4, minH: 4 },
+  { i: 'live', x: 0, y: 24, w: 5, h: 8, minW: 4, minH: 4 },
+  { i: 'marches', x: 5, y: 24, w: 9, h: 8, minW: 5, minH: 4 },
+  { i: 'materiel', x: 14, y: 24, w: 5, h: 8, minW: 4, minH: 4 },
+  { i: 'reseaux', x: 19, y: 24, w: 5, h: 8, minW: 4, minH: 4 },
 ];
 
 // Bump when the grid resolution changes so older saved arrangements do not override the new defaults
-const LAYOUT_VERSION = 7;
+const LAYOUT_VERSION = 8;
 export type LayoutMode = 'libre' | 'pousser';
 
 // Phone: full-width tiles, the most useful first
 const PHONE: [string, number, number][] = [
   ['actions', 24, 13], ['cap', 24, 9], ['agenda', 24, 9], ['chantiers', 24, 9], ['meteo', 24, 7], ['compta', 24, 9],
-  ['mails', 24, 9], ['notes', 24, 8], ['live', 24, 6], ['materiel', 24, 7], ['reseaux', 24, 7],
+  ['mails', 24, 9], ['notes', 24, 8], ['marches', 24, 9], ['live', 24, 6], ['materiel', 24, 7], ['reseaux', 24, 7],
 ];
 export const PHONE_LAYOUT: Layout[] = (() => {
   let x = 0, y = 0;

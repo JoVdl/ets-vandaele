@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, ChevronDown, HardHat, Navigation, Phone, Play, Radio, SquareCheckBig, TriangleAlert } from 'lucide-react';
+import { Check, ChevronDown, Copy, HardHat, Mail, Navigation, Phone, Play, Radio, SquareCheckBig, TriangleAlert } from 'lucide-react';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { deleteField, doc, setDoc } from 'firebase/firestore';
@@ -13,7 +13,10 @@ import { ecartJours } from '../../../lib/factures';
 import { getEffectiveEtat } from '../../../lib/etat';
 import { controles, kmDepot, pret } from '../../../lib/preparation';
 import { useCollection } from '../../../hooks/useCollection';
-import { attempt, Button, ConfirmButton, eur, MUTED, Pill } from '../../ui/kit';
+import { clientsAPrevenir, textePlanning, type ClientPlanning } from '../../../lib/planningClient';
+import { mailto } from '../../../lib/print';
+import Segmented from '../../ui/Segmented';
+import { attempt, Button, ConfirmButton, eur, MUTED, Pill, toast, toastError } from '../../ui/kit';
 import { Carte, Vide, type Ouverture } from './Carte';
 
 export interface LigneChantier { c: Chantier; heures: number; aFacturer: number; fin: EndEstimate | null; pct: number | null }
@@ -24,6 +27,24 @@ function Anneau({ pct, tone = '#34C759', taille = 40 }: { pct: number; tone?: st
   return <svg width={taille} height={taille} viewBox="0 0 44 44" className="flex-shrink-0 -rotate-90" role="img" aria-label={`${Math.round(v)} %`}><circle cx="22" cy="22" r={r} fill="none" stroke="rgba(0,0,0,.08)" strokeWidth="5" /><circle cx="22" cy="22" r={r} fill="none" stroke={tone} strokeWidth="5" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - v / 100)} className="transition-[stroke-dashoffset] duration-700" /><text x="22" y="22" dominantBaseline="central" textAnchor="middle" fill="#1C1C1E" fontSize="11" fontWeight="600" transform="rotate(90 22 22)">{Math.round(v)}</text></svg>;
 }
 const quand = (n: number) => (n < 0 ? `prévu depuis ${-n} j` : n === 0 ? 'aujourd\'hui' : n === 1 ? 'demain' : `dans ${n} jours`);
+
+// The message a client expects: its dates, with a fallback for each
+function PlanningClient({ clients, fiches, today }: { clients: ClientPlanning[]; fiches: FicheClient[]; today: string }) {
+  const [nom, setNom] = useState<string | null>(null), [delai, setDelai] = useState(7), [texte, setTexte] = useState('');
+  const p = clients.find(c => c.nom === nom), choisir = (c: ClientPlanning, d = delai) => { setNom(c.nom); setDelai(d); setTexte(textePlanning(c, d, today)); };
+  const mail = p && fiches.find(f => cleClient(f.nom) === cleClient(p.nom))?.email;
+  return (
+    <div className="mt-6"><h3 className="font-bold text-[15px]">Envoyer son planning à un client</h3><p className={`text-[13px] ${MUTED} mb-2`}>Le message est écrit pour toi, avec une date de repli par chantier.</p>
+      <div className="flex flex-wrap gap-2">{clients.slice(0, 8).map(c => <Button key={c.nom} className={c.nom === nom ? '!bg-[#2B6B4E] !text-white' : ''} onClick={() => (c.nom === nom ? setNom(null) : choisir(c))}>{c.nom} ({c.chantiers.length})</Button>)}</div>
+      {p && <div className="mt-3 rounded-2xl bg-black/[0.04] p-3.5">
+        <div className="flex flex-wrap items-center gap-2 mb-2.5 text-[13px]">Repli après la fin prévue :<Segmented light value={String(delai)} onChange={v => choisir(p, Number(v))} options={[{ value: '7', label: '1 semaine' }, { value: '14', label: '2 semaines' }, { value: '21', label: '3 semaines' }]} /></div>
+        <textarea value={texte} onChange={e => setTexte(e.target.value)} rows={12} aria-label="Message au client" className="w-full rounded-xl bg-white/90 p-3 text-base sm:text-sm leading-relaxed outline-none focus:ring-2 focus:ring-[#0A6CFF]/40" />
+        <div className="flex flex-wrap gap-2 mt-2.5"><a href={mailto(mail, 'Planning de vos chantiers', texte)} className="inline-flex items-center gap-1.5 rounded-full bg-[#0A6CFF] text-white px-4 py-2 text-sm font-semibold"><Mail size={15} />Ouvrir le mail</a><Button icon={Copy} onClick={() => navigator.clipboard.writeText(texte).then(() => toast('Message copié'), () => toastError('Copie refusée par le navigateur'))}>Copier</Button></div>
+        {!mail && <p className={`text-xs ${MUTED} mt-2`}>Ajoute son adresse dans Clients pour qu'elle se remplisse toute seule.</p>}
+      </div>}
+    </div>
+  );
+}
 
 export default function ChantiersPrets({ enCours, chantiers, materiel, fiches, today, onMaj, o }: { enCours: LigneChantier[]; chantiers: Chantier[]; materiel: Materiel[]; fiches: FicheClient[]; today: string; onMaj: (id: string, p: Partial<Chantier>) => Promise<void>; o: Ouverture }) {
   const { items: prepas } = useCollection<Prepa>('preparations'), [deplie, setDeplie] = useState<string | null>(null);
@@ -49,6 +70,7 @@ export default function ChantiersPrets({ enCours, chantiers, materiel, fiches, t
             <div className="flex flex-wrap gap-2 mt-2">{outils(c)}<a href={`#planning/${c.id}`} className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.06] px-4 py-2 text-sm font-semibold"><SquareCheckBig size={15} />Fiche</a>{dans <= 1 && <Button icon={Play} onClick={() => attempt(() => onMaj(c.id, { etat: 'en_cours' }), 'Chantier démarré')}>Démarrer</Button>}</div>
           </div>}
         </li>); })}</ul>}
+      <PlanningClient clients={clientsAPrevenir(chantiers)} fiches={fiches} today={today} />
     </>}>
       {enCours.length > 0 && <ul className="mb-1">{enCours.map(l => <li key={l.c.id} className="flex items-center gap-3 py-1.5"><Anneau pct={l.pct ?? 0} /><div className="flex-1 min-w-0"><p className="text-[15px] font-semibold tracking-tight truncate">{l.c.nom}</p><p className={`text-xs ${MUTED} tabular-nums truncate`}>{Math.round(l.heures)} h{l.c.dureeEstimeeH ? ` sur ${l.c.dureeEstimeeH}` : ''}{l.fin ? `, fin vers le ${format(l.fin.date, 'd MMM', { locale: fr })}` : ''}</p></div></li>)}</ul>}
       {venir.length === 0 && !enCours.length && <Vide>Aucun chantier prévu</Vide>}

@@ -2,7 +2,7 @@ import { collection, getDocs } from 'firebase/firestore';
 import { db } from './firebase';
 import { download } from './print';
 
-const COLLECTIONS = ['chantiers', 'suivi_sessions', 'suivi_gasoil', 'chantier_params', 'materiel', 'clients', 'chiffrages', 'heures', 'relances', 'notes', 'posts', 'reseaux'];
+const COLLECTIONS = ['chantiers', 'suivi_sessions', 'suivi_gasoil', 'chantier_params', 'materiel', 'clients', 'chiffrages', 'heures', 'relances', 'notes', 'posts', 'reseaux', 'preparations', 'coffre'];
 
 // Copy of all the data in one file on this device. The PIN codes (config) are left out.
 export async function sauvegarder(today: string): Promise<number> {

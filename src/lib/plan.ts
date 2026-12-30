@@ -44,8 +44,9 @@ export interface Reglages { fixes?: number; prixJour?: number; jours?: number; s
 export interface Suivi {
   faits: Record<string, string>; reports: Record<string, string>; reglages: Reglages; perso: Etape[]; essais: Essai[];
   contacts: Record<string, { le: string; etat: 'contacte' | 'interesse' | 'non'; note?: string }>; vendredis: Record<string, string[]>; mois: Record<string, { encaisse?: number; jours?: number; note?: string }>;
+  marches: Record<string, { etat: 'etudier' | 'repondu' | 'ecarte'; le: string; objet: string; acheteur: string; limite: string; url: string }>;
 }
-export const SUIVI_VIDE: Suivi = { faits: {}, reports: {}, reglages: {}, perso: [], essais: [], contacts: {}, vendredis: {}, mois: {} };
+export const SUIVI_VIDE: Suivi = { faits: {}, reports: {}, reglages: {}, perso: [], essais: [], contacts: {}, vendredis: {}, mois: {}, marches: {} };
 export const suiviDe = (s: Suivi | null): Suivi => ({ ...SUIVI_VIDE, ...(s ?? {}) });
 
 const TVA = 1.2;

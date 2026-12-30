@@ -30,6 +30,7 @@ import Recherche from './Recherche';
 import { APPS } from './tools';
 import ATraiter from './widgets/ATraiter';
 import Agenda from './widgets/Agenda';
+import AppelsOffres from './widgets/AppelsOffres';
 import Argent from './widgets/Argent';
 import CapAnnee from './widgets/CapAnnee';
 import ChantiersPrets from './widgets/ChantiersPrets';
@@ -139,6 +140,12 @@ export default function Dashboard() {
   const clients = useMemo(() => regrouper(chantiers, fiches, factures, today), [chantiers, fiches, factures, today]);
   const contexte = useMemo(() => ({ chantiers, clients, materiel, today }), [chantiers, clients, materiel, today]);
 
+  // The day in one line, under the greeting
+  const resume = useMemo(() => {
+    const u = veille.points.filter(p => p.urgence === 0).length + actions.filter(a => a.urgence === 0).length, depart = chantiers.filter(c => c.status === 'confirme' && c.dateDebut > today && getEffectiveEtat(c) === 'a_venir').sort((a, b) => a.dateDebut.localeCompare(b.dateDebut))[0];
+    const rdv = feeds.agenda.filter(a => format(new Date(a.start), 'yyyy-MM-dd') === today).length;
+    return [u && `${u} chose${u > 1 ? 's' : ''} pressée${u > 1 ? 's' : ''}`, rdv && `${rdv} rendez-vous aujourd'hui`, depart && `prochain départ ${format(new Date(`${depart.dateDebut}T12:00`), 'EEEE d', { locale: fr })} : ${depart.nom}`].filter(Boolean).join(', ');
+  }, [veille.points, actions, chantiers, feeds.agenda, today]);
   const [editing, setEditing] = useState(false);
   const [ouvert, ouvrir] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -164,7 +171,7 @@ export default function Dashboard() {
       <header className="px-5 sm:px-8 pt-5 pb-3 flex-shrink-0 flex flex-wrap items-center gap-3">
         <div className="flex-1 min-w-0">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">{greeting()}</h1>
-          <p className="text-[#40504A] text-sm">{cap(format(new Date(), 'EEEE d MMMM', { locale: fr }))}</p>
+          <p className="text-[#40504A] text-sm">{cap(format(new Date(), 'EEEE d MMMM', { locale: fr }))}{resume && <span className="hidden sm:inline">. {resume}</span>}</p>
         </div>
         {arranging && (
           <div className="flex items-center gap-2">
@@ -182,7 +189,7 @@ export default function Dashboard() {
       </header>
 
       <div ref={scroller} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-4 sm:px-8 pt-1 pb-28">
-        {narrow && <nav aria-label="Autres outils" className="grid grid-cols-5 gap-1 mb-4 mt-1">{APPS.slice(4).map(a => <AppIcon key={a.href} a={a} />)}</nav>}
+        {narrow && <nav aria-label="Autres outils" className="grid grid-cols-6 mb-4 mt-1">{APPS.slice(4).map(a => <AppIcon key={a.href} a={a} taille={44} />)}</nav>}
         <GridLayout className="dash-grid" layout={narrow ? PHONE_LAYOUT : layout} cols={COLS} rowHeight={rowHeight} margin={[GAP, GAP]} containerPadding={[0, 0]}
           isDraggable={arranging} isResizable={arranging} preventCollision={false}
           compactType={!narrow && layoutMode === 'pousser' ? 'vertical' : null}
@@ -197,6 +204,7 @@ export default function Dashboard() {
           <div key="notes"><NotesRapides notes={notes} ctx={contexte} o={o} /></div>
           <div key="meteo"><MeteoTravail chantiers={chantiers} today={today} o={o} /></div>
           <div key="live"><Direct live={liveSessions} today={today} o={o} /></div>
+          <div key="marches"><AppelsOffres o={o} /></div>
           <div key="materiel"><ParcMateriel materiel={materiel} chantiers={chantiers} today={today} onMaj={majMateriel} o={o} /></div>
           <div key="reseaux"><Reseaux posts={posts} chantiers={chantiers} today={today} o={o} /></div>
         </GridLayout>
@@ -205,7 +213,7 @@ export default function Dashboard() {
       <nav aria-label="Outils" className="ui-dock absolute left-1/2 -translate-x-1/2 bottom-[max(14px,env(safe-area-inset-bottom))] flex gap-4 px-4 pt-2.5 pb-2 rounded-[26px]">
         {(narrow ? APPS.slice(0, 4) : APPS).map(a => <AppIcon key={a.href} a={a} />)}
       </nav>
-      {recherche && <Recherche chantiers={chantiers} clients={clients} materiel={materiel} chiffrages={chiffrages} mails={feeds.mails ?? []} notes={notes.items} today={today} onClose={() => setRecherche(false)} />}
+      {recherche && <Recherche chantiers={chantiers} clients={clients} materiel={materiel} chiffrages={chiffrages} mails={feeds.mails ?? []} notes={notes.items} points={veille.points} onWidget={ouvrir} today={today} onClose={() => setRecherche(false)} />}
     </div>
   );
 }
