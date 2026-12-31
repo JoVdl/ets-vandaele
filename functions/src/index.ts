@@ -108,3 +108,4 @@ export { connexion, agendaChantiers } from './acces';
 // Metricool function is kept in metricool.ts and re-exported once METRICOOL_TOKEN exists (deploy needs the secret).
 // export { metricoolSchedule } from './metricool';
 export { dossier } from './dossier';
+export { henrri } from './henrri';

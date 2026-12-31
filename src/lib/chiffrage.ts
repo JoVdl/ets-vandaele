@@ -2,6 +2,8 @@
 export type Methode = 'volume' | 'surface' | 'lineaire' | 'temps';
 export type StatutChiffrage = 'brouillon' | 'envoye' | 'accepte' | 'refuse';
 
+// A pond outline or a length of bank, traced on the map
+export interface Mesure { t: 'surface' | 'ligne'; p: { lat: number; lng: number }[] }
 export interface LigneFixe { id: string; libelle: string; montantHT: number }
 // Itemised quote: each line sold to the client, with what it costs underneath (internal)
 export interface LignePoste { id: string; genre: 'main' | 'carburant' | 'materiau' | 'transport' | 'traitement' | 'autre'; libelle: string; unite: string; quantite: number; prixHT?: number }
@@ -22,6 +24,10 @@ export interface Chiffrage {
   numero?: string;              // quote number in Henrri
   chantierId?: string;
   note?: string;
+  email?: string; tel?: string; profil?: string; lat?: number; lng?: number;
+  mesures?: Mesure[];           // drawn on the aerial view
+  henrri?: { id: number; le: string }; // draft created there
+  relances?: string[];          // yyyy-MM-dd
   // quantity
   methode: Methode;
   surfaceM2?: number; epaisseurM?: number; lineaireM?: number; joursDirects?: number;

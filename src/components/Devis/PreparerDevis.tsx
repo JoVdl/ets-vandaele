@@ -1,16 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Calculator, ClipboardPen, Globe, LogOut, MapPin, RefreshCw, TriangleAlert, Mic } from 'lucide-react';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import type { User } from 'firebase/auth';
 import { useChiffrages } from '../../hooks/useMetier';
-import { ACCES, BERGES, BROUILLON, construire, COUPE, depuisSimulateur, lireVisite, PROFILS, TRAVAUX, VASE, versChiffrage, VISITE_VIDE, type Couts, type Tarifs, type Travail, type Visite } from '../../lib/devisAuto';
-import { calculer, totalPoste } from '../../lib/chiffrage';
+import { ACCES, BERGES, BROUILLON, construire, SAISIE, COUPE, depuisSimulateur, lireVisite, PROFILS, TRAVAUX, VASE, versChiffrage, VISITE_VIDE, type Couts, type Tarifs, type Travail, type Visite } from '../../lib/devisAuto';
+import { calculer, totalPoste, type Mesure } from '../../lib/chiffrage';
 import { geocode } from '../../lib/geocoder';
 import type { Demande } from '../../lib/siteVitrine';
 import Segmented from '../ui/Segmented';
 import { attempt, Button, Empty, eur, Field, FIELD, MUTED, num, NumInput, Page, Pill, Section, toastError } from '../ui/kit';
 
+const MesureCarte = lazy(() => import('./MesureCarte')), mesurer = () => import('./MesureCarte');
 const site = () => import('../../lib/siteVitrine'); // loaded only when a quote is prepared
 const opts = <T extends string>(o: Record<T, string>) => (Object.keys(o) as T[]).map(value => ({ value, label: o[value] }));
 
@@ -21,8 +22,8 @@ export default function PreparerDevis({ source }: { source: 'visite' | 'site' })
   const [demande, setDemande] = useState<Visite | null>(null);
   useEffect(() => { site().then(m => m.lireTarifs()).then(setTarifs).catch(() => setErr(true)); }, []);
   return (
-    <Page wide title={source === 'site' ? 'Demandes du site' : 'Visite de chantier'} subtitle={source === 'site' ? 'Reprendre un pré-devis du simulateur' : 'Tes notes deviennent un devis détaillé'} icon={source === 'site' ? Globe : ClipboardPen} tone="orange" retour="#devis"
-      toolbar={<Segmented light value={source} onChange={v => { setDemande(null); location.hash = `devis/${v}`; }} options={[{ value: 'visite', label: 'Notes de visite' }, { value: 'site', label: 'Demandes du site' }]} />}>
+    <Page wide title={source === 'site' ? 'Demandes du site' : 'Nouveau devis'} subtitle={source === 'site' ? 'Reprendre un pré-devis du simulateur' : 'Mesure, dicte, le prix se calcule'} icon={source === 'site' ? Globe : ClipboardPen} tone="orange" retour="#devis"
+      toolbar={<Segmented light value={source} onChange={v => { setDemande(null); location.hash = `devis/${v}`; }} options={[{ value: 'visite', label: 'Nouveau devis' }, { value: 'site', label: 'Demandes du site' }]} />}>
       {err && <Section><p className="text-sm text-[#A80016]">La grille de prix du site n'a pas pu être lue. Vérifie la connexion, puis recharge la page.</p></Section>}
       {tarifs && !tarifs.frais && <Section><p className="text-sm text-[#854700]">Hors connexion : calcul avec la dernière grille de prix connue.</p></Section>}
       {source === 'site' && !demande ? <Demandes onChoisir={setDemande} /> : <Formulaire key={demande ? 'site' : 'visite'} initial={demande} tarifs={tarifs?.tarifs ?? null} onRetour={demande ? () => setDemande(null) : undefined} />}
@@ -81,7 +82,8 @@ function Formulaire({ initial, tarifs, onRetour }: { initial: Visite | null; tar
   const last = useMemo(() => [...items].sort((a, b) => b.majLe.localeCompare(a.majLe))[0], [items]);
   const [texte, setTexte] = useState(() => { if (initial) return initial.note ?? ''; try { return localStorage.getItem(BROUILLON) ?? ''; } catch { return ''; } });
   // What the patron changes by hand always wins over what is read in the notes
-  const [main, setMain] = useState<Partial<Visite>>(initial ?? {});
+  const [main, setMain] = useState<Partial<Visite>>(() => { if (initial) return initial; try { return JSON.parse(localStorage.getItem(SAISIE) ?? '{}'); } catch { return {}; } });
+  const [tour, setTour] = useState(0); // a new map only when everything starts again
   const [niveau, setNiveau] = useState<'0' | '0.5' | '1'>('0.5');
   const [mesCouts, setMesCouts] = useState<Partial<Couts>>({});
   const [busy, setBusy] = useState(false);
@@ -93,7 +95,10 @@ function Formulaire({ initial, tarifs, onRetour }: { initial: Visite | null; tar
   const r = tarifs ? construire(v, tarifs, Number(niveau), couts) : null;
   const c = r && v.travaux.length ? versChiffrage(v, r, last, couts, tarifs?.temps?.heuresJour ?? 7) : null;
   const k = c && calculer({ ...c, id: '' });
-  const set = (x: Partial<Visite>) => setMain(m => ({ ...m, ...x }));
+  const set = (x: Partial<Visite>) => setMain(m => { const n = { ...m, ...x }; if (!initial) try { localStorage.setItem(SAISIE, JSON.stringify(n)); } catch { /* storage unavailable */ } return n; });
+  // Drawn on the map: the measures fill the form, which stays editable
+  const tracer = async (mesures: Mesure[]) => { const t = (await mesurer()).totaux(mesures), berge = t.ligneM || (v.travaux.includes('berges') ? t.perimetreM : 0); set({ mesures, ...(t.surfaceM2 ? { surfaceM2: t.surfaceM2 } : mesures.length ? {} : { surfaceM2: undefined }), ...(berge ? { lineaireM: berge } : {}), ...(t.lat != null ? { lat: t.lat, lng: t.lng } : {}) }); };
+  const recommencer = () => { setTour(n => n + 1); setTexte(''); setMain({}); try { localStorage.removeItem(BROUILLON); localStorage.removeItem(SAISIE); } catch { /* storage unavailable */ } };
   const noter = (t: string) => { setTexte(t); if (!initial) try { localStorage.setItem(BROUILLON, t); } catch { /* storage unavailable */ } };
   const localiser = async () => {
     if (!v.adresse?.trim()) return;
@@ -104,13 +109,16 @@ function Formulaire({ initial, tarifs, onRetour }: { initial: Visite | null; tar
     if (!c) return;
     setBusy(true);
     let id = '';
-    if (await attempt(async () => { id = await add(c); }, 'Devis créé, à relire')) { if (!initial) try { localStorage.removeItem(BROUILLON); } catch { /* storage unavailable */ } location.hash = `devis/${id}`; }
+    if (await attempt(async () => { id = await add(c); }, 'Devis créé, à relire')) { if (!initial) try { localStorage.removeItem(BROUILLON); localStorage.removeItem(SAISIE); } catch { /* storage unavailable */ } location.hash = `devis/${id}`; }
     setBusy(false);
   };
   const a = (t: Travail) => v.travaux.includes(t), curage = a('hydrocurage') || a('curage'), coupe = a('faucardage') || a('broyage-roseaux');
   return (
     <div className="grid lg:grid-cols-[1fr_380px] gap-4 items-start">
       <div className="space-y-4 min-w-0">
+        <Section title="Mesurer sur la vue aérienne" action={!initial && (texte.trim() || Object.keys(main).length > 0) ? <button className="text-[13px] font-semibold text-[#0A5BD6]" onClick={recommencer}>Tout recommencer</button> : undefined}>
+          <Suspense fallback={<p className={`text-sm ${MUTED} py-16 text-center`}>Ouverture de la carte…</p>}><MesureCarte key={tour} mesures={v.mesures ?? []} centre={v.lat != null && v.lng != null ? { lat: v.lat, lng: v.lng } : undefined} onChange={tracer} onLieu={g => set({ adresse: g.shortName || g.displayName, lat: g.lat, lng: g.lon })} /></Suspense>
+        </Section>
         <Section title="Tes notes" action={onRetour && <button className="text-[13px] font-semibold text-[#0A5BD6]" onClick={onRetour}>Autre demande</button>}>
           <textarea value={texte} onChange={e => noter(e.target.value)} rows={5} aria-label="Notes de visite" className={`${FIELD} leading-relaxed`} placeholder="Étang communal 60 x 40 m, 80 cm de vase, curage par aspiration. Accès par un chemin boueux, bassin possible dans le champ à 150 m." />
           {!initial && <p className={`text-xs ${MUTED} mt-2 flex gap-1.5`}><Mic size={14} className="flex-shrink-0" />Sur le téléphone, touche le micro du clavier pour dicter. Les notes restent sur l'appareil, même sans réseau.</p>}
@@ -119,6 +127,7 @@ function Formulaire({ initial, tarifs, onRetour }: { initial: Visite | null; tar
           <div className="flex flex-wrap gap-1.5 mb-4">{opts(TRAVAUX).map(t => <button key={t.value} type="button" aria-pressed={a(t.value)} onClick={() => set({ travaux: a(t.value) ? v.travaux.filter(x => x !== t.value) : [...v.travaux, t.value] })} className={`px-3 py-2 rounded-full text-sm font-medium ${a(t.value) ? 'bg-[#1C1C1E] text-white' : 'bg-black/[0.06] hover:bg-black/[0.1]'}`}>{t.label}</button>)}</div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <Field label="Client" className="col-span-2"><input className={FIELD} value={v.client ?? ''} onChange={e => set({ client: e.target.value })} /></Field>
+            <Field label="Mail du client" className="col-span-2"><input type="email" className={FIELD} value={v.email ?? ''} onChange={e => set({ email: e.target.value })} /></Field><Field label="Téléphone" className="col-span-2"><input type="tel" className={FIELD} value={v.tel ?? ''} onChange={e => set({ tel: e.target.value })} /></Field>
             <Field label="Adresse ou commune" className="col-span-2" hint={r?.km != null ? `${r.km} km de route depuis Tortefontaine` : undefined}><input className={FIELD} value={v.adresse ?? ''} onChange={e => set({ adresse: e.target.value, lat: undefined, lng: undefined })} onBlur={() => { if (v.lat == null) localiser(); }} /></Field>
             {a('berges') && v.travaux.length === 1 ? null : <Field label="Surface" suffix="m²"><NumInput value={v.surfaceM2} onChange={x => set({ surfaceM2: x })} /></Field>}
             {curage && <Field label="Épaisseur de vase" suffix="cm"><NumInput value={v.epaisseurCm} onChange={x => set({ epaisseurCm: x })} /></Field>}

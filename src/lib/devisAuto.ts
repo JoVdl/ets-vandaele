@@ -1,7 +1,7 @@
 // Site visit (typed notes or a request from the website simulator) → itemised quote, with the same price table
 // and the same formulas as the simulator of curagevandaele.fr. The table is read from the site, never written here.
 import type { ChantierType } from '../types';
-import type { Chiffrage, LignePoste, Poste } from './chiffrage';
+import type { Chiffrage, LignePoste, Mesure, Poste } from './chiffrage';
 import { cleClient } from './clients';
 import { quantitesDans } from './assistant';
 
@@ -25,15 +25,16 @@ export interface Visite {
   profil: Profil; travaux: Travail[];
   surfaceM2?: number; epaisseurCm?: number; lineaireM?: number; surfaceFaucM2?: number;
   acces: keyof typeof ACCES; vase: keyof typeof VASE; coupe: keyof typeof COUPE; berge: keyof typeof BERGES; densite: 'legere' | 'moyenne' | 'dense';
-  nbEtangs?: number; distanceM?: number;
+  nbEtangs?: number; distanceM?: number; mesures?: Mesure[];
 }
 export const VISITE_VIDE: Visite = { profil: 'particulier', travaux: [], acces: 'moyen', vase: 'terrain', coupe: 'place', berge: 'enrochement', densite: 'moyenne' };
 
 // Notes being written, kept on the device. A note or a mail can be sent here; what was already typed stays.
-export const BROUILLON = 'visite_brouillon';
+export const BROUILLON = 'visite_brouillon', SAISIE = 'visite_saisie';
 export function versVisite(texte: string): void {
   try {
     const deja = localStorage.getItem(BROUILLON)?.trim();
+    if (!deja) localStorage.removeItem(SAISIE); // another job: its measures must not come back
     if (!deja?.includes(texte)) localStorage.setItem(BROUILLON, deja ? `${texte}\n\n${deja}` : texte);
   } catch { /* storage unavailable */ }
   location.hash = 'devis/visite';
@@ -67,7 +68,7 @@ export function lireVisite(texte: string): Partial<Visite> {
     densite: a(/\b(dense|gros arbres|tres boise)\b/) ? 'dense' : a(/\b(leger|legere|jeunes|peu dense)\b/) ? 'legere' : undefined,
     profil: a(/\b(mairie|commune|communaute de communes|syndicat|departement|collectivite|smab)\b/) ? 'collectivite' : a(/\b(asa|association|aappma|federation|conservatoire|cen)\b/) ? 'association' : a(/\b(sarl|sas|earl|gaec|entreprise|societe|camping|golf|paysagiste)\b/) ? 'professionnel' : undefined,
     distanceM: dist ? n(dist) : undefined, nbEtangs: etangs ? Number(etangs) : undefined,
-    client: texte.match(/^\s*client\s*:\s*(.+)$/im)?.[1].trim(), adresse: texte.match(/^\s*(?:adresse|lieu|commune)\s*:\s*(.+)$/im)?.[1].trim(),
+    client: texte.match(/(?:^|[.;])\s*client\s*:\s*([^.;\n]+)/im)?.[1].trim(), adresse: texte.match(/^\s*(?:adresse|lieu|commune)\s*:\s*(.+)$/im)?.[1].trim(),
     tel: texte.match(/\b0[1-9](?:[\s.-]?\d{2}){4}\b/)?.[0], email: texte.match(/[\w.+-]+@[\w-]+\.[\w.-]+/)?.[0],
   };
 }
@@ -213,7 +214,7 @@ export function versChiffrage(v: Visite, r: Resultat, last: Chiffrage | undefine
   return {
     nom: v.nom || [v.travaux.map(t => TRAVAUX[t]).join(' et '), v.client].filter(Boolean).join(', '), client: v.client || undefined, type: v.travaux.includes('broyage-roseaux') && t0 === 'broyage-roseaux' && v.coupe !== 'place' ? 'broyage_chenillette_avec' : TYPE[t0],
     statut: 'brouillon', creeLe: now, majLe: now, methode: 'temps', heuresVendues: hJour, heuresReelles: last?.heuresReelles ?? 9, lignes: [], tvaPct: 20, facturation: 'forfait', imprevusPct: 0, personnes: couts.personnes, coutHeure: couts.coutHeure, carburantLh: couts.carburantLh, prixLitre: couts.prixLitre,
-    surfaceM2: v.surfaceM2, adresse: v.adresse, postes: r.postes, aVerifier: [...r.manque.map(m => `Il manque ${m}`), ...r.hypotheses],
+    surfaceM2: v.surfaceM2, adresse: v.adresse, email: v.email, tel: v.tel, profil: v.profil, lat: v.lat, lng: v.lng, mesures: v.mesures?.length ? v.mesures : undefined, postes: r.postes, aVerifier: [...r.manque.map(m => `Il manque ${m}`), ...r.hypotheses],
     note: [v.note, v.tel && `Tél. ${v.tel}`, v.email].filter(Boolean).join('\n') || undefined,
   };
 }

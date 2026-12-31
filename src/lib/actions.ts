@@ -59,7 +59,7 @@ export function aTraiter(s: Sources): ActionItem[] {
     const n = ecartJours(r.dateRappel, today);
     out.push({ id: `relance:${r.id}`, domaine: 'relance', urgence: n > 7 ? 0 : 1, href: '#gestion/relances', titre: `Rappeler ${r.client}`, detail: `${r.sujet}${n ? `, prévu il y a ${j(n)}` : ', prévu aujourd\'hui'}` });
   }
-  for (const c of s.chiffrages) if (c.statut === 'envoye' && c.envoyeLe && ecartJours(c.envoyeLe, today) >= 10) {
+  for (const c of s.chiffrages) if (c.statut === 'envoye' && c.envoyeLe && ecartJours(c.relances?.at(-1) ?? c.envoyeLe, today) >= 10) {
     out.push({ id: `devis:${c.id}`, domaine: 'devis', urgence: 2, href: `#devis/${c.id}`, montant: calculer(c).totalTTC, titre: `Devis sans réponse : ${c.nom}`, detail: `Envoyé il y a ${j(ecartJours(c.envoyeLe, today))}` });
   }
   for (const p of s.posts) if ((p.statut === 'programme' || p.statut === 'a_valider') && p.date && p.date <= today) {

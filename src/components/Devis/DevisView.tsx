@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Calculator, Plus, Copy, Printer, HardHat, Trash2, X, ChevronRight, TriangleAlert, Files, ListTree, ClipboardPen, Globe, type LucideIcon } from 'lucide-react';
+import { Calculator, Plus, Copy, Printer, HardHat, Trash2, X, ChevronRight, TriangleAlert, Files, ListTree, Globe, MapPinned, Send, ExternalLink, type LucideIcon } from 'lucide-react';
 import { useChantiers } from '../../hooks/useChantiers';
 import { useChiffrages, useClients, useSessionsDe, useToday } from '../../hooks/useMetier';
 import { calculer, coutPoste, noteDeCalcul, texteDevis, totalPoste, type Chiffrage, type Methode, type StatutChiffrage } from '../../lib/chiffrage';
@@ -7,13 +7,15 @@ import { CHANTIER_TYPES } from '../../lib/constants';
 import { chantierZones } from '../../lib/alignedVolumes';
 import { defaultParams } from '../../lib/machineParams';
 import { addWorkingDays } from '../../lib/workingDays';
-import { nomClient } from '../../lib/clients';
 import { esc, openPrint } from '../../lib/print';
 import type { Chantier, ChantierType } from '../../types';
 import PostesEditor from './PostesEditor';
 import PreparerDevis from './PreparerDevis';
+import SuiviDevis, { HENRRI_WEB, LienHenrri, useSuiviDevis } from './SuiviDevis';
+import { useHenrri } from '../../hooks/useHenrri';
+import { cleClient, nomClient } from '../../lib/clients';
 import Segmented from '../ui/Segmented';
-import { attempt, Badge, Button, ConfirmButton, Empty, eur, Field, FIELD, Kpi, MUTED, num, NumInput, Page, Pill, Section, toast, toastError } from '../ui/kit';
+import { attempt, Badge, Button, ConfirmButton, eur, Field, FIELD, MUTED, num, NumInput, Page, Section, toast, toastError } from '../ui/kit';
 
 const STATUTS: Record<StatutChiffrage, { label: string; tone: 'gray' | 'blue' | 'green' | 'red' }> = {
   brouillon: { label: 'Brouillon', tone: 'gray' }, envoye: { label: 'Envoyé', tone: 'blue' }, accepte: { label: 'Accepté', tone: 'green' }, refuse: { label: 'Refusé', tone: 'red' },
@@ -24,17 +26,16 @@ const METHODE_DU_TYPE: Partial<Record<ChantierType, Methode>> = {
 };
 
 export default function DevisView({ id }: { id?: string }) {
-  const { items, loaded, add, update, remove } = useChiffrages();
+  const { items, add, update, remove } = useChiffrages();
   const today = useToday();
   const open = items.find(c => c.id === id);
-  const [filtre, setFiltre] = useState<'tous' | StatutChiffrage>('tous');
   const tri = useMemo(() => [...items].sort((a, b) => b.majLe.localeCompare(a.majLe)), [items]);
 
   // A new estimate starts with the rates of the last one of the same kind, never with its quantities
   const nouveau = async (from?: Chiffrage) => {
     const now = new Date().toISOString(), last = tri[0];
     const base: Omit<Chiffrage, 'id'> = from
-      ? { ...from, nom: `${from.nom} (copie)`, statut: 'brouillon', creeLe: now, majLe: now, envoyeLe: undefined, numero: undefined, chantierId: undefined }
+      ? { ...from, nom: `${from.nom} (copie)`, statut: 'brouillon', creeLe: now, majLe: now, envoyeLe: undefined, numero: undefined, chantierId: undefined, henrri: undefined, relances: undefined }
       : {
         nom: '', type: last?.type ?? 'curage_aspiration', statut: 'brouillon', creeLe: now, majLe: now, methode: last?.methode ?? 'volume', imprevusPct: last?.imprevusPct ?? 10,
         heuresVendues: last?.heuresVendues ?? 7, heuresReelles: last?.heuresReelles ?? 9, prixJourHT: last?.prixJourHT, tvaPct: last?.tvaPct ?? 20, facturation: last?.facturation ?? 'prorata',
@@ -49,41 +50,18 @@ export default function DevisView({ id }: { id?: string }) {
   if (id && open) {
     return <Editeur key={open.id} initial={open} today={today} onSave={p => update(open.id, p)} onCopy={() => nouveau(open)} onDelete={async () => { if (await attempt(() => remove(open.id), 'Chiffrage supprimé')) location.hash = 'devis'; }} />;
   }
-  const vus = tri.filter(c => filtre === 'tous' || c.statut === filtre);
-  const envoyes = items.filter(c => c.statut === 'envoye'), gagnes = items.filter(c => c.statut === 'accepte'), perdus = items.filter(c => c.statut === 'refuse');
+  return <Liste onNouveau={() => nouveau()} />;
+}
+
+function Liste({ onNouveau }: { onNouveau: () => void }) {
+  const d = useSuiviDevis();
   return (
-    <Page title="Devis" subtitle="Chiffrer un chantier et garder le calcul" icon={Calculator} tone="orange" actions={<Button kind="soft" icon={Plus} onClick={() => nouveau()}>Vide</Button>}>
+    <Page title="Devis" subtitle="Mesurer, chiffrer, envoyer et suivre" icon={Calculator} tone="orange" actions={<Button kind="soft" icon={Plus} onClick={onNouveau}>Vide</Button>}>
       <div className="grid sm:grid-cols-2 gap-2.5">
-        <Entree href="#devis/visite" icon={ClipboardPen} titre="Après une visite" texte="Écris ou dicte tes notes, le devis se prépare avec ses sous-détails" />
+        <Entree href="#devis/visite" icon={MapPinned} titre="Nouveau devis" texte="Trace l'étang sur la vue aérienne, dicte tes notes : le prix se calcule" />
         <Entree href="#devis/site" icon={Globe} titre="Depuis le site" texte="Reprends un pré-devis rempli dans le simulateur" />
       </div>
-      {items.length > 0 && (
-        <div className="grid grid-cols-3 gap-2.5">
-          <Kpi label="En attente de réponse" value={eur(envoyes.reduce((a, c) => a + calculer(c).totalTTC, 0))} hint={`${envoyes.length} devis, TTC`} />
-          <Kpi label="Acceptés" value={eur(gagnes.reduce((a, c) => a + calculer(c).totalTTC, 0))} hint={`${gagnes.length} devis, TTC`} />
-          <Kpi label="Taux de réussite" value={gagnes.length + perdus.length ? `${Math.round((gagnes.length / (gagnes.length + perdus.length)) * 100)} %` : '—'} hint="acceptés sur répondus" />
-        </div>
-      )}
-      {items.length > 0 && <Segmented light value={filtre} onChange={setFiltre} options={[{ value: 'tous', label: 'Tous' }, ...(Object.keys(STATUTS) as StatutChiffrage[]).map(s => ({ value: s, label: STATUTS[s].label }))]} />}
-      <Section flush>
-        {!loaded ? <p className={`p-5 text-sm ${MUTED}`}>Chargement…</p> : vus.length === 0 ? (
-          <Empty icon={Calculator} title={items.length ? 'Aucun devis ici' : 'Ton premier chiffrage'} action={!items.length && <Button kind="primary" icon={Plus} onClick={() => { location.hash = 'devis/visite'; }}>Commencer</Button>}>
-            {!items.length && 'Pars de tes notes de visite : tu obtiens les postes, les journées, les heures, le prix et la marge. Le calcul reste attaché au chantier.'}
-          </Empty>
-        ) : (
-          <ul className="divide-y divide-black/[0.07]">
-            {vus.map(c => { const r = calculer(c); return (
-              <li key={c.id}><a href={`#devis/${c.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-white/60">
-                <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-[15px] truncate">{c.nom || 'Sans nom'}</p>
-                  <p className={`text-xs ${MUTED} truncate`}>{[c.client, CHANTIER_TYPES[c.type as ChantierType]?.label, r.jours ? `${num(r.jours, 1)} j, ${num(r.heures, 1)} h` : ''].filter(Boolean).join(' · ')}</p>
-                </div>
-                <Pill tone={STATUTS[c.statut].tone}>{STATUTS[c.statut].label}</Pill>
-                <p className="font-bold tabular-nums whitespace-nowrap">{eur(r.totalTTC)}</p><ChevronRight size={16} className="text-[#7B8580]" />
-              </a></li>); })}
-          </ul>
-        )}
-      </Section>
+      <SuiviDevis d={d} />
     </Page>
   );
 }
@@ -97,6 +75,7 @@ function Editeur({ initial, today, onSave, onCopy, onDelete }: { initial: Chiffr
   const [etat, setEtat] = useState<'ok' | 'attente' | 'erreur'>('ok');
   const { chantiers, addChantier, updateChantier } = useChantiers();
   const { items: fiches } = useClients();
+  const h = useHenrri(), [lien, setLien] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const dirty = useRef<Partial<Chiffrage>>({});
   const saveRef = useRef(onSave);
@@ -166,6 +145,11 @@ function Editeur({ initial, today, onSave, onCopy, onDelete }: { initial: Chiffr
   const statut = (s: StatutChiffrage) => {
     set({ statut: s, ...(s === 'envoye' && !c.envoyeLe ? { envoyeLe: today } : {}) });
     if (s === 'accepte' && chantierLie && chantierLie.status !== 'confirme') attempt(() => updateChantier(chantierLie.id, { status: 'confirme', devisSigne: true }), 'Chantier confirmé dans le planning');
+  };
+  const versHenrri = async () => {
+    await flush.current();
+    const x = await h.envoyer(c, fiches.find(f => c.client && cleClient(f.nom) === cleClient(c.client)));
+    if (x) set({ henrri: { id: x.id, le: new Date().toISOString() } });
   };
   const copier = async () => { try { await navigator.clipboard.writeText(texteDevis(c, r)); toast('Copié, à coller dans Henrri'); } catch { toastError('Copie refusée par le navigateur'); } };
   const sousTitre = [c.client, c.adresse, c.numero && `Devis ${c.numero}`].filter(Boolean).join(' · ');
@@ -261,6 +245,8 @@ function Editeur({ initial, today, onSave, onCopy, onDelete }: { initial: Chiffr
           <Section title="Suivi">
             <div className="grid grid-cols-2 gap-3">
               <Field label="Numéro Henrri"><input className={FIELD} value={c.numero ?? ''} onChange={e => set({ numero: e.target.value })} placeholder="D-2027-01" /></Field>
+              <Field label="Mail du client"><input type="email" className={FIELD} value={c.email ?? ''} onChange={e => set({ email: e.target.value })} /></Field>
+              <Field label="Téléphone"><input type="tel" className={FIELD} value={c.tel ?? ''} onChange={e => set({ tel: e.target.value })} /></Field>
               <Field label="Envoyé le"><input type="date" className={FIELD} value={c.envoyeLe ?? ''} onChange={e => set({ envoyeLe: e.target.value || undefined })} /></Field>
               <Field label="Ce que tu as convenu, ce dont tu veux te souvenir" className="col-span-2"><textarea className={`${FIELD} min-h-[80px]`} value={c.note ?? ''} onChange={e => set({ note: e.target.value })} /></Field>
             </div>
@@ -286,6 +272,13 @@ function Editeur({ initial, today, onSave, onCopy, onDelete }: { initial: Chiffr
               </div>
             )}
           </div>
+          <div className="ui-card rounded-[18px] p-4 text-sm">
+            <p className="font-semibold">{c.henrri ? 'Brouillon créé dans Henrri' : 'Envoyer dans Henrri'}</p>
+            <p className={`mt-1 ${MUTED}`}>{c.henrri ? `Le ${c.henrri.le.slice(0, 10).split('-').reverse().join('/')}. Relis-le et finalise-le là-bas : le numéro et l'accord reviendront ici tout seuls.` : h.etat?.relie === false ? 'Relie ton compte une seule fois, puis chaque devis part en un appui.' : 'Le client, les lignes et les prix sont créés en brouillon. Rien n\'est envoyé au client.'}</p>
+            <div className="flex flex-wrap gap-2 mt-3">{h.etat?.relie === false ? <Button kind="primary" onClick={() => setLien(true)}>Relier Henrri</Button> : c.henrri ? <><a href={HENRRI_WEB} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold bg-[#0A6CFF] text-white"><ExternalLink size={15} />Ouvrir Henrri</a><ConfirmButton confirm="Oui, en créer un autre" onConfirm={versHenrri}>Renvoyer</ConfirmButton></> : <Button kind="primary" icon={Send} disabled={h.envoi || !c.client?.trim() || !r.totalHT} onClick={versHenrri}>{h.envoi ? 'Création…' : 'Créer dans Henrri'}</Button>}</div>
+            {!c.client?.trim() && !c.henrri && <p className="text-xs text-[#A34A00] mt-2">Écris d'abord le nom du client.</p>}
+          </div>
+          {lien && <LienHenrri h={h} onClose={() => setLien(false)} />}
           {ecart && (
             <div className="rounded-[18px] bg-[#FF9500]/15 p-4 text-sm">
               <p className="font-semibold flex items-center gap-1.5"><TriangleAlert size={15} />Le chantier n'a pas les mêmes heures</p>

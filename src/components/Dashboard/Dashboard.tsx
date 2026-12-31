@@ -41,6 +41,7 @@ import NotesRapides from './widgets/NotesRapides';
 import ParcMateriel from './widgets/ParcMateriel';
 import Reseaux from './widgets/Reseaux';
 import Robot from './widgets/Robot';
+import Devis from './widgets/Devis';
 import AlertePepite from './AlertePepite';
 
 const GridLayout = WidthProvider(RGL);
@@ -211,6 +212,7 @@ export default function Dashboard() {
           <div key="live"><Direct live={liveSessions} today={today} o={o} /></div>
           <div key="marches"><AppelsOffres o={o} /></div>
           <div key="materiel"><ParcMateriel materiel={materiel} chantiers={chantiers} today={today} onMaj={majMateriel} o={o} /></div>
+          <div key="devis"><Devis o={o} /></div>
           <div key="robot"><Robot o={o} /></div>
           <div key="reseaux"><Reseaux posts={posts} chantiers={chantiers} today={today} o={o} /></div>
         </GridLayout>
