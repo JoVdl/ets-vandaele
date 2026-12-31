@@ -1,48 +1,53 @@
 import { describe, expect, it } from 'vitest';
-import { construire, depuisSimulateur, lireVisite, versChiffrage, VISITE_VIDE, type Visite } from '../src/lib/devisAuto';
+import { depuisSimulateur, lireVisite, VISITE_VIDE } from '../src/lib/devisAuto';
 import { calculer, coutPoste, texteDevis, totalPoste } from '../src/lib/chiffrage';
+import { auNiveau, chiffrer, mesureDe, type PrixInternes } from '../src/lib/chiffrageAuto';
+import { coupeSvg, planSvg, vue3dSvg } from '../src/lib/croquis';
+import { contours, etatDemande, etatVisite, lireLigne, preparerPage, versReleve } from '../src/lib/outilSite';
 
-// Made-up price table with round figures, same structure as the one of the site
-const f = (min: number, max: number) => ({ min, max });
-const p = (x: object) => ({ particulier: x, professionnel: x, collectivite: x, association: x });
-const T = {
-  hydrocurage: { mobilisation: f(400, 800), moyen: 20, difficile: 40, ...p({ base: f(6, 12), evacuation: f(20, 40) }), bassin: { mobilisation: f(400, 800), tauxPelleH: f(100, 120), volumeFacteur: 1 }, sacFiltrant: { prixTube: 1000, transportLot: 600, lot: 6, indexation: 1, longueurM: 10, perimetreM: 10, remplissagePct: 100, volumeFiltrePct: 30 } },
-  curage: { mobilisation: f(400, 800), moyen: 20, difficile: 40, ...p({ base: f(6, 12), evacuation: f(20, 40) }) },
-  faucardage: { mobilisation: f(400, 800), moyen: 20, difficile: 40, ramassage: 100, ...p({ base: f(500, 1000) }) },
-  berges: { mobilisation: f(400, 800), ...p({ enrochement: f(150, 280) }) },
-  deplacement: { franchiseKm: 50, routeFactor: 1.3, tarifKm: f(3, 5) },
-  export: { camionM3: 20, coutRotation: f(150, 200), depotM3: f(10, 20), tauxHoraire: f(100, 120), tauxManutentionM3H: 30, volumeParHa: { faucardage: 60, roseaux: 80 } },
-  temps: { heuresJour: 7, miseEauH: 1, tauxHoraire: f(100, 120), rendements: { hydro: { jourMin: 100, jourMax: 300 }, bassin: { jourMin: 600, jourMax: 1000 }, faucRamassage: { jourMin: 1, jourMax: 1 }, enrochement: { jourMin: 15, jourMax: 15 } } },
+const PRIX: PrixInternes = { personnes: 1, coutHeure: 30, gasoilL: 1, consoLh: { hydro: 5 }, materiaux: { enrochement: { prix: 40 }, geotextile: { prix: 2, indicatif: true }, tube: { prix: 1000 } } };
+const CARRE = { type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[1.9, 50.3], [1.901, 50.3], [1.901, 50.3005], [1.9, 50.3005], [1.9, 50.3]]] } };
+// What the bridge gives: exact amounts, before the rounding made for display
+const BRUT = {
+  type_client: 'particulier', zone_type: 'etang', travaux: ['hydrocurage'], acces: 'facile', surface_ha: 0.3, lat: 50.3, lng: 1.9, nom: 'Test', geojson: JSON.stringify(CARRE), acces_point: '50.30010,1.90000', epandage: [CARRE], heuresJour: 7, rendements: { hydro: 200, enrochement: 15 },
+  details: { hydrocurage: { epaisseur_cm: 80, volume_m3: 2400 } },
+  lignes: [
+    { group: 'hydro', label: 'Mobilisation du matériel', val: '§960|1200' }, { group: 'hydro', label: 'Déplacement depuis Tortefontaine (≈ 130 km de route, aller-retour)', val: '§480|960' },
+    { group: 'hydro', label: 'Curage par aspiration (2\u202f400 m³)', val: '§14400|28800' },
+    { group: 'hydro', label: 'Création du bassin de décantation à la pelle (≈ 2\u202f400 m³ · 14 à 28 h de pelle)', val: '§1200|2400' }, { group: 'hydro', label: 'Remise à plat de la parcelle de stockage à la pelle (14 à 28 h de pelle)', val: '§1200|2400' },
+  ],
 };
-const C = { personnes: 1, coutHeure: 30, carburantLh: 5, prixLitre: 1 };
-const v = (x: Partial<Visite>): Visite => ({ ...VISITE_VIDE, profil: 'professionnel', acces: 'facile', lat: 50.32, lng: 1.92, ...x });
-const total = (x: Partial<Visite>, n: number) => construire(v(x), T, n, C).postes.reduce((a, y) => a + totalPoste(y), 0);
+const R = versReleve(BRUT, true), c = chiffrer(R, PRIX, 0, '2026-12-31T00:00:00Z');
 
-describe('devis détaillé', () => {
-  it('suit les formules du simulateur, bas et haut de fourchette', () => {
-    const h = { travaux: ['hydrocurage' as const], surfaceM2: 3000, epaisseurCm: 80 }; // 2400 m³
-    // low: 400 + 2400×6 + 400 + 2 × (2400/1000×7×100)   high: 800 + 2400×12 + 800 + 2 × (2400/600×7×120)
-    expect(total({ ...h, vase: 'terrain' }, 0)).toBeCloseTo(400 + 14400 + 400 + 3360, -1);
-    expect(total({ ...h, vase: 'terrain' }, 1)).toBeCloseTo(800 + 28800 + 800 + 6720, -1);
-    expect(total({ ...h, vase: 'evacuation' }, 0)).toBeCloseTo(400 + 14400 + 48000, 0);
-    expect(total({ ...h, vase: 'proche', acces: 'difficile' }, 0)).toBeCloseTo(400 + 14400 * 1.4, 0);
+describe('devis tiré de l\'outil du site', () => {
+  it('lit les montants et les quantités', () => {
+    expect(lireLigne({ group: 'x', label: 'a', val: '§12.5|30' })).toMatchObject({ min: 12.5, max: 30 }); expect(lireLigne({ label: 'a', val: '1\u202f200 € – 2\u202f400 €' })).toMatchObject({ min: 1200, max: 2400 }); expect(lireLigne({ val: 'Sur devis' }).special).toBe('devis');
+    expect(mesureDe('Curage mécanique (~1\u202f250 m³)')).toEqual({ quantite: 1250, unite: 'm³' }); expect(mesureDe('Broyage forestier (1,5 ha)')).toEqual({ quantite: 1.5, unite: 'ha' }); expect(mesureDe('Faucardage (~0.75 ha)')).toEqual({ quantite: 0.75, unite: 'ha' }); expect(mesureDe('Défenses berges (120 ml)')).toEqual({ quantite: 120, unite: 'm' }); expect(mesureDe('Transport : 3 camions de 20 m³')).toEqual({ quantite: 3, unite: 'rotation' });
   });
-  it('ramène en HT les prix TTC des particuliers', () => expect(total({ travaux: ['hydrocurage'], surfaceM2: 1000, epaisseurCm: 60, vase: 'proche', profil: 'particulier' }, 0)).toBeCloseTo(400 + 600 * 5, 0));
-  it('compte le déplacement au-delà de la franchise', () => {
-    const r = construire(v({ travaux: ['hydrocurage'], surfaceM2: 1000, epaisseurCm: 50, vase: 'proche', lat: 49.44, lng: 1.1 }), T, 0, C);
-    expect(r.km).toBeGreaterThan(130); expect(r.postes[0].quantite).toBe((r.km! - 50) * 2);
+  it('garde le total du site, en HT, et détaille chaque poste', () => {
+    expect(calculer({ ...c, id: '' }).totalHT).toBeCloseTo((960 + 480 + 14400 + 1200 + 1200) / 1.2, 1); const a = c.postes!.find(p => p.unite === 'm³' && /aspiration/.test(p.libelle))!;
+    expect(a).toMatchObject({ quantite: 2400, puHT: 5, jours: 12 }); expect(coutPoste(a)).toBe(84 * 30 + 84 * 5); expect(c.postes![0].groupe).toBe('Déplacement'); expect(texteDevis({ ...c, id: '' })).toContain('Curage par aspiration');
+    expect(auNiveau(c.postes!, 1).reduce((x, p) => x + totalPoste(p), 0)).toBeCloseTo((1200 + 960 + 28800 + 2400 + 2400) / 1.2, 1); expect(c.croquis).toMatchObject({ vaseCm: 80, volumeM3: 2400, bassinM3: 2400 }); expect(c.aVerifier).toEqual([]);
   });
-  it('compte sacs, coûts et marge', () => {
-    const r = construire(v({ travaux: ['hydrocurage'], surfaceM2: 1000, epaisseurCm: 100, vase: 'sac' }), T, 0, C), s = r.postes.at(-1)!;
-    expect(s.quantite).toBe(4); expect(totalPoste(s)).toBe(4400); expect(coutPoste(s)).toBe(4400);
-    const asp = r.postes.find(x => x.unite === 'm³')!; expect(asp.jours).toBe(5); expect(coutPoste(asp)).toBe(35 * 30 + 175);
-    const c = versChiffrage(v({ travaux: ['hydrocurage'], client: 'Mairie' }), r, undefined, C, 7), k = calculer({ ...c, id: '' });
-    expect(k.totalHT).toBe(400 + 6000 + 4400); expect(k.heures).toBe(35); expect(k.marge).toBe(k.totalHT - 4400 - 1225); expect(texteDevis({ ...c, id: '' })).toContain('Tubes géotextiles');
+  it('compte les matériaux de berge et dit ce qui est incertain', () => {
+    const b = chiffrer(versReleve({ type_client: 'collectivite', travaux: ['berges'], rendements: { enrochement: 15 }, heuresJour: 7, details: { berges: { longueur_ml: 100, type: 'enrochement' } }, lignes: [{ group: 'berges', label: 'Défenses berges (100 ml)', val: '§15000|28000' }] }, true), PRIX), p = b.postes![0];
+    expect(p).toMatchObject({ quantite: 100, unite: 'm', puHT: 215 }); expect(p.details.filter(l => l.genre === 'materiau').map(l => [l.quantite, l.prixHT])).toEqual([[150, 40], [250, 2]]); expect(b.aVerifier!.join()).toMatch(/géotextile/); expect(b.aVerifier!.join()).toMatch(/nom du client/);
   });
-  it('fait le faucardage avec export et dit ce qui manque', () => {
-    // 1 ha: 400 + 500×2 + 60/30×100 + 3×150 + 60×10
-    expect(total({ travaux: ['faucardage'], surfaceM2: 10000, coupe: 'export' }, 0)).toBeCloseTo(400 + 1000 + 200 + 450 + 600, 0);
-    expect(construire(v({ travaux: ['hydrocurage', 'berges'], surfaceM2: 100, lat: undefined }), T, 0, C).manque).toHaveLength(3);
+  it('ne vend qu\'un seul déplacement et compte les tubes', () => {
+    const x = chiffrer(versReleve({ ...BRUT, type_client: 'professionnel', travaux: ['hydrocurage', 'faucardage'], details: { hydrocurage: { epaisseur_cm: 80, sacs_nombre: 4 } }, lignes: [BRUT.lignes[1], { ...BRUT.lignes[1], group: 'faucardage' }, { group: 'hydro', label: 'Sac filtrant (surcoût, en cas de manque de place)', val: '§5000|5000' }] }, true), PRIX);
+    expect(x.postes!.filter(p => p.groupe === 'Déplacement')).toHaveLength(1); expect(x.postes!.find(p => p.unite === 'tube')).toMatchObject({ quantite: 4, puHT: 1250 });
+  });
+  it('ouvre la page du site sans rien pouvoir y écrire', () => {
+    const h = preparerPage('<html><head lang="fr"><script src="js/stats.js?v=2" defer></script></head><body><script src="x/firebase.js"></script><script src="js/estimation.js?v=9"></script></body></html>');
+    expect(h).toContain('<base href="/site-vandaele/">'); expect(h).not.toContain('stats.js'); expect(h.indexOf('prototype.add')).toBeGreaterThan(h.indexOf('firebase.js')); expect(h.indexOf('prototype.add')).toBeLessThan(h.indexOf('js/estimation.js')); expect(() => preparerPage('<html></html>')).toThrow();
+  });
+  it('dessine le plan, la coupe et la 3D', () => {
+    expect(contours(CARRE)[0]).toHaveLength(4); const k = c.croquis!; for (const s of [planSvg(k), coupeSvg(k), vue3dSvg(k, 200), vue3dSvg(k, 30, true)]) { expect(s).toContain('<svg'); expect(s).not.toMatch(/NaN|undefined|Infinity/); }
+    for (const type of ['enrochement', 'palplanche', 'gabion', 'vegetal', 'retalutage', 'conseil']) expect(coupeSvg({ formes: [], berge: { type, longueurM: 10 } })).toContain('Berge'); expect(planSvg({ formes: [] })).toBeNull(); expect(vue3dSvg({ formes: [] })).toBeNull();
+  });
+  it('remet une demande ou des notes dans l\'outil', () => {
+    expect(etatDemande({ travaux: ['curage'], surface_ha: 0.2, details: { curage: { prof_vase_cm: 60, sacs_nombre: 3 } } })).toMatchObject({ surface: 0.2, profVase: 60, stockTypeCurage: 'sac' });
+    expect(etatVisite({ ...VISITE_VIDE, travaux: ['hydrocurage'], surfaceM2: 2400, epaisseurCm: 80 })).toMatchObject({ surface: 0.24, epaisseurHydro: 80, stockTypeHydro: 'champ' });
   });
 });
 

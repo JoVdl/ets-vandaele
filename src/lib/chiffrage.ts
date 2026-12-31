@@ -1,13 +1,13 @@
+import type { Croquis } from './chiffrageAuto';
+
 // Quote estimate that keeps its reasoning: quantity → output per day → days sold → hours, days on site, price and margin
 export type Methode = 'volume' | 'surface' | 'lineaire' | 'temps';
 export type StatutChiffrage = 'brouillon' | 'envoye' | 'accepte' | 'refuse';
 
-// A pond outline or a length of bank, traced on the map
-export interface Mesure { t: 'surface' | 'ligne'; p: { lat: number; lng: number }[] }
 export interface LigneFixe { id: string; libelle: string; montantHT: number }
 // Itemised quote: each line sold to the client, with what it costs underneath (internal)
 export interface LignePoste { id: string; genre: 'main' | 'carburant' | 'materiau' | 'transport' | 'traitement' | 'autre'; libelle: string; unite: string; quantite: number; prixHT?: number }
-export interface Poste { id: string; groupe: string; libelle: string; unite: string; quantite: number; puHT: number; jours: number; details: LignePoste[]; calcul?: string }
+export interface Poste { id: string; groupe: string; libelle: string; unite: string; quantite: number; puHT: number; puMin?: number; puMax?: number; jours: number; details: LignePoste[]; calcul?: string }
 
 export interface Chiffrage {
   postes?: Poste[];             // when present, they replace the price per day
@@ -25,7 +25,9 @@ export interface Chiffrage {
   chantierId?: string;
   note?: string;
   email?: string; tel?: string; profil?: string; lat?: number; lng?: number;
-  mesures?: Mesure[];           // drawn on the aerial view
+  siret?: string; facturationA?: string; // billing address, when it is not the job
+  croquis?: Croquis;            // what the drawings are made from
+  demandeId?: string;           // request received through the website
   henrri?: { id: number; le: string }; // draft created there
   relances?: string[];          // yyyy-MM-dd
   // quantity

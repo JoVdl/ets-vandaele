@@ -23,7 +23,7 @@ export interface Contact { id: string; nom: string; ville: string; quoi: string;
 export interface Phase { id: string; nom: string; debut: string; fin: string; but: string; criteres: { id: string; texte: string }[]; sinon: string }
 export interface Texte { titre: string; points: string[] }
 export interface Plan {
-  annee: number; ecritLe: string; phrase: string;
+  annee: number; ecritLe: string; phrase: string; prix?: import('./chiffrageAuto').PrixInternes;
   constats: { valeur: string; texte: string }[];
   decisions: { titre: string; pourquoi: string }[];
   base: { fixes: number; varPct: number; varGrosPct: number; grosHT: number; robot: number; renfort: number; joursAn: number; prixJour: number; joursVendus: Trois; clientCle: string; chancesClientCle: Trois; dettes: { mois: number; montant: number }[]; corrections?: Record<string, number> };

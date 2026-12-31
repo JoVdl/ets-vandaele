@@ -21,7 +21,7 @@ export function decouperAdresse(a?: string): { adresse?: string; cp?: string; vi
   const t = a?.trim(); if (!t) return {}; const m = /^(.*?)[,\s]*\b(\d{5})\s+([^,\d][^,]*)/.exec(t);
   return m ? { adresse: m[1].replace(/[,\s]+$/, '') || undefined, cp: m[2], ville: m[3].trim() } : /\d/.test(t) ? { adresse: t } : { ville: t.split(',')[0].trim() };
 }
-// The address of the job goes in the subtitle; the customer's own address only comes from the customer card.
+// The address of the job goes in the subtitle; the customer's own address only comes from the customer card, or from the billing address given on the site.
 // What the customer may read: the lines and their price, never the costs, the margin or the private notes
 export function pourHenrri(c: Chiffrage, r = calculer(c), fiche?: FicheClient): EnvoiHenrri {
   const l: LigneHenrri[] = [], tva = c.tvaPct;
@@ -29,7 +29,7 @@ export function pourHenrri(c: Chiffrage, r = calculer(c), fiche?: FicheClient): 
   if (c.postes) { const g = [...new Set(c.postes.map(p => p.groupe))]; for (const n of g) { if (g.length > 1) l.push({ texte: n }); c.postes.filter(p => p.groupe === n && p.quantite && p.puHT).forEach(p => l.push({ description: p.libelle, unite: p.unite, quantite: p.quantite, pu: p.puHT, tva })); } }
   else if (r.prestationHT) l.push({ description: c.nom || 'Travaux', unite: 'jour', quantite: r.jours, pu: c.prixJourHT ?? 0, tva });
   l.push({ texte: c.facturation === 'prorata' ? `Facturation au prorata des heures effectives, sur la base de ${c.heuresVendues} h par journée (${r.heures} heures prévues).` : 'Prix forfaitaire et définitif pour les travaux décrits, indépendant du nombre d\'heures.' });
-  return { titre: c.nom || 'Devis', sousTitre: c.adresse ? `Chantier : ${c.adresse}` : undefined, client: { nom: c.client?.trim() ?? '', particulier: c.profil === 'particulier', email: c.email ?? fiche?.email, tel: c.tel ?? fiche?.tel, ...decouperAdresse(fiche?.adresse) }, lignes: l };
+  return { titre: c.nom || 'Devis', sousTitre: c.adresse ? `Chantier : ${c.adresse}` : undefined, client: { nom: c.client?.trim() ?? '', particulier: c.profil === 'particulier', email: c.email ?? fiche?.email, tel: c.tel ?? fiche?.tel, ...decouperAdresse(fiche?.adresse ?? c.facturationA) }, lignes: l };
 }
 // What Henrri knows that the app does not yet: definitive number, sent, accepted. Never goes backwards.
 export function majDepuisHenrri(c: Chiffrage, h: DevisHenrri | undefined): Partial<Chiffrage> | null {

@@ -10,6 +10,9 @@ import { addWorkingDays } from '../../lib/workingDays';
 import { esc, openPrint } from '../../lib/print';
 import type { Chantier, ChantierType } from '../../types';
 import PostesEditor from './PostesEditor';
+import Croquis from './Croquis';
+import { auNiveau } from '../../lib/chiffrageAuto';
+import { coupeSvg, planSvg, vue3dSvg } from '../../lib/croquis';
 import PreparerDevis from './PreparerDevis';
 import SuiviDevis, { HENRRI_WEB, LienHenrri, useSuiviDevis } from './SuiviDevis';
 import { useHenrri } from '../../hooks/useHenrri';
@@ -46,7 +49,7 @@ export default function DevisView({ id }: { id?: string }) {
     try { location.hash = `devis/${await add(base)}`; } catch { toastError('Création impossible. Vérifie la connexion.'); }
   };
 
-  if (id === 'visite' || id === 'site') return <PreparerDevis key={id} source={id} />;
+  if (id === 'nouveau' || id === 'visite' || id === 'site') return <PreparerDevis key={id} source={id} />;
   if (id && open) {
     return <Editeur key={open.id} initial={open} today={today} onSave={p => update(open.id, p)} onCopy={() => nouveau(open)} onDelete={async () => { if (await attempt(() => remove(open.id), 'Chiffrage supprimé')) location.hash = 'devis'; }} />;
   }
@@ -58,8 +61,8 @@ function Liste({ onNouveau }: { onNouveau: () => void }) {
   return (
     <Page title="Devis" subtitle="Mesurer, chiffrer, envoyer et suivre" icon={Calculator} tone="orange" actions={<Button kind="soft" icon={Plus} onClick={onNouveau}>Vide</Button>}>
       <div className="grid sm:grid-cols-2 gap-2.5">
-        <Entree href="#devis/visite" icon={MapPinned} titre="Nouveau devis" texte="Trace l'étang sur la vue aérienne, dicte tes notes : le prix se calcule" />
-        <Entree href="#devis/site" icon={Globe} titre="Depuis le site" texte="Reprends un pré-devis rempli dans le simulateur" />
+        <Entree href="#devis/nouveau" icon={MapPinned} titre="Nouveau devis" texte="Mesure avec l'outil de ton site, le devis se fait tout seul" />
+        <Entree href="#devis/site" icon={Globe} titre="Demandes du site" texte="Une demande de client devient un devis en un appui" />
       </div>
       <SuiviDevis d={d} />
     </Page>
@@ -154,13 +157,17 @@ function Editeur({ initial, today, onSave, onCopy, onDelete }: { initial: Chiffr
   const copier = async () => { try { await navigator.clipboard.writeText(texteDevis(c, r)); toast('Copié, à coller dans Henrri'); } catch { toastError('Copie refusée par le navigateur'); } };
   const sousTitre = [c.client, c.adresse, c.numero && `Devis ${c.numero}`].filter(Boolean).join(' · ');
   const totaux = `<tfoot><tr><td colspan="4">Total HT</td><td class="r">${eur(r.totalHT, 2)}</td></tr><tr><td colspan="4">TVA ${num(c.tvaPct, 1)} %</td><td class="r">${eur(r.tva, 2)}</td></tr><tr><td colspan="4">Total TTC</td><td class="r">${eur(r.totalTTC, 2)}</td></tr></tfoot>`;
+  const dessins = () => { const k = c.croquis, l = k ? [planSvg(k), vue3dSvg(k), coupeSvg(k)].filter(Boolean) : []; return l.length ? `<h2>Le chantier</h2>${l.map(x => `<div style="margin:0 0 12px;break-inside:avoid">${x}</div>`).join('')}` : ''; };
   // interne: with the cost breakdown and the margin. Otherwise only what the client may see.
-  const imprimerPostes = (interne: boolean) => openPrint(`${interne ? 'Sous-détails de prix' : 'Projet de devis'} : ${c.nom || 'sans nom'}`, sousTitre, [...new Set(c.postes!.map(p => p.groupe))].map(g => `<h2>${esc(g)}</h2><table><thead><tr><th>Désignation</th><th>Unité</th><th class="r">Quantité</th><th class="r">Prix HT</th><th class="r">Total HT</th></tr></thead><tbody>${c.postes!.filter(p => p.groupe === g).map(p => `<tr><td><b>${esc(p.libelle)}</b>${interne && p.calcul ? `<br><span class="m">${esc(p.calcul)}</span>` : ''}</td><td>${esc(p.unite)}</td><td class="r">${num(p.quantite, 2)}</td><td class="r">${eur(p.puHT, 2)}</td><td class="r">${eur(totalPoste(p), 2)}</td></tr>${interne ? p.details.map(l => `<tr class="we"><td style="padding-left:22px">${esc(l.libelle)}</td><td>${esc(l.unite)}</td><td class="r">${num(l.quantite, 2)}</td><td class="r">${l.prixHT != null ? eur(l.prixHT, 2) : 'à compléter'}</td><td class="r">${l.prixHT != null ? eur(l.quantite * l.prixHT, 2) : ''}</td></tr>`).join('') + (p.details.length ? `<tr class="we"><td colspan="4" style="padding-left:22px">Coût du poste, ${num(p.jours, 1)} jours</td><td class="r">${eur(coutPoste(p), 2)}</td></tr>` : '') : ''}`).join('')}</tbody></table>`).join('') + `<h2>Total</h2><table>${totaux}</table>` + (interne ? `<p>Durée : ${num(r.jours, 1)} journées, ${num(r.heures, 1)} heures. Coûts connus : ${eur(r.couts, 2)}. Marge : ${eur(r.marge, 2)}.</p><p class="m">Document interne.</p>` : '<p class="m" style="margin-top:14px">Document préparatoire, sans valeur contractuelle. Le devis officiel est établi séparément.</p>')) || toastError('Fenêtre bloquée par le navigateur');
+  const imprimerPostes = (interne: boolean) => openPrint(`${interne ? 'Sous-détails de prix' : 'Projet de devis'} : ${c.nom || 'sans nom'}`, sousTitre, (interne ? '' : dessins()) + [...new Set(c.postes!.map(p => p.groupe))].map(g => `<h2>${esc(g)}</h2><table><thead><tr><th>Désignation</th><th>Unité</th><th class="r">Quantité</th><th class="r">Prix HT</th><th class="r">Total HT</th></tr></thead><tbody>${c.postes!.filter(p => p.groupe === g).map(p => `<tr><td><b>${esc(p.libelle)}</b>${interne && p.calcul ? `<br><span class="m">${esc(p.calcul)}</span>` : ''}</td><td>${esc(p.unite)}</td><td class="r">${num(p.quantite, 2)}</td><td class="r">${eur(p.puHT, 2)}</td><td class="r">${eur(totalPoste(p), 2)}</td></tr>${interne ? p.details.map(l => `<tr class="we"><td style="padding-left:22px">${esc(l.libelle)}</td><td>${esc(l.unite)}</td><td class="r">${num(l.quantite, 2)}</td><td class="r">${l.prixHT != null ? eur(l.prixHT, 2) : 'à compléter'}</td><td class="r">${l.prixHT != null ? eur(l.quantite * l.prixHT, 2) : ''}</td></tr>`).join('') + (p.details.length ? `<tr class="we"><td colspan="4" style="padding-left:22px">Coût du poste, ${num(p.jours, 1)} jours</td><td class="r">${eur(coutPoste(p), 2)}</td></tr>` : '') : ''}`).join('')}</tbody></table>`).join('') + `<h2>Total</h2><table>${totaux}</table>` + (interne ? `<p>Durée : ${num(r.jours, 1)} journées, ${num(r.heures, 1)} heures. Coûts connus : ${eur(r.couts, 2)}. Marge : ${sansCout ? 'coût horaire à indiquer' : eur(r.marge, 2)}.</p><p class="m">Document interne.</p>` : '<p class="m" style="margin-top:14px">Document préparatoire, sans valeur contractuelle. Le devis officiel est établi séparément.</p>')) || toastError('Fenêtre bloquée par le navigateur');
   const imprimer = () => openPrint(`Chiffrage : ${c.nom || 'sans nom'}`, [c.client, CHANTIER_TYPES[type]?.label, c.numero && `Devis ${c.numero}`].filter(Boolean).join(' · '),
     `<h2>Calcul</h2><p>${esc(noteDeCalcul(c, r)).replace(/\n/g, '<br>')}</p><h2>Prix</h2><table><tbody>${c.lignes.filter(l => l.montantHT).map(l => `<tr><td>${esc(l.libelle)}</td><td class="r">${eur(l.montantHT, 2)}</td></tr>`).join('')}<tr><td>${num(r.jours, 1)} journées × ${eur(c.prixJourHT ?? 0, 2)}</td><td class="r">${eur(r.prestationHT, 2)}</td></tr></tbody><tfoot><tr><td>Total HT</td><td class="r">${eur(r.totalHT, 2)}</td></tr><tr><td>TVA ${num(c.tvaPct, 1)} %</td><td class="r">${eur(r.tva, 2)}</td></tr><tr><td>Total TTC</td><td class="r">${eur(r.totalTTC, 2)}</td></tr></tfoot></table>${r.couts ? `<h2>Marge (document interne)</h2><p>Coûts estimés : ${eur(r.couts)} · Marge : ${eur(r.marge)} (${num(r.margePct ?? 0)} %)</p>` : ''}`) || toastError('Fenêtre bloquée par le navigateur');
 
   const U = { volume: 'm³/jour', surface: 'm²/jour', lineaire: 'm/jour', temps: '' }[c.methode];
   const pct = r.margePct;
+  const sansCout = !!c.postes?.some(p => p.details.some(l => l.genre === 'main' && l.prixHT == null));
+  // Which end of the range the prices are at; none once a price was typed by hand
+  const niveau = c.postes ? ['0', '0.5', '1'].find(n => auNiveau(c.postes!, Number(n)).every((p, i) => Math.abs(p.puHT - c.postes![i].puHT) < 0.02)) ?? '' : '';
   return (
     <Page wide retour="#devis" title={c.nom || 'Nouveau chiffrage'} icon={Calculator} tone="orange"
       subtitle={etat === 'attente' ? 'Enregistrement…' : etat === 'erreur' ? <span className="text-[#A80016]">Non enregistré : vérifie la connexion</span> : 'Enregistré'}
@@ -183,6 +190,7 @@ function Editeur({ initial, today, onSave, onCopy, onDelete }: { initial: Chiffr
             </div>
           </Section>
 
+          {c.croquis && <Croquis c={c.croquis} />}
           {c.postes ? <PostesEditor c={c} set={set} /> : <>
           <Section title="Quantité et durée">
             <Segmented light value={c.methode} onChange={m => set({ methode: m })} options={[{ value: 'volume', label: 'Au volume' }, { value: 'surface', label: 'À la surface' }, { value: 'lineaire', label: 'Au mètre' }, { value: 'temps', label: 'En journées' }]} />
@@ -232,6 +240,7 @@ function Editeur({ initial, today, onSave, onCopy, onDelete }: { initial: Chiffr
 
           <Section title="Autres coûts (pour toi, jamais sur le devis)">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {c.postes && <Field label="Une heure de travail" suffix="€/h"><NumInput value={c.coutHeure} onChange={v => set({ coutHeure: v, ...(v ? { aVerifier: c.aVerifier?.filter(a => !a.startsWith('Coût d\'une heure')) } : {}), postes: c.postes!.map(p => ({ ...p, details: p.details.map(l => (l.genre === 'main' ? { ...l, prixHT: v } : l)) })) })} /></Field>}
               {!c.postes && <><Field label="Personnes"><NumInput value={c.personnes} onChange={v => set({ personnes: v })} /></Field>
               <Field label="Coût horaire" suffix="€/h"><NumInput value={c.coutHeure} onChange={v => set({ coutHeure: v })} /></Field>
               <Field label="Gasoil" suffix="L/h"><NumInput value={c.carburantLh} onChange={v => set({ carburantLh: v })} /></Field>
@@ -256,6 +265,7 @@ function Editeur({ initial, today, onSave, onCopy, onDelete }: { initial: Chiffr
 
         <aside className="space-y-3 lg:sticky lg:top-0">
           <div className="ui-card rounded-[20px] p-5">
+            {c.postes?.some(p => p.puMin !== p.puMax) && <div className="mb-3"><Segmented light value={niveau} onChange={n => set({ postes: auNiveau(c.postes!, Number(n)) })} options={[{ value: '0', label: 'Prix bas' }, { value: '0.5', label: 'Moyen' }, { value: '1', label: 'Haut' }]} /></div>}
             <p className={`text-xs ${MUTED}`}>Total TTC</p>
             <p className="text-4xl font-bold tracking-tight tabular-nums">{eur(r.totalTTC)}</p>
             <p className={`text-sm ${MUTED} tabular-nums`}>{eur(r.totalHT, 2)} HT{r.prixUnitaire ? `, soit ${eur(r.prixUnitaire, 2)} HT par ${r.unite}` : ''}</p>
@@ -264,7 +274,8 @@ function Editeur({ initial, today, onSave, onCopy, onDelete }: { initial: Chiffr
                 <div key={l} className="flex justify-between gap-3"><dt className={MUTED}>{l}</dt><dd className="font-semibold tabular-nums">{v}</dd></div>
               ))}
             </dl>
-            {r.couts > 0 && (
+            {sansCout && <p className="mt-4 pt-4 border-t border-black/[0.07] text-sm text-[#A34A00]">Marge : indique le coût d'une heure de travail, dans « Autres coûts ». Une seule fois suffit pour les devis suivants.</p>}
+            {r.couts > 0 && !sansCout && (
               <div className="mt-4 pt-4 border-t border-black/[0.07]">
                 <div className="flex justify-between text-sm"><span className={MUTED}>Marge</span><b className={`tabular-nums ${r.marge < 0 ? 'text-[#C4001A]' : ''}`}>{eur(r.marge)}{pct != null ? ` · ${num(pct)} %` : ''}</b></div>
                 <div className="h-2 rounded-full bg-black/[0.08] mt-2 overflow-hidden"><div className={`h-full rounded-full ${r.marge < 0 ? 'bg-[#E0231C]' : 'bg-[#34C759]'}`} style={{ width: `${Math.max(3, Math.min(100, Math.abs(pct ?? 0)))}%` }} /></div>
