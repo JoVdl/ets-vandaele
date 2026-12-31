@@ -155,7 +155,8 @@ export const nomsConnus = (ops: Op[]) => { const m = new Map<string, string>(); 
 // ── Payments received and invoices ──
 export interface Rapprochement { op: Op; lignes: LigneFacture[]; sur: boolean; pourquoi: string }
 const mots = (l: LigneFacture) => [...new Set(cleClient(`${nomClient(l.chantier) ?? ''} ${l.chantier.nom}`).split(' '))].filter(m => m.length > 3 && !/^(curage|broyage|lac|etang|travaux|chantier|mairie|commune|faucardage|berges|pour|avec|entretien)$/.test(m));
-const cite = (o: Op, l: LigneFacture) => { const t = ` ${cleClient(o.l)} `; const no = l.facture.numero && cleClient(l.facture.numero); return (!!no && no.length > 2 && t.replace(/ /g, '').includes(no.replace(/ /g, ''))) || mots(l).some(m => t.includes(` ${m} `)) || (!!l.chantier.client && t.includes(` ${cleClient(l.chantier.client)} `)); };
+const cite = (o: Op, l: LigneFacture) => { const t = ` ${cleClient(`${o.l} ${/probable|confirmer/i.test(o.n ?? '') ? '' : o.n ?? ''}`)} `; // a guessed name proves nothing
+  const no = l.facture.numero && cleClient(l.facture.numero); return (!!no && no.length > 2 && t.replace(/ /g, '').includes(no.replace(/ /g, ''))) || mots(l).some(m => t.includes(` ${m} `)) || (!!l.chantier.client && t.includes(` ${cleClient(l.chantier.client)} `)); };
 export function rapprocher(ops: Op[], lignes: LigneFacture[]): Rapprochement[] {
   const libres = ops.filter(o => o.m > 0 && !o.f && (!o.c || o.c === 'client')).sort((a, b) => a.d.localeCompare(b.d)), dues = lignes.filter(l => l.statut !== 'payee' && l.reste > 1), pris = new Set<string>(), out: Rapprochement[] = [];
   const egal = (a: number, b: number) => Math.abs(a - b) < 0.02, possible = (o: Op, l: LigneFacture) => !pris.has(l.key) && l.facture.date <= o.d && ecartJours(l.facture.date, o.d) < 400;
@@ -165,6 +166,9 @@ export function rapprocher(ops: Op[], lignes: LigneFacture[]): Rapprochement[] {
   for (const o of reste) {
     const l = dues.filter(x => possible(o, x) && egal(x.reste, o.m));
     if (l.length) { poser(o, [l.sort((a, b) => a.facture.date.localeCompare(b.facture.date))[0]], false, l.length > 1 ? `même montant que ${l.length} factures` : 'même montant, client à confirmer'); continue; }
+    // Rounded on one side only: a few cents or euros apart, never more than 1 %
+    const p = dues.filter(x => possible(o, x) && Math.abs(x.reste - o.m) <= Math.min(20, Math.max(1, x.reste * 0.01))).sort((x, y) => Number(cite(o, y)) - Number(cite(o, x)) || Math.abs(x.reste - o.m) - Math.abs(y.reste - o.m))[0];
+    if (p) { poser(o, [p], false, `${cite(o, p) ? 'même client, ' : ''}${Math.abs(p.reste - o.m).toFixed(2).replace('.', ',')} € d'écart`); continue; }
     // One transfer for two or three invoices of the same client
     const g = dues.filter(x => possible(o, x) && cite(o, x) && x.reste < o.m).slice(0, 14); let trouve: LigneFacture[] | undefined;
     for (let a = 0; a < g.length && !trouve; a++) for (let b = a + 1; b < g.length && !trouve; b++) { if (egal(g[a].reste + g[b].reste, o.m)) trouve = [g[a], g[b]]; for (let c = b + 1; c < g.length && !trouve; c++) if (egal(g[a].reste + g[b].reste + g[c].reste, o.m)) trouve = [g[a], g[b], g[c]]; }
@@ -177,6 +181,20 @@ export function dejaPointees(ops: Op[], lignes: LigneFacture[]): Map<string, str
   const out = new Map<string, string>(), pris = new Set<string>();
   for (const o of ops) if (o.m > 0 && !o.f) { const l = lignes.find(x => x.statut === 'payee' && !pris.has(x.key) && Math.abs(x.facture.montant - o.m) < 0.02 && x.facture.date <= o.d); if (l) { out.set(o.i, l.key); pris.add(l.key); } }
   return out;
+}
+
+// Where each invoice stands once the statements are read. `propose`: already offered for confirmation, so listed nowhere else.
+export interface SuiviFactures { payees: { l: LigneFacture; recu: Op[] }[]; attente: LigneFacture[]; aFacturer: LigneFacture[]; payesSansFacture: LigneFacture[]; inconnus: Op[] }
+export function suivreFactures(ops: Op[], lignes: LigneFacture[], sans: LigneFacture[], propositions: Rapprochement[], anciennes: Map<string, string>, regles: Record<string, Cat>): SuiviFactures {
+  const recu = new Map<string, Op[]>(), mettre = (k: string, o: Op) => { // paid before its invoice existed: goes to the invoice made since
+    const c = /^(.*):avance$/.exec(k)?.[1], x = c && !sans.some(l => l.key === k) ? lignes.find(l => l.chantier.id === c)?.key ?? k : k; recu.set(x, [...(recu.get(x) ?? []), o]); }; for (const o of ops) if (o.m > 0) { o.f?.forEach(k => mettre(k, o)); const a = anciennes.get(o.i); if (a) mettre(a, o); }
+  const pro = new Set(propositions.flatMap(p => p.lignes.map(l => l.key))), proOps = new Set(propositions.map(p => p.op.i)), debut = ops.reduce((a, o) => (o.d < a ? o.d : a), '9999');
+  return {
+    payees: lignes.filter(l => l.statut === 'payee' && (recu.has(l.key) || (l.facture.payeLe ?? l.facture.date) >= debut)).map(l => ({ l, recu: recu.get(l.key) ?? [] })),
+    attente: lignes.filter(l => l.statut !== 'payee' && !pro.has(l.key)).sort((a, b) => a.facture.date.localeCompare(b.facture.date)),
+    aFacturer: sans.filter(l => l.reste > 1 && !pro.has(l.key)).sort((a, b) => b.reste - a.reste), payesSansFacture: sans.filter(l => l.reste <= 1),
+    inconnus: ops.filter(o => o.m > 0 && !o.f?.length && !anciennes.has(o.i) && !proOps.has(o.i) && catDe(o, regles) === 'client'),
+  };
 }
 
 // ── Overview ──

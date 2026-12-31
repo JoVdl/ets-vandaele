@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as X from 'xlsx';
-import { ajouterReleve, banqueDe, catDe, csvComptable, lireDate, lireMontant, lireReleve, marchand, rapprocher, reguliers, type Op, cleOp, titreOp, nomsConnus } from '../src/lib/banque';
-import { lignesFactures } from '../src/lib/factures';
+import { ajouterReleve, banqueDe, catDe, csvComptable, lireDate, lireMontant, lireReleve, marchand, rapprocher, reguliers, type Op, cleOp, titreOp, nomsConnus, suivreFactures, dejaPointees } from '../src/lib/banque';
+import { lignesFactures, lignesSansFacture } from '../src/lib/factures';
 import type { Chantier } from '../src/types';
 const lu = (nom: string, t: string) => lireReleve(nom, new TextEncoder().encode(t)), op = (d: string, l: string, m: number, x: Partial<Op> = {}): Op => ({ i: `${d}${l}${m}`, d, l, m, k: 'C', ...x });
 describe('lecture des relevés', () => {
@@ -60,4 +60,13 @@ describe('noms et enseignes', () => {
   it('colonne au titre inconnu et ligne de suite', async () => { const f = (t: string) => lireReleve('a.csv', new TextEncoder().encode(t));
     expect((await f('Date;Nature;Montant;Infos\n10/01/2030;VIR EMIS;-500,00;POUR GARAGE UN\n11/01/2030;VIR EMIS;-20,00;POUR GARAGE DEUX\n')).ops[0].l).toContain('GARAGE UN');
     expect((await f('Date;Libellé;Montant\n10/01/2030;VIR EMIS;-500,00\n;POUR GARAGE TROIS;\n')).ops[0].l).toBe('VIR EMIS POUR GARAGE TROIS'); });
+});
+
+describe('suivi des factures', () => {
+  const ch = (id: string, x: Partial<Chantier>) => ({ id, nom: `Broyage ${id}`, status: 'confirme', etat: 'termine', dateDebut: '2030-01-01', dateFin: '2030-01-10', chiffreAffaire: 0, ...x }) as unknown as Chantier, o = (d: string, m: number, x: Partial<Op> = {}): Op => ({ i: `${d}${m}`, d, l: 'VIR RECU 123 AUTRES VIREMENTS RECUS', m, k: 'A', ...x });
+  const C = [ch('ecart', { client: 'Zed', factureFaite: true, chiffreAffaire: 4500 }), ch('fini', { chiffreAffaire: 3000, montantPaye: 900 }), ch('regle', { chiffreAffaire: 960, montantPaye: 960 }), ch('attend', { factureFaite: true, chiffreAffaire: 700 }), ch('paye', { factureFaite: true, chiffreAffaire: 55, montantPaye: 55, datePaiement: '2030-01-20' })];
+  const L = lignesFactures(C, '2030-03-01'), S = lignesSansFacture(C, '2030-03-01'), ops = [o('2030-02-01', 4499.66, { n: 'Zed' }), o('2030-02-02', 2100), o('2030-02-03', 4000), o('2030-01-20', 55)], P = rapprocher(ops, [...L, ...S]);
+  it('petit écart et travaux sans facture reconnus, sans certitude', () => { expect(P.map(p => [p.op.m, p.sur, p.lignes[0].chantier.id, p.pourquoi])).toEqual([[2100, false, 'fini', 'même montant, client à confirmer'], [4499.66, false, 'ecart', "même client, 0,34 € d'écart"]]); });
+  it('pas de rapprochement au-delà de 1 %', () => { expect(rapprocher([o('2030-02-01', 4430)], L)).toEqual([]); });
+  it('quatre états', () => { const s = suivreFactures(ops, L, S, P, dejaPointees(ops, L), {}); expect(s.attente.map(l => l.chantier.id)).toEqual(['attend']); expect(s.aFacturer).toEqual([]); expect(s.payesSansFacture.map(l => l.chantier.id)).toEqual(['regle']); expect(s.inconnus.map(x => x.m)).toEqual([4000]); expect(s.payees.map(x => [x.l.chantier.id, x.recu.length])).toEqual([['paye', 1]]); });
 });

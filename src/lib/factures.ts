@@ -15,6 +15,7 @@ export interface LigneFacture {
   echeance: string;
   statut: StatutFacture;
   joursRetard: number;
+  aFaire?: true;        // finished work, no invoice made yet: only what is due
 }
 
 export const DELAI_JOURS = 30;
@@ -68,6 +69,15 @@ export function chantiersAFacturer(chantiers: Chantier[], today: string, factura
     if (r.reste > 1) out.push(r);
   }
   return out.sort((a, b) => b.reste - a.reste);
+}
+
+// Finished work without any invoice, seen as something a customer may already have paid. `paye` keeps what was received.
+export function lignesSansFacture(chantiers: Chantier[], today: string): LigneFacture[] {
+  return chantiers.flatMap(c => {
+    const total = Number(c.facturation?.montantTotal) || caDe(c), etat = getEffectiveEtat(c);
+    if (!actif(c) || c.factureFaite || c.facturation?.factures?.length || total <= 0 || (etat !== 'termine' && !(etat === 'en_cours' && c.dateFin < today))) return [];
+    return [{ ...ligne(c, { id: 'avance', date: c.dateFin, montant: total }, true, Math.min(total, c.montantPaye ?? 0), today, DELAI_JOURS), aFaire: true as const }];
+  });
 }
 
 // Accounting year of the company: 1 July to 30 June
