@@ -1,0 +1,109 @@
+// The robot's full forecast on screen: typical jobs, several robots, and every figure behind them
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Minus, Plus, RotateCcw, TriangleAlert } from 'lucide-react';
+import type { OutilsPlan } from '../../hooks/usePlan';
+import type { Plan } from '../../lib/plan';
+import { coutPieces } from '../../lib/robotCalcul';
+import { debitMini, flottes, hypotheses, meilleureFlotte, meilleurN, MIX, sensibilite, simulerChantier, SOURCES, STOCKAGES, TYPES, valeurs, volumeMini, type IdHyp, type ReglagesPrevision, type Scen, type Simul, type Type } from '../../lib/robotPrevision';
+import { Button, eur, Field, Kpi, MUTED, num, NumInput, Pill, Section } from '../ui/kit';
+import Segmented from '../ui/Segmented';
+import { Curseur } from './graphes';
+
+const rond = (n: number, p = 10) => eur(Math.round(n / p) * p || 0);
+const duree = (j: number) => (j < 1.05 ? '1 jour' : j < 60 ? `${num(Math.ceil(j - 0.05))} jours` : `${num(j / 30, 1)} mois`);
+const couleur = (n: number) => (n < 0 ? 'text-[#A80016]' : 'text-[#14602A]');
+const SCENS: { value: Scen; label: string }[] = [{ value: 'prudent', label: 'Tout va mal' }, { value: 'central', label: 'Prévu' }, { value: 'ambitieux', label: 'Tout va bien' }];
+const PHASE = { dossier: '#8A94C6', chantier: '#E8A21E', pompe: '#2E7D5B', attente: '#C9B79C' };
+const CHAMPS: [keyof Type & ('surface' | 'epaisseur' | 'eau' | 'tuyau' | 'montee' | 'km' | 'prises' | 'prix'), string, string, number?][] = [['surface', 'Surface', 'm²'], ['epaisseur', 'Épaisseur de vase', 'cm', 100], ['eau', 'Eau au-dessus', 'm'], ['tuyau', 'Longueur de tuyau', 'm'], ['montee', 'Montée jusqu\'au stockage', 'm'], ['km', 'Distance', 'km'], ['prises', 'Prises de courant', ''], ['prix', 'Prix du curage', '€ HT/m³']];
+
+const Barre = ({ part, c }: { part: number; c: string }) => <span className="flex-1 h-3 rounded-full bg-black/[0.06] overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, part))}%`, background: c }} /></span>;
+
+function Detail({ x, s, seul, onType, onN, mini, volMin, stocks, leviers, modifie, onReset }: { x: Type; s: Simul; seul: { n: number; s: Simul }[]; onType: (p: Partial<Type>) => void; onN: (n: number) => void; mini: number | null; volMin: number | null; stocks: { id: string; s: Simul }[]; leviers: ReturnType<typeof sensibilite>; modifie: boolean; onReset: () => void }) {
+  const groupes = [...new Set(s.lignes.map(l => l.g))].map(g => ({ g, l: s.lignes.filter(y => y.g === g), v: s.lignes.filter(y => y.g === g).reduce((a, y) => a + y.v, 0) })).sort((a, b) => b.v - a.v), gros = groupes[0].v, hMax = Math.max(...s.heures.map(y => y.v)), ecart = Math.max(...leviers.map(l => Math.abs(l.haut - l.bas)), 1);
+  return (
+    <div id="prevision-detail" className="scroll-mt-4 space-y-5">
+      <div><div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h3 className="text-xl font-bold tracking-tight">{x.nom}</h3>{modifie && <button type="button" onClick={onReset} className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#0A5BD6]"><RotateCcw size={13} />Remettre l'exemple</button>}</div><p className={`text-sm ${MUTED}`}>{x.quoi}</p></div>
+      <div><p className="text-sm mb-1.5">Robots sur le chantier</p><Segmented light value={String(s.n)} onChange={v => onN(Number(v))} options={seul.map(y => ({ value: String(y.n), label: `${y.n}` }))} />{s.nMax < 5 && <p className={`text-xs ${MUTED} mt-1`}>{s.nMax === 1 ? 'Trop petit pour deux robots.' : `${s.nMax} robots au plus sur cette surface.`}</p>}</div>
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5"><Kpi label="Reste après tout" value={rond(s.marge)} tone={couleur(s.marge)} hint={`${rond(s.vente)} vendus HT`} /><Kpi label="Pompage" value={duree(s.joursSite)} hint={`${num(s.m3j * s.n * (s.limite === 'filtration' ? s.volume / (s.m3j * s.n) / s.joursPompe : 1))} m³ par jour`} /><Kpi label="Ton temps" value={`${num(s.heuresTotal)} h`} hint={`route comprise`} /><Kpi label="Prix pour ne rien perdre" value={`${num(s.prixMini, 1)} €/m³`} hint={`vendu ${num(x.prix, 1)} €/m³`} /></div>
+      <p className="text-sm leading-relaxed">{mini == null ? <b className="text-[#A80016]">À ce prix, ce chantier perd de l'argent quel que soit le débit.</b> : <>Il faut au moins <b>{num(mini, 1)} m³ par heure et par robot</b> pour ne pas perdre d'argent ici. Compté : {num(s.m3h, 1)}.</>}{volMin != null && ` À une même profondeur, il paie à partir de ${num(volMin)} m³ ; ce chantier en fait ${num(s.volume)}.`}{s.limite === 'filtration' && ' Les géotubes filtrent moins vite que les robots ne pompent : un robot de plus n\'accélère rien.'}</p>
+
+      <div><h4 className="font-bold mb-2">Le calendrier</h4><div className="flex h-5 rounded-md overflow-hidden gap-[2px]" role="img" aria-label={s.phases.map(p => `${p.t} ${duree(p.a - p.de)}`).join(', ')}>{s.phases.map(p => <span key={p.t} style={{ flexGrow: p.a - p.de, minWidth: 6, background: PHASE[p.c] }} />)}</div><ul className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[13px]">{s.phases.map(p => <li key={p.t} className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-[3px]" style={{ background: PHASE[p.c] }} />{p.t} : <b>{duree(p.a - p.de)}</b></li>)}</ul></div>
+
+      <div><h4 className="font-bold mb-2">Où va la vase</h4>
+        <ul className="grid sm:grid-cols-2 gap-2" role="radiogroup" aria-label="Stockage">{stocks.map(y => <li key={y.id}><button type="button" role="radio" aria-checked={y.id === x.stock} onClick={() => onType({ stock: y.id })} className={`w-full h-full text-left rounded-2xl px-3.5 py-2.5 text-sm ${y.id === x.stock ? 'bg-[#0A6CFF]/[0.09] ring-2 ring-[#0A6CFF]' : 'bg-black/[0.04]'}`}><span className="flex justify-between gap-2"><b>{STOCKAGES[y.id].t}</b><b className={`tabular-nums whitespace-nowrap ${couleur(y.s.marge)}`}>{rond(y.s.marge)}</b></span><span className={`block text-xs ${y.s.stock.ok ? MUTED : 'text-[#8A4300] font-semibold'}`}>{num(Math.ceil(y.s.stock.surface / 10) * 10)} m² de terrain{!y.s.stock.ok && `, il n'y en a que ${num(x.terrain)}`}</span></button></li>)}</ul>
+        <dl className="mt-3 text-sm divide-y divide-black/[0.07]">{s.stock.faits.map(([a, b]) => <div key={a} className="flex justify-between gap-3 py-1.5"><dt>{a}</dt><dd className="font-bold tabular-nums">{b}</dd></div>)}</dl>
+        <p className={`text-sm ${MUTED} mt-1.5`}>{s.stock.attente}.</p>
+        {!s.stock.ok && <p className="flex gap-2 mt-2 rounded-xl bg-[#FFE3B8] text-[#6B3800] text-sm p-3"><TriangleAlert size={16} className="flex-shrink-0 mt-0.5" />Pas assez de terrain pour ce stockage.</p>}
+      </div>
+
+      <div><div className="flex justify-between font-bold mb-2"><h4>Ce que ça coûte</h4><span className="tabular-nums">{rond(s.cout)}</span></div>
+        {groupes.map(y => <details key={y.g} className="border-t border-black/[0.07]"><summary className="flex items-center gap-3 py-2 text-sm cursor-pointer list-none"><span className="w-24 flex-shrink-0">{y.g}</span><Barre part={y.v / gros * 100} c="#3F8A67" /><b className="w-20 text-right tabular-nums">{rond(y.v)}</b></summary><ul className="pb-2 pl-3">{y.l.map(l => <li key={l.t} className="flex justify-between gap-3 py-1 text-[13px]"><span>{l.t}<span className={`block text-xs ${MUTED}`}>{l.d}</span></span><span className="tabular-nums whitespace-nowrap">{eur(Math.round(l.v))}</span></li>)}</ul></details>)}
+        <p className={`text-xs ${MUTED} mt-1`}>Touche une ligne pour le détail.</p>
+        <div className="flex justify-between font-bold mt-4 mb-1"><h4>Ce que tu factures</h4><span className="tabular-nums">{rond(s.vente)}</span></div><ul className="text-sm divide-y divide-black/[0.07]">{s.ventes.map(y => <li key={y.t} className="flex justify-between gap-3 py-1.5"><span>{y.t}</span><span className="tabular-nums whitespace-nowrap">{rond(y.v)}</span></li>)}</ul>
+      </div>
+
+      <div><h4 className="font-bold mb-2">Tes {num(s.heuresTotal)} heures</h4><ul className="space-y-1.5">{s.heures.filter(y => y.v >= 0.05).map(y => <li key={y.t} className="flex items-center gap-3 text-sm"><span className="w-32 flex-shrink-0">{y.t}</span><Barre part={y.v / hMax * 100} c="#5B7DB8" /><b className="w-12 text-right tabular-nums">{num(y.v, y.v < 10 ? 1 : 0)} h</b></li>)}</ul></div>
+
+      <div className="rounded-2xl bg-black/[0.035] p-4 text-sm"><h4 className="font-bold mb-1">Et avec la drague ?</h4><p>Environ {duree(s.drague.jours)} de drague, facturés {rond(s.drague.prix)} au tarif de ton site. Payé ce prix-là, sans compter le stockage, {s.drague.robot > s.drague.prix ? <><b>le robot perdrait {rond(s.drague.robot - s.drague.prix)}</b>. La drague est mieux placée, si elle peut entrer.</> : <><b>le robot te laisserait {rond(s.drague.prix - s.drague.robot)}</b>.</>}</p></div>
+
+      {leviers.length > 0 && <div><h4 className="font-bold">Ce qui change le plus le résultat</h4><p className={`text-xs ${MUTED} mb-2`}>Chaque chiffre passé seul de sa mauvaise à sa bonne valeur.</p><ul className="space-y-2">{leviers.slice(0, 6).map(l => <li key={l.id} className="text-sm"><span className="flex justify-between gap-3"><span>{l.t} <span className={`text-xs ${MUTED}`}>de {num(l.de, 1)} à {num(l.a, 1)} {l.u}</span></span><b className="tabular-nums whitespace-nowrap">{rond(Math.abs(l.haut - l.bas))}</b></span><span className="flex mt-1"><Barre part={Math.abs(l.haut - l.bas) / ecart * 100} c="#E8A21E" /></span></li>)}</ul></div>}
+
+      <details><summary className="cursor-pointer font-bold py-1">Changer ce chantier</summary><div className="grid grid-cols-2 gap-2.5 mt-2">{CHAMPS.map(([k, t, u, m = 1]) => <Field key={k} label={t} suffix={u}><NumInput value={Math.round(x[k] * m * 100) / 100} onChange={v => { if (v !== undefined && v >= 0 && (v > 0 || k === 'prises' || k === 'eau' || k === 'montee' || k === 'km')) onType({ [k]: v / m }); }} /></Field>)}</div><label className="flex items-center gap-2 mt-3 text-sm"><input type="checkbox" checked={x.nuit} onChange={e => onType({ nuit: e.target.checked })} className="w-5 h-5 accent-[#2B6B4E]" />Le robot peut travailler la nuit</label></details>
+    </div>
+  );
+}
+
+export default function RobotPrevision({ plan, o, mesure }: { plan: Plan; o: OutilsPlan; mesure: number | null }) {
+  const c = plan.robot.calcul!, garde = o.suivi.reglages.prevision, [b, setB] = useState<ReglagesPrevision | null>(null), g = o.suivi.reglages.robot, attente = useRef<{ t: ReturnType<typeof setTimeout>; v: ReglagesPrevision } | null>(null), regler = useRef(o.regler);
+  const r = b ?? garde ?? {}, scen = r.scen ?? 'central', [choix, setChoix] = useState('commune'), [nb, setNb] = useState<number | null>(null);
+  useEffect(() => { regler.current = o.regler; });
+  // Saved a moment after the last change, and when leaving the screen
+  useEffect(() => () => { const a = attente.current; if (a) { clearTimeout(a.t); attente.current = null; regler.current({ prevision: a.v }); } }, []);
+  const poser = (p: Partial<ReglagesPrevision>) => { const v = { ...r, ...p }; setB(v); if (attente.current) clearTimeout(attente.current.t); attente.current = { v, t: setTimeout(() => { attente.current = null; regler.current({ prevision: v }); }, 900) }; };
+  const hyp = r.hyp, partVue = g?.part, H = useMemo(() => hypotheses(c, hyp, { pieces: coutPieces(plan.robot.pieces ?? []).total || undefined, coutHeure: plan.prix?.coutHeure, part: partVue }), [c, hyp, plan, partVue]);
+  const V = useMemo(() => valeurs(H, scen), [H, scen]), perso = r.types, types = useMemo(() => TYPES.map(t => ({ ...t, ...perso?.[t.id] })), [perso]), mix = useMemo(() => ({ ...MIX, ...r.mix }), [r.mix]);
+  const charge = g?.charge ?? c.charge, force = r.debit ?? mesure, k = useMemo(() => ({ c, charge, mesure: force }), [c, charge, force]);
+  const simples = useMemo(() => types.map(t => ({ t, s: meilleurN(t, 1, V, k) })), [types, V, k]), an = useMemo(() => flottes(types, mix, V, k), [types, mix, V, k]);
+  const x = types.find(t => t.id === choix)!, calcule = useMemo(() => simulerChantier(types.find(t => t.id === 'commune')!, 1, V, c, { charge }).m3h, [types, V, c, charge]);
+  const d = useMemo(() => { const meilleur = meilleurN(x, 5, V, k), n = Math.min(nb ?? 1, meilleur.nMax), s = simulerChantier(x, n, V, c, k); return { s, seul: [1, 2, 3, 4, 5].filter(i => i <= s.nMax).map(i => ({ n: i, s: simulerChantier(x, i, V, c, k) })), mini: debitMini(x, n, V, k), volMin: volumeMini(x, V, k), stocks: x.possibles.map(id => ({ id, s: simulerChantier({ ...x, stock: id }, n, V, c, k) })), leviers: sensibilite(x, n, H, k) }; }, [x, nb, V, c, k, H]);
+  const gagnants = simples.filter(y => y.s.marge > 0).length, seul = an[0], mieux = meilleureFlotte(an), changer = (id: string, p: Partial<Type>) => poser({ types: { ...perso, [id]: { ...perso?.[id], ...p } } });
+  const ouvrir = (id: string) => { setChoix(id); setNb(null); if (window.innerWidth < 1024) setTimeout(() => document.getElementById('prevision-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); };
+  const phrase = seul.chantiers === 0 && mieux.chantiers === 0 ? 'Avec ces chiffres, aucun de ces chantiers ne paie. Ajouter des robots ne change rien.'
+    : mieux.n === 1 ? 'Un seul robot suffit pour ces chantiers. Un deuxième servirait de secours, mais ne se paierait pas en moins de 3 ans.'
+      : `Avec ${mieux.n} robots, ${rond(mieux.resultat - seul.resultat, 100)} de plus par an qu'avec un seul, pour ${rond(mieux.achat.total, 100)} à investir.`;
+  const frein = { chantiers: 'Pour gagner plus, il faut plus de chantiers, pas plus de robots.', robots: 'Ce sont les robots qui manquent de jours.', heures: 'C\'est ton temps qui manque en premier, pas les robots.' }[mieux.limite === 'chantiers' && mieux.heures > V.tempsRobot * 0.9 ? 'heures' : mieux.limite], groupes = [...new Set(Object.values(H).map(y => y.g))];
+  return (
+    <>
+      <Section title="La prévision complète" action={mesure != null && r.debit == null ? <Pill tone="green">sur tes essais</Pill> : <Pill tone="orange">débit pas encore mesuré</Pill>}>
+        <div className="flex flex-wrap items-end gap-x-8 gap-y-4"><Segmented light value={scen} onChange={v => poser({ scen: v })} options={SCENS} />
+          <div className="flex-1 min-w-[240px]"><Curseur label={r.debit == null ? (mesure != null ? 'Débit de tes essais' : 'Débit calculé') : 'Débit que tu imposes'} value={Math.round((force ?? calcule) * 10) / 10} min={0.5} max={8} step={0.1} format={v => `${num(v, 1)} m³/h`} onChange={v => poser({ debit: v })} onFin={() => {}} />{r.debit != null && <button type="button" onClick={() => poser({ debit: undefined })} className="text-[13px] font-semibold text-[#0A5BD6]">Revenir {mesure != null ? 'à tes essais' : 'au calcul'}, {num(mesure ?? calcule, 1)} m³/h</button>}</div></div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 mt-4"><Kpi label="Une année, un robot" value={rond(seul.resultat, 100)} tone={couleur(seul.resultat)} hint="tout payé, temps compris" /><Kpi label="Chantiers faits" value={`${seul.chantiers} sur ${seul.demandes}`} hint="ceux qui perdent sont refusés" /><Kpi label="Ton temps" value={`${num(seul.heures)} h`} hint={`sur ${num(V.tempsRobot)} h prévues`} /><Kpi label="Types qui paient" value={`${gagnants} sur ${types.length}`} hint="avec un robot" /></div>
+        <p className="text-sm mt-3">Le débit est de la vase en place. {mesure == null && <>Rien n'est encore mesuré : bouge le curseur pour voir ce qui se passe s'il sort moins que prévu.</>} {scen === 'prudent' && 'Ici, toutes les mauvaises valeurs tombent en même temps : c\'est le pire cas.'}</p>
+      </Section>
+
+      <Section title="Huit chantiers types">
+        <div className="grid lg:grid-cols-[minmax(270px,5fr)_7fr] gap-6 items-start">
+          <ul className="space-y-1.5">{simples.map(({ t, s }) => <li key={t.id}><button type="button" onClick={() => ouvrir(t.id)} aria-pressed={t.id === choix} className={`w-full text-left rounded-2xl px-4 py-3 ${t.id === choix ? 'bg-[#0A6CFF]/[0.09] ring-2 ring-[#0A6CFF]' : 'bg-black/[0.04]'}`}><span className="flex justify-between gap-3"><b className="text-[15px]">{t.nom}</b><b className={`tabular-nums whitespace-nowrap ${couleur(s.marge)}`}>{rond(s.marge)}</b></span><span className={`block text-[13px] ${MUTED}`}>{num(s.volume)} m³, {duree(s.joursSite)} de pompage, {num(s.heuresTotal)} h de travail</span></button></li>)}<li className={`text-xs ${MUTED} px-1 pt-1`}>Ce qui reste pour l'entreprise avec un robot, une fois tout payé. Prix de vente : ton site, bas de fourchette pour les communes et les entreprises.</li></ul>
+          <Detail key={x.id} x={x} {...d} onN={setNb} onType={p => changer(x.id, p)} modifie={!!perso?.[x.id]} onReset={() => { const t = { ...perso }; delete t[x.id]; poser({ types: t }); }} />
+        </div>
+      </Section>
+
+      <Section title="Et avec plusieurs robots ?">
+        <p className="text-[17px] font-semibold leading-snug">{phrase}</p>{mieux.chantiers > 0 && <p className="text-sm mt-1">{frein}</p>}
+        <div className="grid lg:grid-cols-[minmax(250px,4fr)_8fr] gap-6 mt-4 items-start">
+          <div><h4 className="font-bold mb-1">Chantiers demandés dans l'année</h4><ul className="divide-y divide-black/[0.07]">{types.map(t => <li key={t.id} className="flex items-center gap-2 py-1.5 text-sm"><span className="flex-1">{t.nom}</span><button type="button" aria-label={`Un de moins : ${t.nom}`} disabled={!mix[t.id]} onClick={() => poser({ mix: { ...r.mix, [t.id]: mix[t.id] - 1 } })} className="w-9 h-9 rounded-full bg-black/[0.06] flex items-center justify-center disabled:opacity-30"><Minus size={15} /></button><b className="w-6 text-center tabular-nums">{mix[t.id]}</b><button type="button" aria-label={`Un de plus : ${t.nom}`} onClick={() => poser({ mix: { ...r.mix, [t.id]: mix[t.id] + 1 } })} className="w-9 h-9 rounded-full bg-black/[0.06] flex items-center justify-center"><Plus size={15} /></button></li>)}</ul><p className={`text-xs ${MUTED} mt-1.5`}>Nombres d'exemple : mets ce que tu penses vendre.</p></div>
+          <ul className="space-y-2">{an.map(y => <li key={y.n} className={`rounded-2xl px-4 py-3 ${y === mieux ? 'bg-[#2E9E5B]/[0.1] ring-1 ring-[#2E9E5B]/40' : 'bg-black/[0.04]'}`}>
+            <div className="flex flex-wrap justify-between gap-x-3"><b className="text-[15px] flex items-center gap-1.5">{y.n} robot{y.n > 1 && 's'}{y === mieux && <Check size={15} className="text-[#14602A]" aria-label="le meilleur" />}</b><b className={`tabular-nums ${couleur(y.resultat)}`}>{rond(y.resultat, 100)} par an</b></div>
+            <p className={`text-[13px] ${MUTED}`}>{y.chantiers} chantiers sur {y.demandes}, {num(Math.round(y.volume / 10) * 10)} m³, {num(y.heures)} h de travail, robots occupés {num(y.occupation * 100)} % du temps</p>
+            {y.n > 1 && <p className="text-[13px] mt-0.5">À investir : <b>{rond(y.achat.total, 100)}</b>, dont {num(y.achat.heures)} h d'atelier. Prêts en {y.achat.semaines} semaines. {y.retour == null ? 'Ne se rembourse pas avec ces chantiers.' : y.retour > 10 ? 'Remboursé en plus de 10 ans.' : `Remboursé en ${y.retour < 1 ? `${Math.max(1, Math.round(y.retour * 12))} mois` : `${num(y.retour, 1)} ans`}.`}</p>}
+          </li>)}</ul>
+        </div>
+      </Section>
+
+      <Section title="Tous les chiffres utilisés" action={hyp && Object.keys(hyp).length > 0 && <Button icon={RotateCcw} className="!px-3 !py-1.5 !text-[13px]" onClick={() => poser({ hyp: {} })}>Tout remettre</Button>}>
+        <p className="text-sm mb-2">Change la valeur prévue, tout se recalcule. Les valeurs « va mal » et « va bien » suivent.</p>
+        {groupes.map(t => <details key={t} className="border-t border-black/[0.07]"><summary className="cursor-pointer font-semibold py-2.5 text-[15px]">{t}</summary><ul className="pb-3 grid md:grid-cols-2 gap-x-8">{(Object.keys(H) as IdHyp[]).filter(i => H[i].g === t).map(i => { const y = H[i]; return <li key={i} className="flex items-center gap-3 py-2 border-b border-black/[0.05]"><span className="flex-1 min-w-0 text-sm">{y.t}<span className={`block text-xs ${MUTED}`}>{SOURCES[y.s]}, de {num(y.v[0], 2)} à {num(y.v[2], 2)}{y.note && `. ${y.note}`}</span></span><span className="w-[124px] flex-shrink-0"><Field label="" suffix={y.u}><NumInput aria-label={y.t} value={Math.round(y.v[1] * 100) / 100} onChange={v => { if (v !== undefined && v > 0 && Math.abs(v - y.v[1]) > 0.004) poser({ hyp: { ...hyp, [i]: v } }); }} className="!pr-14" /></Field></span></li>; })}</ul></details>)}
+      </Section>
+    </>
+  );
+}

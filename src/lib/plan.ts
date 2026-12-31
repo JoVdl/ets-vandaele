@@ -41,7 +41,7 @@ export interface Plan {
 }
 
 export interface Essai { id: string; date: string; volume: number; heures: number; note?: string }
-export interface Reglages { fixes?: number; prixJour?: number; jours?: number; solde?: number; soldeLe?: string; scenario?: Scenario; robot?: import('./robotCalcul').ReglagesRobot; chances?: Record<string, number> }
+export interface Reglages { fixes?: number; prixJour?: number; jours?: number; solde?: number; soldeLe?: string; scenario?: Scenario; robot?: import('./robotCalcul').ReglagesRobot; prevision?: import('./robotPrevision').ReglagesPrevision; chances?: Record<string, number> }
 // What the patron does with the plan; kept apart so that an updated plan never erases it
 export interface Suivi {
   faits: Record<string, string>; reports: Record<string, string>; reglages: Reglages; perso: Etape[]; essais: Essai[]; robotAcces?: import('./robotAcces').AccesRobot; ennuis?: { id: string; le: string; texte: string; faitLe?: string }[];
