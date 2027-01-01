@@ -4,11 +4,12 @@ import { PLATEFORMES, type Post, type usePosts } from '../../hooks/usePosts';
 import { CATALOGUE } from '../../lib/reseaux/catalogue';
 import { nomFichier, partager, copier, telecharger } from '../../lib/reseaux/publier';
 import type { Lot } from '../../lib/reseaux/programme';
-import { texteComplet, type Montage, type Proposition } from '../../lib/reseaux/types';
+import { RESEAUX, texteComplet, type Reseau, type Montage, type Proposition } from '../../lib/reseaux/types';
 import { avecCredit, INSTAGRAM } from '../../lib/reseaux/musiques';
 import { etatParution, local, prochain, quandLisible, tropJuste } from '../../lib/reseaux/parution';
 import { uploadPostImage } from '../../lib/storage';
 import { attempt, Button, ConfirmButton, FIELD, MUTED, Sheet, toast, toastError } from '../ui/kit';
+import Apercu from './Apercu';
 import Atelier from './Atelier';
 
 export interface Ouverte { post?: Post; proposition?: Proposition; date?: string; heure?: string }
@@ -41,6 +42,7 @@ export default function Fiche({ o, posts, lots, today, onClose }: { o: Ouverte; 
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per publication, later changes go through the workshop
   }, []);
 
+  const [ecran, setEcran] = useState<Reseau | null>(null), choix = RESEAUX.filter(x => plates.includes(x)), vu = ecran && choix.includes(ecran) ? ecran : null, pret = avance == null && (photos.length > 0 || !!lien), piste = INSTAGRAM.find(t => t.id === sonInsta);
   const etat = post ? etatParution(post, now) : 'a_valider', fige = etat === 'publie' || etat === 'parti', valide = etat === 'valide' || etat === 'programme' || etat === 'change', quand = date && heure ? `${date}T${heure}` : '';
   const bloque = !quand ? 'Choisis une date et une heure.' : quand <= local(now) ? 'Cette heure est déjà passée.' : tropJuste(quand, now) ? `Trop juste pour partir tout seul : choisis une heure après ${prochain(now)}, ou publie à la main.` : !plates.length ? 'Choisis au moins un réseau.' : !texte.trim() ? 'Il manque le texte.' : !video && !montage && !photos.length && plates.some(p => p !== 'Facebook') ? 'Instagram et TikTok demandent une vidéo ou une image.' : '';
   const garder = async (extra: Partial<Omit<Post, 'id'>>, ok: string) => {
@@ -66,9 +68,11 @@ export default function Fiche({ o, posts, lots, today, onClose }: { o: Ouverte; 
       {post && <span className="ml-auto"><ConfirmButton onConfirm={retirer}>Retirer</ConfirmButton></span>}
     </>}>
       {atelier ? <Atelier depart={montage ?? origine?.montage ?? { plans: [] }} lots={lots} onAnnuler={() => setAtelier(false)} onFini={m => { refait.current = true; setMontage(m); setTexte(t => avecCredit(t, m.musique)); setAtelier(false); setFichier(null); fabriquer(m); }} /> : (
-        <div className="grid grid-cols-[minmax(0,1fr)] sm:grid-cols-[250px_minmax(0,1fr)] gap-5">
+        <div className="grid grid-cols-[minmax(0,1fr)] sm:grid-cols-[290px_minmax(0,1fr)] gap-5">
           <div className="min-w-0">
-            {photos.length ? <><ul aria-label="Photos de la publication" tabIndex={0} className="flex gap-2 overflow-x-auto snap-x snap-mandatory pb-2">{photos.map((u, i) => <li key={u} className="snap-center flex-shrink-0 w-[230px]"><img src={u} alt={`Photo ${i + 1}`} className="w-full aspect-[4/5] object-cover rounded-[18px]" /></li>)}</ul>{photos.length > 1 && <p className={`text-xs text-center ${MUTED}`}>{photos.length} images à faire défiler</p>}</> : <div className="relative mx-auto w-[230px] sm:w-full aspect-[9/16] rounded-[22px] overflow-hidden bg-[#1F5039]">
+            {choix.length > 0 && (photos.length > 0 || video || montage) && <div role="group" aria-label="Aperçu" className="flex flex-wrap justify-center gap-1.5 sm:gap-1 mb-3">{[null, ...choix].map(x => <button type="button" key={x ?? 'v'} aria-pressed={vu === x} disabled={!pret} onClick={() => setEcran(x)} className={`px-3 sm:px-2.5 py-2 rounded-full text-xs font-semibold disabled:opacity-40 ${vu === x ? 'bg-[#1C1C1E] text-white' : 'bg-black/[0.06]'}`}>{x ?? (photos.length ? 'Photos' : 'Vidéo')}</button>)}</div>}
+            {vu && pret ? <div className="mx-auto w-[280px] sm:w-full"><Apercu key={vu} r={vu} video={lien} photos={photos} texte={texte} son={vu === 'Instagram' && piste ? `${piste.artiste} · ${piste.titre}` : ''} /><p className={`text-xs text-center ${MUTED} mt-2`}>{photos.length ? (vu === 'TikTok' ? 'Photos à faire défiler, avec une musique choisie par TikTok.' : `Publication de ${photos.length} photo${photos.length > 1 ? 's' : ''}, dans le fil.`) : vu === 'TikTok' ? 'Publiée en vidéo TikTok.' : `Publiée en Reel ${vu}.`} Aperçu proche du vrai : l'affichage change un peu selon le téléphone.</p></div>
+              : photos.length ? <><ul aria-label="Photos de la publication" tabIndex={0} className="flex gap-2 overflow-x-auto snap-x snap-mandatory pb-2">{photos.map((u, i) => <li key={u} className="snap-center flex-shrink-0 w-[230px]"><img src={u} alt={`Photo ${i + 1}`} className="w-full aspect-[4/5] object-cover rounded-[18px]" /></li>)}</ul>{photos.length > 1 && <p className={`text-xs text-center ${MUTED}`}>{photos.length} images à faire défiler</p>}</> : <div className="relative mx-auto w-[230px] sm:w-full aspect-[9/16] rounded-[22px] overflow-hidden bg-[#1F5039]">
               {lien && avance == null ? <video key={lien} src={lien} controls playsInline loop className="absolute inset-0 w-full h-full" />
                 : <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-5 text-center text-white text-sm">{probleme ? <><p>{probleme}</p>{montage && <Button onClick={() => fabriquer(montage)}>Réessayer</Button>}</> : avance != null ? <><p className="font-semibold">Je monte la vidéo…</p><span className="w-full h-2 rounded-full bg-white/25 overflow-hidden"><span className="block h-full bg-white" style={{ width: `${Math.round(avance * 100)}%` }} /></span><p>{Math.round(avance * 100)} %, garde cette page ouverte</p></> : video || montage ? <p>Chargement…</p> : <p>Texte seul</p>}</div>}
             </div>}

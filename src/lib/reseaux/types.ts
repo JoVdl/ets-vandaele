@@ -58,3 +58,5 @@ export interface Proposition {
   lot?: string;                // comes from content added by the patron
 }
 export const texteComplet = (p: Pick<Proposition, 'texte' | 'tags' | 'montage' | 'photos'>) => avecCredit(`${p.texte}\n\n${p.tags}`, p.photos ? undefined : p.montage.musique);
+export type Reseau = 'Instagram' | 'Facebook' | 'TikTok';
+export const RESEAUX: Reseau[] = ['Instagram', 'Facebook', 'TikTok'];
