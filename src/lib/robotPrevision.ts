@@ -78,10 +78,10 @@ const RANG: Record<Scen, 0 | 1 | 2> = { prudent: 0, central: 1, ambitieux: 2 };
 export const REGLAGE = new Set<IdHyp>(['tuyauMm', 'drague']); // facts, not uncertainties
 
 // The robot's settings and what the patron typed take over; the cautious and hopeful values keep their distance.
-export function hypotheses(c: CalculRobot, perso: Partial<Record<IdHyp, number>> = {}, prive: { pieces?: number; coutHeure?: number; part?: number } = {}): Hyps {
+export function hypotheses(c: CalculRobot, perso: Partial<Record<IdHyp, number>> = {}, prive: { pieces?: number; coutHeure?: number; part?: number; heures?: number } = {}): Hyps {
   const out = structuredClone(HYP) as Hyps;
   const caler = (k: IdHyp, v: number | undefined, s: Source) => { if (v === undefined || !(v > 0)) return; const o = out[k], m = o.v[1]; o.v = [o.v[0] * v / m, v, o.v[2] * v / m]; o.s = s; };
-  caler('debit', c.lmin * 0.06, 'robot'); caler('part', (prive.part ?? c.part) * 100, prive.part ? 'toi' : 'robot'); caler('heures', c.heuresJour, 'toi');
+  caler('debit', c.lmin * 0.06, 'robot'); caler('part', (prive.part ?? c.part) * 100, prive.part ? 'toi' : 'robot'); caler('heures', prive.heures ?? c.heuresJour, 'toi');
   caler('kwh', c.kwh.secteur, 'robot'); caler('usure', c.usureH, 'robot'); caler('pieces', prive.pieces, 'robot'); caler('coutH', prive.coutHeure, 'toi');
   // Saved before the two rhythms were counted in days between visits: a number per day
   const vieux = perso as Record<string, number | undefined>; if (vieux.visites) caler('visiteTous', 1 / vieux.visites, 'toi'); if (vieux.pannes) caler('panneTous', 1 / vieux.pannes, 'toi');
