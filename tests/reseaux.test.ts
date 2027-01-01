@@ -99,6 +99,12 @@ describe('parution automatique', () => {
     const i = aFaire([p()], N).actions[0].info!; expect(i).toMatchObject({ autoPublish: true, draft: false, text: 'Bonjour', media: ['https://jovdl.github.io/ets-vandaele/reseaux/videos/x.mp4'], publicationDate: { dateTime: '2027-01-06T12:30:00', timezone: 'Europe/Paris' }, facebookData: { type: 'REEL' }, instagramData: { type: 'REEL' } });
     expect(heureParis(new Date('2027-07-01T10:00:00Z'))).toBe('2027-07-01T12:00');
   });
+  it('donne toujours un titre à TikTok, et renvoie ce qui avait été refusé sans titre', () => {
+    const t = (x: Partial<PostValide>) => (contenu(p(x)).tiktokData as { title: string }).title;
+    expect(t({ titre: 'La vase au ralenti' })).toBe('La vase au ralenti'); expect(t({})).toBe('Bonjour'); expect(t({ texte: '👇\n\nDeuxième ligne' })).toBe('Deuxième ligne'); expect(t({ titre: 'mot '.repeat(60) }).length).toBeLessThanOrEqual(90);
+    expect(contenu(p({ plateformes: ['Facebook'] })).tiktokData).toBeUndefined();
+    expect(faire({ relais: { etat: 'erreur', empreinte: 'ancienne', quand: '2027-01-06T12:30', essais: 3, le: '' } })).toEqual(['programmer']);
+  });
   it('attend les trois derniers jours, et jamais une heure passée', () => { expect(faire({ date: '2027-01-20' })).toEqual([]); expect(faire({ date: '2027-01-05', heure: '11:45' })).toEqual([]); expect(faire({ date: '2027-01-04' })).toEqual([]); });
   it('suit les changements et les annulations', () => {
     const e = aFaire([p()], N).actions[0].empreinte, relais = { etat: 'programme' as const, empreinte: e, quand: '2027-01-06T12:30', uuid: 'u', le: '' };

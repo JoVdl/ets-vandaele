@@ -10,7 +10,7 @@ const RESEAUX: Record<string, string> = { Facebook: 'facebook', Instagram: 'inst
 const AVANCE_H = 72, MARGE_MIN = 10, ESSAIS = 3;
 
 export interface Relais { etat: 'programme' | 'retire' | 'erreur' | 'publie'; empreinte?: string; quand?: string; uuid?: string; metricoolId?: string; message?: string; le: string; essais?: number }
-export interface PostValide { id: string; texte: string; plateformes: string[]; date?: string; heure?: string; statut: string; auto?: boolean; retire?: boolean; video?: string; media?: string[]; sonInstagram?: string; relais?: Relais }
+export interface PostValide { titre?: string; id: string; texte: string; plateformes: string[]; date?: string; heure?: string; statut: string; auto?: boolean; retire?: boolean; video?: string; media?: string[]; sonInstagram?: string; relais?: Relais }
 export interface Action { action: 'programmer' | 'modifier' | 'retirer' | 'verifier'; id: string; quand: string; empreinte: string; uuid?: string; metricoolId?: string; blogId: string; info?: Record<string, unknown> }
 
 // "2027-01-06T12:30" in Paris, compared as plain text
@@ -20,20 +20,26 @@ const adresse = (u: string) => { const x = u.startsWith('/') ? SITE + u : u; if 
 
 // Music of the ready videos: its author must be named, also in posts written before the music was added
 export const MUSIQUES: Record<string, string[]> = {
-  'Funky Chunk': ['promo-outil', 'haut-bas', 'suivre-tuyau', 'faucardage-avant-apres'],
-  'Vibing Over Venus': ['boucle-vase', 'faucardage-drone', 'devenir-vase'],
-  'Hillbilly Swing': ['million-de-vues', 'a-quoi-sert-ce-bateau'],
-  'March of the Spoons': ['vrai-ou-faux', 'pas-tant-de-vase', 'pourquoi-envase'],
-  'Undaunted': ['friche-a-la-pelle', 'douves-aspiration'],
-  'Nonstop': ['pelle-acceleree', 'outil-estimation', 'aspiration-ou-pelle'],
-  'Carpe Diem': ['trois-erreurs', 'mesurer-vase', 'berges-etapes', 'curer-ou-faucarder'],
-  'Inspired': ['du-debut-a-la-fin', 'explication-aspiration', 'passer-entre-arbres'],
-  'Still Pickin': ['roseaux-chenillette', 'pelle-etang-vide'],
-  'Evening': ['depuis-1953'],
+  'Funky Chunk': ['promo-outil', 'haut-bas', 'suivre-tuyau', 'faucardage-avant-apres', 'tk-deux-jets', 'tk-godet'],
+  'Vibing Over Venus': ['boucle-vase', 'faucardage-drone', 'devenir-vase', 'tk-ralenti', 'tk-douceur'],
+  'Hillbilly Swing': ['million-de-vues', 'a-quoi-sert-ce-bateau', 'tk-dameuse'],
+  'March of the Spoons': ['vrai-ou-faux', 'pas-tant-de-vase', 'pourquoi-envase', 'tk-eau-claire', 'tk-par-la-fin'],
+  'Undaunted': ['friche-a-la-pelle', 'douves-aspiration', 'tk-un-mot', 'tk-arbres', 'tk-friche'],
+  'Nonstop': ['pelle-acceleree', 'outil-estimation', 'aspiration-ou-pelle', 'tk-tuyau-vite'],
+  'Carpe Diem': ['trois-erreurs', 'mesurer-vase', 'berges-etapes', 'curer-ou-faucarder', 'tk-salade', 'tk-hier'],
+  'Inspired': ['du-debut-a-la-fin', 'explication-aspiration', 'passer-entre-arbres', 'tk-tapis', 'tk-bassin'],
+  'Still Pickin': ['roseaux-chenillette', 'pelle-etang-vide', 'tk-cabine'],
+  'Evening': ['depuis-1953', 'tk-bureau', 'tk-ligne'],
 };
 export function avecAuteur(p: PostValide): string {
   const t = p.texte.trim(), id = /\/reseaux\/videos\/([\w-]+)\.mp4$/.exec(p.video ?? '')?.[1], titre = id && Object.keys(MUSIQUES).find(k => MUSIQUES[k].includes(id));
   return titre && t && !t.includes('🎵 Musique : ') ? `${t}\n\n🎵 Musique : « ${titre} » (extrait), Kevin MacLeod (incompetech.com), licence CC BY 4.0` : t;
+}
+
+// Metricool refuses a TikTok without a title: the one of the publication, or the first line of its text (90 characters at most)
+export function titreTikTok(p: Pick<PostValide, 'titre' | 'texte'>): string {
+  const t = (p.titre?.trim() || p.texte.split('\n').map(l => l.trim()).find(l => /[\p{L}\d]/u.test(l)) || 'ETS Vandaele').replace(/\s+/g, ' ');
+  return t.length <= 90 ? t : `${t.slice(0, 89).replace(/\s+\S*$/, '')}…`;
 }
 
 export function contenu(p: PostValide, brouillon = false): Record<string, unknown> {
@@ -45,7 +51,7 @@ export function contenu(p: PostValide, brouillon = false): Record<string, unknow
   const son = video && /^\d{6,24}$/.test(p.sonInstagram ?? '') ? { audioConfiguration: { audioId: p.sonInstagram, audioVolume: 100, videoVolume: 0 } } : {};
   return {
     autoPublish: !brouillon, draft: brouillon, text: avecAuteur(p), media, shortener: false, providers: reseaux.map(network => ({ network })), publicationDate: { dateTime: `${p.date}T${p.heure}:00`, timezone: FUSEAU },
-    ...(reseaux.includes('facebook') ? { facebookData: { type: video ? 'REEL' : 'POST' } } : {}), ...(reseaux.includes('instagram') ? { instagramData: { type: video ? 'REEL' : 'POST', ...son } } : {}), ...(reseaux.includes('tiktok') ? { tiktokData: { privacyOption: 'PUBLIC_TO_EVERYONE', ...(video ? {} : { autoAddMusic: true }) } } : {}),
+    ...(reseaux.includes('facebook') ? { facebookData: { type: video ? 'REEL' : 'POST' } } : {}), ...(reseaux.includes('instagram') ? { instagramData: { type: video ? 'REEL' : 'POST', ...son } } : {}), ...(reseaux.includes('tiktok') ? { tiktokData: { title: titreTikTok(p), privacyOption: 'PUBLIC_TO_EVERYONE', ...(video ? {} : { autoAddMusic: true }) } } : {}),
   };
 }
 
