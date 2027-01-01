@@ -24,6 +24,7 @@ export interface Post {
   montage?: Montage;    // kept when the patron changed it, or for his own content
   video?: string;       // MP4 address
   affiche?: string;
+  sonInstagram?: string; // track of the Instagram library played instead of the sound of the video
   auto?: boolean;       // approved for automatic publication
   valideLe?: string;    // ISO, last approval
   retire?: boolean;     // removed by the patron while Metricool still holds it

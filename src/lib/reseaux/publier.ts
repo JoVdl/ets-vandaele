@@ -5,14 +5,14 @@ export const nomFichier = (titre: string) => `${titre.normalize('NFD').replace(/
 export const copier = (t: string) => navigator.clipboard?.writeText(t).then(() => true, () => false) ?? Promise.resolve(false);
 export function telecharger(b: Blob, nom: string) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000); }
 // Must run straight from the tap: the file is already loaded, otherwise the phone refuses to open the share sheet
-export async function partager(fichier: File | null, texte: string): Promise<'partage' | 'copie' | 'annule'> {
+export async function partager(fichiers: File[], texte: string): Promise<'partage' | 'copie' | 'annule'> {
   const copie = copier(texte);
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-    try { await navigator.share(fichier && navigator.canShare?.({ files: [fichier] }) ? { files: [fichier] } : { text: texte }); return 'partage'; }
+    try { await navigator.share(fichiers.length && navigator.canShare?.({ files: fichiers }) ? { files: fichiers } : { text: texte }); return 'partage'; }
     catch (e) { if ((e as Error).name === 'AbortError') return 'annule'; }
   }
-  if (fichier) telecharger(fichier, fichier.name);
-  if (await copie) toast(fichier ? 'Vidéo téléchargée, texte copié' : 'Texte copié'); else toastError('Copie du texte refusée');
+  fichiers.forEach(f => telecharger(f, f.name));
+  if (await copie) toast(fichiers.length ? 'Fichiers téléchargés, texte copié' : 'Texte copié'); else toastError('Copie du texte refusée');
   return 'copie';
 }
 

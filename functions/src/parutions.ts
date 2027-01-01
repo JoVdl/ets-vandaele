@@ -10,7 +10,7 @@ const RESEAUX: Record<string, string> = { Facebook: 'facebook', Instagram: 'inst
 const AVANCE_H = 72, MARGE_MIN = 10, ESSAIS = 3;
 
 export interface Relais { etat: 'programme' | 'retire' | 'erreur' | 'publie'; empreinte?: string; quand?: string; uuid?: string; metricoolId?: string; message?: string; le: string; essais?: number }
-export interface PostValide { id: string; texte: string; plateformes: string[]; date?: string; heure?: string; statut: string; auto?: boolean; retire?: boolean; video?: string; media?: string[]; relais?: Relais }
+export interface PostValide { id: string; texte: string; plateformes: string[]; date?: string; heure?: string; statut: string; auto?: boolean; retire?: boolean; video?: string; media?: string[]; sonInstagram?: string; relais?: Relais }
 export interface Action { action: 'programmer' | 'modifier' | 'retirer' | 'verifier'; id: string; quand: string; empreinte: string; uuid?: string; metricoolId?: string; blogId: string; info?: Record<string, unknown> }
 
 // "2027-01-06T12:30" in Paris, compared as plain text
@@ -18,14 +18,34 @@ export const heureParis = (d: Date) => d.toLocaleString('sv-SE', { timeZone: FUS
 const minutes = (a: string, b: string) => (Date.parse(`${b}:00Z`) - Date.parse(`${a}:00Z`)) / 60_000;
 const adresse = (u: string) => { const x = u.startsWith('/') ? SITE + u : u; if (!/^https:\/\/(jovdl\.github\.io|firebasestorage\.googleapis\.com)\//.test(x)) throw new Error('Adresse du fichier refusée'); return x; };
 
+// Music of the ready videos: its author must be named, also in posts written before the music was added
+export const MUSIQUES: Record<string, string[]> = {
+  'Funky Chunk': ['haut-bas', 'suivre-tuyau', 'faucardage-avant-apres'],
+  'Vibing Over Venus': ['boucle-vase', 'faucardage-drone', 'devenir-vase'],
+  'Hillbilly Swing': ['million-de-vues', 'a-quoi-sert-ce-bateau'],
+  'March of the Spoons': ['vrai-ou-faux', 'pas-tant-de-vase', 'pourquoi-envase'],
+  'Undaunted': ['friche-a-la-pelle', 'douves-aspiration'],
+  'Nonstop': ['pelle-acceleree', 'outil-estimation', 'aspiration-ou-pelle'],
+  'Carpe Diem': ['trois-erreurs', 'mesurer-vase', 'berges-etapes', 'curer-ou-faucarder'],
+  'Inspired': ['du-debut-a-la-fin', 'explication-aspiration', 'passer-entre-arbres'],
+  'Still Pickin': ['roseaux-chenillette', 'pelle-etang-vide'],
+  'Evening': ['depuis-1953'],
+};
+export function avecAuteur(p: PostValide): string {
+  const t = p.texte.trim(), id = /\/reseaux\/videos\/([\w-]+)\.mp4$/.exec(p.video ?? '')?.[1], titre = id && Object.keys(MUSIQUES).find(k => MUSIQUES[k].includes(id));
+  return titre && t && !t.includes('🎵 Musique : ') ? `${t}\n\n🎵 Musique : « ${titre} » (extrait), Kevin MacLeod (incompetech.com), licence CC BY 4.0` : t;
+}
+
 export function contenu(p: PostValide, brouillon = false): Record<string, unknown> {
   const reseaux = p.plateformes.flatMap(n => RESEAUX[n] ?? []), media = (p.video ? [p.video] : p.media ?? []).map(adresse), video = !!p.video;
   if (!reseaux.length) throw new Error('Aucun réseau choisi');
   if (!p.texte.trim()) throw new Error('Le texte est vide');
   if (!media.length && reseaux.some(r => r !== 'facebook')) throw new Error('Il faut une image ou une vidéo pour Instagram et TikTok');
+  // A track of the Instagram library replaces the sound of the video, on Instagram only. TikTok adds its own music to photos.
+  const son = video && /^\d{6,24}$/.test(p.sonInstagram ?? '') ? { audioConfiguration: { audioId: p.sonInstagram, audioVolume: 100, videoVolume: 0 } } : {};
   return {
-    autoPublish: !brouillon, draft: brouillon, text: p.texte.trim(), media, shortener: false, providers: reseaux.map(network => ({ network })), publicationDate: { dateTime: `${p.date}T${p.heure}:00`, timezone: FUSEAU },
-    ...(reseaux.includes('facebook') ? { facebookData: { type: video ? 'REEL' : 'POST' } } : {}), ...(reseaux.includes('instagram') ? { instagramData: { type: video ? 'REEL' : 'POST' } } : {}), ...(reseaux.includes('tiktok') ? { tiktokData: { privacyOption: 'PUBLIC_TO_EVERYONE' } } : {}),
+    autoPublish: !brouillon, draft: brouillon, text: avecAuteur(p), media, shortener: false, providers: reseaux.map(network => ({ network })), publicationDate: { dateTime: `${p.date}T${p.heure}:00`, timezone: FUSEAU },
+    ...(reseaux.includes('facebook') ? { facebookData: { type: video ? 'REEL' : 'POST' } } : {}), ...(reseaux.includes('instagram') ? { instagramData: { type: video ? 'REEL' : 'POST', ...son } } : {}), ...(reseaux.includes('tiktok') ? { tiktokData: { privacyOption: 'PUBLIC_TO_EVERYONE', ...(video ? {} : { autoAddMusic: true }) } } : {}),
   };
 }
 

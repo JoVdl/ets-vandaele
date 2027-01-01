@@ -2,7 +2,8 @@
 import { addDays, format, startOfWeek } from 'date-fns';
 import { CATALOGUE } from './catalogue';
 import { choisirPassages } from './montage-passages';
-import type { Plan, Proposition, Theme } from './types';
+import { caler } from './musiques';
+import { dureeMontage, type Format, type Plan, type Proposition, type Style, type Theme } from './types';
 import type { Post } from '../../hooks/usePosts';
 
 export type Rythme = 1 | 2;
@@ -21,24 +22,29 @@ export function creneaux(today: string, rythme: Rythme, nb: number, pris: string
 
 const REVOIR = 150; // days before the same publication may come back
 const ecart = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00Z`) - Date.parse(`${a}T12:00Z`)) / 864e5);
+// How much two publications look alike: nobody should feel they have already seen it
+export function ressemblance(a: Proposition, b?: Proposition): number {
+  if (!b) return 0; const photos = !!a.photos || !!b.photos, da = dureeMontage(a.montage), db = dureeMontage(b.montage);
+  return (a.theme === b.theme ? 30 : 0) + (a.format && a.format === b.format ? 24 : 0) + (a.genre === b.genre ? 6 : 0) + (photos ? 0 : ((a.montage.style ?? 'cartouche') === (b.montage.style ?? 'cartouche') ? 12 : 0) + (a.montage.musique && a.montage.musique === b.montage.musique ? 12 : 0) + (Math.abs(da - db) < 4 ? 8 : 0));
+}
 export interface Prevu { date: string; heure: string; proposition: Proposition }
-// Fills the free slots. Content added by the patron goes first, then no two neighbours on the same theme.
+// Fills the free slots. Content added by the patron goes first, then neighbours that differ: theme, format, look, music and length.
 export function programmer({ today, rythme, nb, posts, lots = [], ecartees = [] }: { today: string; rythme: Rythme; nb: number; posts: Pick<Post, 'date' | 'proposition' | 'creeLe'>[]; lots?: Proposition[]; ecartees?: string[] }): Prevu[] {
   const dates = posts.flatMap(p => (p.date ? [p.date.slice(0, 10)] : [])), libres = creneaux(today, rythme, nb, dates), vus = new Map<string, string>();
   for (const p of posts) if (p.proposition) { const d = (p.date ?? p.creeLe).slice(0, 10); if (d > (vus.get(p.proposition) ?? '')) vus.set(p.proposition, d); }
   const toutes = [...lots, ...CATALOGUE].filter(p => !ecartees.includes(p.id)), prises = new Set<string>(), out: Prevu[] = [], parId = new Map(toutes.map(p => [p.id, p]));
-  const voisins: { date: string; theme: Theme; genre: string }[] = posts.flatMap(p => { const q = p.proposition && parId.get(p.proposition); return q && p.date ? [{ date: p.date.slice(0, 10), theme: q.theme, genre: q.genre }] : []; });
+  const voisins: { date: string; p: Proposition }[] = posts.flatMap(p => { const q = p.proposition && parId.get(p.proposition); return q && p.date ? [{ date: p.date.slice(0, 10), p: q }] : []; });
   for (const c of libres) {
     const mois = Number(c.date.slice(5, 7)), avant = [...voisins].filter(v => v.date < c.date).sort((a, b) => b.date.localeCompare(a.date));
     const note = (p: Proposition) => {
       const vu = vus.get(p.id); if (prises.has(p.id) || (vu && Math.abs(ecart(vu, c.date)) < REVOIR) || (p.mois && !p.mois.includes(mois))) return -1;
       // Short season: publish before it closes
       const finSaison = p.mois && !p.mois.includes(mois === 12 ? 1 : mois + 1) ? 14 : 0;
-      return p.force + (p.lot ? 40 : 0) + (p.mois ? 8 : 0) + finSaison - (avant[0]?.theme === p.theme ? 30 : 0) - (avant[1]?.theme === p.theme ? 10 : 0) - (avant[0]?.genre === p.genre ? 9 : 0);
+      return p.force + (p.lot ? 40 : 0) + (p.mois ? 8 : 0) + finSaison - ressemblance(p, avant[0]?.p) - ressemblance(p, avant[1]?.p) * .4;
     };
     const choix = toutes.map(p => ({ p, n: note(p) })).filter(x => x.n >= 0).sort((a, b) => b.n - a.n)[0];
     if (!choix) break;
-    prises.add(choix.p.id); voisins.push({ date: c.date, theme: choix.p.theme, genre: choix.p.genre }); out.push({ ...c, proposition: choix.p });
+    prises.add(choix.p.id); voisins.push({ date: c.date, p: choix.p }); out.push({ ...c, proposition: choix.p });
   }
   return out;
 }
@@ -59,6 +65,8 @@ const MOTS: Record<Theme, Mots> = {
   outil: { accroche: ['Estimez vos travaux en ligne', 'Combien pour votre étang ?'], avantApres: 'L\'estimation', gestes: ['Ouvrez l\'outil du site', 'Répondez aux questions', 'Une fourchette s\'affiche'], fin: 'Essayez, c\'est gratuit', intro: 'L\'outil de notre site donne une première fourchette de prix. Le devis précis suit la visite.', tags: '#etang #devis #estimation #curage' },
   entreprise: { accroche: ['Dans les coulisses', 'Notre quotidien'], avantApres: 'Et voilà', gestes: ['On prépare le matériel', 'On part en chantier', 'Une affaire de famille'], fin: 'On se voit sur un chantier ?', intro: 'Trois générations, un seul métier : redonner vie aux étangs, aux douves et aux marais.', tags: '#entreprisefamiliale #savoirfaire #hautsdefrance #chantier' },
 };
+// Each batch gets its own look and music, always the same for a given batch
+const ALLURES: { style: Style; musique: string }[] = [{ style: 'affiche', musique: 'tambours' }, { style: 'epure', musique: 'detente' }, { style: 'cartouche', musique: 'funk' }, { style: 'affiche', musique: 'banjo' }, { style: 'carnet', musique: 'ukulele' }, { style: 'epure', musique: 'elan' }, { style: 'cartouche', musique: 'energie' }];
 const CONTACT = '👉 Estimation gratuite en ligne : curagevandaele.fr\n📞 06 32 44 11 17';
 const majuscule = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -68,6 +76,7 @@ export function propositionsDuLot(lot: Lot): Proposition[] {
   if (!f.length) return [];
   const avant = f.filter(x => x.moment === 'avant'), apres = f.filter(x => x.moment === 'apres'), pendant = f.filter(x => x.moment === 'pendant'), fin: Plan = { duree: 2.6, fin: true, titre: m.fin };
   const passages = (x: FichierLot, nb: number, d: number): Plan[] => (x.type === 'photo' ? [{ duree: Math.min(d, 2.8), media: x.url, zoom: [1, 1.1] as [number, number] }] : choisirPassages(x.mouvements ?? [], x.duree ?? d, nb, d).map(debut => ({ duree: Math.min(d, Math.max(1, x.duree ?? d)), media: x.url, debut, son: true })));
+  const allure = (d: number) => ALLURES[([...lot.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7) + d) % ALLURES.length], format = (n: number): Format => (n > 5 ? 'histoire' : 'court');
   const base = { theme: lot.theme, genre: 'chantier' as const, tags: m.tags, lot: lot.id, affiche: f.find(x => x.affiche)?.affiche }, out: Proposition[] = [];
   if (avant.length && apres.length) {
     const corps = pendant.slice(0, 3).flatMap(x => passages(x, 1, 3)).map((p, i) => ({ ...p, texte: m.gestes[i % m.gestes.length] }));
@@ -80,5 +89,5 @@ export function propositionsDuLot(lot: Lot): Proposition[] {
   if (!out.length || videos.length) out.push({ ...base, id: `${lot.id}-chantier`, titre: `${m.accroche[0]}${ou}`, force: videos.length ? 92 : 78, pourquoi: videos.length ? 'Tes propres images filmées : j\'ai gardé les passages où ça bouge le plus.' : 'Tes photos, mises en mouvement avec un texte sur chacune.',
     texte: `${m.accroche[0]}. 💪\n\n${note}${m.intro}${ou ? `\n\n📍 ${lot.lieu!.trim()}` : ''}\n\n${CONTACT}`, court: `${m.accroche[0]}. ${m.gestes[1]}.`,
     montage: { plans: [...plans.map((p, i) => (i === 0 ? { ...p, titre: m.accroche[out.length % m.accroche.length] } : { ...p, texte: m.gestes[(i - 1) % m.gestes.length] })).map((p, i) => (i > m.gestes.length ? { ...p, texte: undefined } : p)), fin] } });
-  return out;
+  return out.map((p, i) => ({ ...p, format: format(p.montage.plans.length), montage: caler({ ...p.montage, ...allure(i * 2) }) }));
 }

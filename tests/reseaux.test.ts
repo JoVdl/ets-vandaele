@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { BIBLIOTHEQUE } from '../src/lib/reseaux/bibliotheque';
 import { CATALOGUE } from '../src/lib/reseaux/catalogue';
 import { choisirPassages } from '../src/lib/reseaux/montage-passages';
-import { creneaux, programmer, propositionsDuLot, type Lot } from '../src/lib/reseaux/programme';
-import { aFaire, heureParis, type PostValide } from '../functions/src/parutions';
+import { AUTEUR, avecCredit, INSTAGRAM, MUSIQUES } from '../src/lib/reseaux/musiques';
+import { creneaux, programmer, propositionsDuLot, ressemblance, type Lot } from '../src/lib/reseaux/programme';
+import { aFaire, avecAuteur, contenu, heureParis, type PostValide } from '../functions/src/parutions';
 import { etatParution, tropJuste } from '../src/lib/reseaux/parution';
 import { parTheme, PUBLIES, vues } from '../src/lib/reseaux/publies';
 import { dureeMontage, texteComplet } from '../src/lib/reseaux/types';
@@ -53,10 +54,32 @@ describe('contenu ajouté', () => {
 describe('vidéos prêtes', () => {
   it('a ses fichiers, des plans valables et une adresse dans chaque texte', () => {
     for (const p of CATALOGUE) {
-      expect(existsSync(`public/reseaux/videos/${p.id}.mp4`), p.id).toBe(true); expect(existsSync(`public/reseaux/videos/${p.id}.jpg`), p.id).toBe(true); expect(texteComplet(p)).toContain('curagevandaele.fr'); 
-      expect(dureeMontage(p.montage)).toBeGreaterThan(10); for (const pl of p.montage.plans) { if (pl.media) expect(BIBLIOTHEQUE[pl.media], pl.media).toBeTruthy(); expect(pl.media || pl.schema || pl.ecran || pl.fin).toBeTruthy(); }
+      for (const f of p.photos ?? [p.video!, p.affiche!]) expect(existsSync(`public/reseaux/${f.split('/reseaux/')[1]}`), f).toBe(true);
+      expect(texteComplet(p)).toContain('curagevandaele.fr'); expect(p.format, p.id).toBeTruthy(); if (p.photos) expect(p.photos.length).toBeLessThanOrEqual(10);
+      for (const pl of p.montage.plans) { for (const m of [pl.media, pl.media2]) if (m) expect(BIBLIOTHEQUE[m], m).toBeTruthy(); expect(pl.media || pl.schema || pl.ecran || pl.fin).toBeTruthy(); }
     }
     for (const m of Object.values(BIBLIOTHEQUE)) expect(existsSync(`public/reseaux/${m.fichier}`), m.fichier).toBe(true);
+  });
+});
+describe('musique et variété', () => {
+  const videos = CATALOGUE.filter(p => !p.photos);
+  it('chaque vidéo a sa musique, son auteur est cité et le fichier existe', () => {
+    for (const id of Object.keys(MUSIQUES)) expect(existsSync(`public/reseaux/musiques/${id}.m4a`), id).toBe(true);
+    for (const p of videos) { const t = texteComplet(p); expect(t).toContain(AUTEUR); expect(t).toContain(MUSIQUES[p.montage.musique!].titre); expect(avecAuteur({ id: '', plateformes: [], statut: '', texte: p.texte, video: p.video })).toBe(avecCredit(p.texte, p.montage.musique)); }
+  });
+  it('change l\'auteur avec la musique, sans toucher au texte', () => {
+    const a = avecCredit('Mon texte\n\n#etang', 'banjo'), b = avecCredit(a, 'funk'); expect(b).toBe(avecCredit('Mon texte\n\n#etang', 'funk')); expect(avecCredit(b)).toBe('Mon texte\n\n#etang');
+  });
+  it('coupe les plans sur le rythme', () => { for (const p of videos) { const bpm = MUSIQUES[p.montage.musique!].bpm; if (bpm) for (const pl of p.montage.plans) { const n = pl.duree * bpm / 60; expect(Math.abs(n - Math.round(n)), p.id).toBeLessThan(.01); } } });
+  it('varie les longueurs, les styles et les voisines', () => {
+    const d = videos.map(p => dureeMontage(p.montage)); expect(Math.min(...d)).toBeLessThan(8); expect(Math.max(...d)).toBeGreaterThan(35); expect(new Set(videos.map(p => p.montage.style ?? 'cartouche')).size).toBe(4);
+    const l = programmer({ today: '2027-01-01', rythme: 2, nb: 16, posts: [] }).map(x => x.proposition); expect(l).toHaveLength(16);
+    for (let i = 1; i < 12; i++) { expect(l[i].format, `${l[i - 1].id} puis ${l[i].id}`).not.toBe(l[i - 1].format); expect(ressemblance(l[i], l[i - 1])).toBeLessThan(30); }
+  });
+  it('remplace le son sur Instagram seulement, et laisse TikTok choisir pour les photos', () => {
+    const p: PostValide = { id: 'a', texte: 'Bonjour', plateformes: ['Instagram', 'TikTok'], statut: 'programme', video: '/ets-vandaele/x.mp4', sonInstagram: INSTAGRAM[0].id };
+    expect(contenu(p).instagramData).toEqual({ type: 'REEL', audioConfiguration: { audioId: INSTAGRAM[0].id, audioVolume: 100, videoVolume: 0 } }); expect(contenu({ ...p, sonInstagram: '' }).instagramData).toEqual({ type: 'REEL' });
+    const f = contenu({ ...p, video: undefined, media: ['/ets-vandaele/a.jpg', '/ets-vandaele/b.jpg'] }); expect(f.instagramData).toEqual({ type: 'POST' }); expect(f.tiktokData).toMatchObject({ autoAddMusic: true }); expect(f.media).toHaveLength(2);
   });
 });
 describe('résultats', () => {

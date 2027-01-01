@@ -1,4 +1,5 @@
 // A short vertical video is a list of shots; the same description is previewed, edited and turned into an MP4
+import { avecCredit } from './musiques';
 export type NomSchema = 'envasement' | 'envase' | 'aspiration' | 'retour' | 'propre' | 'faucardage' | 'mesure' | 'sechage';
 export interface Plan {
   duree: number;               // seconds
@@ -15,8 +16,14 @@ export interface Plan {
   etiquette?: string;          // small label: Avant, Après…
   place?: 'haut' | 'bas';
   son?: boolean;               // keep the sound of the clip
+  media2?: string;             // second picture: the screen is split, the first one above
+  debut2?: number;
+  compte?: true;               // quiz: counts down on the picture
 }
-export interface Montage { plans: Plan[] }
+// Look of the words: boxes, bare white text, huge capitals, or a picture set on paper
+export type Style = 'cartouche' | 'epure' | 'affiche' | 'carnet';
+export const STYLES: Record<Style, string> = { cartouche: 'Bandeaux', epure: 'Discret', affiche: 'Gros titres', carnet: 'Carnet' };
+export interface Montage { plans: Plan[]; style?: Style; musique?: string }
 export const dureeMontage = (m: Montage) => m.plans.reduce((a, p) => a + p.duree, 0);
 export function planA(m: Montage, t: number): { plan: Plan; i: number; dans: number; debut: number } {
   let debut = 0;
@@ -29,6 +36,9 @@ export const THEMES: Record<Theme, string> = { aspiration: 'Curage par aspiratio
 export type Genre = 'chantier' | 'explication' | 'conseil' | 'promotion';
 export const GENRES: Record<Genre, string> = { chantier: 'Chantier filmé', explication: 'Vidéo d\'explication', conseil: 'Conseil', promotion: 'Promotion' };
 
+export type Format = 'boucle' | 'court' | 'histoire' | 'quiz' | 'long' | 'photos';
+export const FORMATS: Record<Format, string> = { boucle: 'Boucle', court: 'Courte', histoire: 'Histoire', quiz: 'Quiz', long: 'Longue', photos: 'Photos à faire défiler' };
+
 export interface Proposition {
   id: string;
   titre: string;
@@ -40,9 +50,11 @@ export interface Proposition {
   tags: string;
   mois?: number[];             // months (1-12) when it makes sense; none = all year
   force: number;               // 0..100
-  montage: Montage;
+  montage: Montage;            // for photos: one shot per picture
+  format?: Format;
+  photos?: string[];           // ready pictures, instead of a video
   video?: string;              // ready file
   affiche?: string;            // picture of the video
   lot?: string;                // comes from content added by the patron
 }
-export const texteComplet = (p: Pick<Proposition, 'texte' | 'tags'>) => `${p.texte}\n\n${p.tags}`;
+export const texteComplet = (p: Pick<Proposition, 'texte' | 'tags' | 'montage' | 'photos'>) => avecCredit(`${p.texte}\n\n${p.tags}`, p.photos ? undefined : p.montage.musique);
