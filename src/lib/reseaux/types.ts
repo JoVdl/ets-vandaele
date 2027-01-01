@@ -1,0 +1,48 @@
+// A short vertical video is a list of shots; the same description is previewed, edited and turned into an MP4
+export type NomSchema = 'envasement' | 'envase' | 'aspiration' | 'retour' | 'propre' | 'faucardage' | 'mesure' | 'sechage';
+export interface Plan {
+  duree: number;               // seconds
+  media?: string;              // id of the library, or URL of a file the patron added
+  debut?: number;              // where the clip starts, seconds
+  vitesse?: number;            // 1 = real speed
+  cadre?: [number, number];    // point kept in view when cropping, 0..1
+  zoom?: [number, number];     // slow move on a photo
+  schema?: NomSchema;
+  ecran?: { image: string; touche?: [number, number] };   // phone with a page of the site, and where the finger taps
+  fin?: true;                  // closing card with the contact
+  titre?: string;              // large hook
+  texte?: string;              // caption
+  etiquette?: string;          // small label: Avant, Après…
+  place?: 'haut' | 'bas';
+  son?: boolean;               // keep the sound of the clip
+}
+export interface Montage { plans: Plan[] }
+export const dureeMontage = (m: Montage) => m.plans.reduce((a, p) => a + p.duree, 0);
+export function planA(m: Montage, t: number): { plan: Plan; i: number; dans: number; debut: number } {
+  let debut = 0;
+  for (let i = 0; i < m.plans.length; i++) { const plan = m.plans[i]; if (t < debut + plan.duree || i === m.plans.length - 1) return { plan, i, dans: Math.min(plan.duree, Math.max(0, t - debut)), debut }; debut += plan.duree; }
+  return { plan: { duree: 0 }, i: 0, dans: 0, debut: 0 };
+}
+
+export type Theme = 'aspiration' | 'faucardage' | 'pelle' | 'berges' | 'broyage' | 'conseil' | 'outil' | 'entreprise';
+export const THEMES: Record<Theme, string> = { aspiration: 'Curage par aspiration', faucardage: 'Faucardage', pelle: 'Curage à la pelle', berges: 'Berges', broyage: 'Broyage de roseaux', conseil: 'Conseil', outil: 'Outil du site', entreprise: 'L\'entreprise' };
+export type Genre = 'chantier' | 'explication' | 'conseil' | 'promotion';
+export const GENRES: Record<Genre, string> = { chantier: 'Chantier filmé', explication: 'Vidéo d\'explication', conseil: 'Conseil', promotion: 'Promotion' };
+
+export interface Proposition {
+  id: string;
+  titre: string;
+  theme: Theme;
+  genre: Genre;
+  pourquoi: string;            // why it should work, from the results of the accounts
+  texte: string;               // Facebook and Instagram
+  court: string;               // TikTok
+  tags: string;
+  mois?: number[];             // months (1-12) when it makes sense; none = all year
+  force: number;               // 0..100
+  montage: Montage;
+  video?: string;              // ready file
+  affiche?: string;            // picture of the video
+  lot?: string;                // comes from content added by the patron
+}
+export const texteComplet = (p: Pick<Proposition, 'texte' | 'tags'>) => `${p.texte}\n\n${p.tags}`;

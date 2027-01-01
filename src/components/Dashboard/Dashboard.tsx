@@ -214,7 +214,7 @@ export default function Dashboard() {
           <div key="materiel"><ParcMateriel materiel={materiel} chantiers={chantiers} today={today} onMaj={majMateriel} o={o} /></div>
           <div key="devis"><Devis o={o} /></div>
           <div key="robot"><Robot o={o} /></div>
-          <div key="reseaux"><Reseaux posts={posts} chantiers={chantiers} today={today} o={o} /></div>
+          <div key="reseaux"><Reseaux posts={posts} today={today} o={o} /></div>
         </GridLayout>
       </div>
 

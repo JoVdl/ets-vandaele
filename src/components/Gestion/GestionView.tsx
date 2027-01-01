@@ -3,7 +3,7 @@ import Segmented from '../ui/Segmented';
 import { Page } from '../ui/kit';
 import MailsPanel from './MailsPanel';
 import RelancesPanel from './RelancesPanel';
-import PostsPanel from './PostsPanel';
+import ReseauxPanel from '../Reseaux/ReseauxPanel';
 
 type Onglet = 'mails' | 'relances' | 'reseaux';
 const TITRES: Record<Onglet, string> = { mails: 'Lire, trier et transformer en action', relances: 'Les personnes à rappeler', reseaux: 'Préparer les publications' };
@@ -14,7 +14,7 @@ export default function GestionView({ tab }: { tab?: string }) {
   return (
     <Page title="Messages" subtitle={TITRES[onglet]} icon={Inbox} tone="teal"
       toolbar={<Segmented<Onglet> light value={onglet} onChange={v => { location.hash = `gestion/${v}`; }} options={[{ value: 'mails', label: 'Mails' }, { value: 'relances', label: 'Rappels' }, { value: 'reseaux', label: 'Réseaux sociaux' }]} />}>
-      {onglet === 'mails' ? <MailsPanel /> : onglet === 'relances' ? <RelancesPanel /> : <PostsPanel />}
+      {onglet === 'mails' ? <MailsPanel /> : onglet === 'relances' ? <RelancesPanel /> : <ReseauxPanel />}
     </Page>
   );
 }
