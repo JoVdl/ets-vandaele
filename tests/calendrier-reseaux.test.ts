@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+import type { Post } from '../src/hooks/usePosts';
+import { bilan, court, evenements, lundi, mois, plus, semaine } from '../src/lib/reseaux/calendrier';
+import { programmer } from '../src/lib/reseaux/programme';
+import type { Publie } from '../src/lib/reseaux/publies';
+
+const now = new Date(2027, 0, 6, 9), today = '2027-01-06', post = (id: string, p: Partial<Post>): Post => ({ id, texte: id, plateformes: ['Facebook'], statut: 'programme', auto: true, creeLe: '2027-01-01T08:00:00Z', heure: '12:30', ...p });
+const publies: Publie[] = [{ date: '2027-01-04', titre: 'Mesurée', theme: 'aspiration', vignette: 'v.jpg', facebook: { vues: 1200, aimes: 3, lien: 'x' } }, { date: '2026-12-02', titre: 'Ancienne', theme: 'pelle', vignette: 'w.jpg' }];
+
+describe('calendrier des publications', () => {
+  it('rattache les chiffres à la publication du même jour, sans doublon', () => {
+    const l = evenements([post('a', { date: '2027-01-04', statut: 'publie' }), post('b', { date: '2027-01-08' }), post('c', {})], [], now, publies);
+    expect(l.map(e => [e.date, e.etat, !!e.publie])).toEqual([['2026-12-02', 'publie', true], ['2027-01-04', 'publie', true], ['2027-01-08', 'valide', false]]);
+  });
+  it('ne colle pas des chiffres à un post pas encore sorti', () => { expect(evenements([post('a', { date: '2027-01-04', auto: false })], [], now, publies).filter(e => e.date === '2027-01-04')).toHaveLength(2); });
+  it('signale un trou tant que les posts ne sont pas validés', () => {
+    const prevus = programmer({ today, rythme: 2, nb: 4, posts: [] }), vide = semaine('2027-01-11', evenements([], prevus, now, []), 2, today);
+    expect(vide).toMatchObject({ aValider: 2, manque: 2 }); expect(bilan(vide, today)).toEqual({ mot: '2 à valider', alerte: true });
+    const plein = semaine('2027-01-11', evenements([post('a', { date: '2027-01-13' }), post('b', { date: '2027-01-17' })], [], now, []), 2, today);
+    expect(bilan(plein, today)).toEqual({ mot: '2 validés', alerte: false });
+    expect(bilan(semaine('2026-12-21', [], 2, today), today)).toEqual({ mot: 'Rien publié', alerte: false });
+  });
+  it('couvre le mois entier, du lundi au dimanche', () => {
+    const m = mois('2027-01', [], 2, today); expect(m[0].debut).toBe('2026-12-28'); expect(m.at(-1)!.jours[6].date).toBe('2027-01-31'); expect(m).toHaveLength(5); expect(mois('2027-03', [], 2, today).at(-1)!.jours[2].date).toBe('2027-03-31');
+    expect(lundi('2027-01-03')).toBe('2026-12-28');
+  });
+  it('propose toujours quelque chose, toute l\'année, à deux par semaine', () => {
+    const posts: { date: string; proposition: string; creeLe: string }[] = []; let reprises = 0;
+    for (let w = 0; w < 52; w++) { const t = plus('2027-01-04', w * 7), p = programmer({ today: t, rythme: 2, nb: 2, posts }).filter(x => x.date <= plus(t, 6)); expect(p.length, t).toBe(2); for (const x of p) { if (x.reprise) { reprises++; expect(x.date >= plus(x.reprise, 60)).toBe(true); } posts.push({ date: x.date, proposition: x.proposition.id, creeLe: t }); } }
+    expect(reprises).toBeGreaterThan(0);
+  });
+  it('écrit les vues en court', () => { expect([744, 3573, 2000, 52069, 2065789].map(court)).toEqual(['744', '3,6 k', '2 k', '52 k', '2,1 M']); });
+});

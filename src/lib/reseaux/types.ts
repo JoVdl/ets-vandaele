@@ -9,7 +9,7 @@ export interface Plan {
   cadre?: [number, number];    // point kept in view when cropping, 0..1
   zoom?: [number, number];     // slow move on a photo
   schema?: NomSchema;
-  ecran?: { image: string; touche?: [number, number] };   // phone with a page of the site, and where the finger taps
+  ecran?: { image: string; touche?: [number, number]; film?: true };   // phone with a page of the site, and where the finger taps; film: the page itself is a clip
   fin?: true;                  // closing card with the contact
   titre?: string;              // large hook
   texte?: string;              // caption

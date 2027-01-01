@@ -20,7 +20,7 @@ const adresse = (u: string) => { const x = u.startsWith('/') ? SITE + u : u; if 
 
 // Music of the ready videos: its author must be named, also in posts written before the music was added
 export const MUSIQUES: Record<string, string[]> = {
-  'Funky Chunk': ['haut-bas', 'suivre-tuyau', 'faucardage-avant-apres'],
+  'Funky Chunk': ['promo-outil', 'haut-bas', 'suivre-tuyau', 'faucardage-avant-apres'],
   'Vibing Over Venus': ['boucle-vase', 'faucardage-drone', 'devenir-vase'],
   'Hillbilly Swing': ['million-de-vues', 'a-quoi-sert-ce-bateau'],
   'March of the Spoons': ['vrai-ou-faux', 'pas-tant-de-vase', 'pourquoi-envase'],

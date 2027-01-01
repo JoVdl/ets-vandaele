@@ -21,13 +21,14 @@ export function creneaux(today: string, rythme: Rythme, nb: number, pris: string
 }
 
 const REVOIR = 150; // days before the same publication may come back
+const RESERVE = 60; // when everything has been used: the least recent one, never sooner than this
 const ecart = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00Z`) - Date.parse(`${a}T12:00Z`)) / 864e5);
 // How much two publications look alike: nobody should feel they have already seen it
 export function ressemblance(a: Proposition, b?: Proposition): number {
   if (!b) return 0; const photos = !!a.photos || !!b.photos, da = dureeMontage(a.montage), db = dureeMontage(b.montage);
   return (a.theme === b.theme ? 30 : 0) + (a.format && a.format === b.format ? 24 : 0) + (a.genre === b.genre ? 6 : 0) + (photos ? 0 : ((a.montage.style ?? 'cartouche') === (b.montage.style ?? 'cartouche') ? 12 : 0) + (a.montage.musique && a.montage.musique === b.montage.musique ? 12 : 0) + (Math.abs(da - db) < 4 ? 8 : 0));
 }
-export interface Prevu { date: string; heure: string; proposition: Proposition }
+export interface Prevu { date: string; heure: string; proposition: Proposition; reprise?: string }
 // Fills the free slots. Content added by the patron goes first, then neighbours that differ: theme, format, look, music and length.
 export function programmer({ today, rythme, nb, posts, lots = [], ecartees = [] }: { today: string; rythme: Rythme; nb: number; posts: Pick<Post, 'date' | 'proposition' | 'creeLe'>[]; lots?: Proposition[]; ecartees?: string[] }): Prevu[] {
   const dates = posts.flatMap(p => (p.date ? [p.date.slice(0, 10)] : [])), libres = creneaux(today, rythme, nb, dates), vus = new Map<string, string>();
@@ -42,9 +43,12 @@ export function programmer({ today, rythme, nb, posts, lots = [], ecartees = [] 
       const finSaison = p.mois && !p.mois.includes(mois === 12 ? 1 : mois + 1) ? 14 : 0;
       return p.force + (p.lot ? 40 : 0) + (p.mois ? 8 : 0) + finSaison - ressemblance(p, avant[0]?.p) - ressemblance(p, avant[1]?.p) * .4;
     };
-    const choix = toutes.map(p => ({ p, n: note(p) })).filter(x => x.n >= 0).sort((a, b) => b.n - a.n)[0];
+    const neuf = toutes.map(p => ({ p, n: note(p) })).filter(x => x.n >= 0).sort((a, b) => b.n - a.n)[0];
+    // Nothing new left: the one seen the longest ago comes back rather than an empty week
+    const ancien = neuf ? undefined : toutes.filter(p => !prises.has(p.id) && vus.has(p.id) && Math.abs(ecart(vus.get(p.id)!, c.date)) >= RESERVE && (!p.mois || p.mois.includes(mois))).sort((a, b) => vus.get(a.id)!.localeCompare(vus.get(b.id)!))[0];
+    const choix = neuf ?? (ancien && { p: ancien });
     if (!choix) break;
-    prises.add(choix.p.id); voisins.push({ date: c.date, p: choix.p }); out.push({ ...c, proposition: choix.p });
+    prises.add(choix.p.id); voisins.push({ date: c.date, p: choix.p }); out.push({ ...c, proposition: choix.p, ...(ancien ? { reprise: vus.get(ancien.id) } : {}) });
   }
   return out;
 }

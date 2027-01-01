@@ -107,6 +107,13 @@ const LISTE: Proposition[] = [
     format: 'court', montage: { style: 'epure', musique: 'detente', plans: [{ duree: 3.5, media: 'faucardage-drone', debut: 0, titre: 'Regardez ce qui remonte' }, { duree: 4, media: 'faucardage-drone', debut: 4, texte: 'Il coupe et il ramasse' }, { duree: 4, media: 'faucardage-drone', debut: 9, texte: 'Rien ne reste à pourrir dans l\'eau' }, fin('Un étang envahi par les plantes ?')] },
   },
   {
+    id: 'promo-outil', titre: 'Le prix de votre curage, depuis le téléphone', theme: 'outil', genre: 'promotion', force: 60,
+    pourquoi: 'L\'outil filmé en train de servir, du premier geste jusqu\'au prix. À publier quand l\'outil est ouvert sur ton site.',
+    texte: 'Curer un étang, ça coûte combien ? 💧\n\nAvec notre outil en ligne, vous avez une première fourchette de prix en quelques minutes :\n1️⃣ Choisissez votre plan d\'eau et ce qui ne va pas\n2️⃣ Touchez votre étang sur la carte, il se mesure tout seul\n3️⃣ Réglez l\'épaisseur de vase\n4️⃣ Laissez vos coordonnées, le prix s\'affiche\n\nC\'est gratuit. Le montant est indicatif : le devis définitif suit la visite. Les chiffres de la vidéo sont un exemple.\n\n👉 curagevandaele.fr, rubrique Estimation\n📞 06 32 44 11 17',
+    court: 'Combien pour curer votre étang ? La réponse depuis votre téléphone, gratuitement. Prix indicatif, exemple.', tags: '#etang #devis #estimation #curage #vase',
+    format: 'histoire', montage: { musique: 'funk', plans: [{ duree: 2.6, media: 'sortie-vase', debut: 1, titre: 'Curer un étang, ça coûte combien ?' }, { duree: 2.1, ecran: { image: 'outil-zone', film: true }, debut: .6, cadre: [.5, .2], texte: 'Choisissez votre plan d\'eau' }, { duree: 2.1, ecran: { image: 'outil-prob', film: true }, debut: .5, cadre: [.5, .2], texte: 'Dites ce qui ne va pas' }, { duree: 3.1, ecran: { image: 'outil-adresse', film: true }, debut: .9, cadre: [.5, 0], texte: 'Tapez votre commune' }, { duree: 4.2, ecran: { image: 'outil-carte', film: true }, debut: .5, cadre: [.5, .3], texte: 'Touchez l\'étang : il se mesure seul' }, { duree: 3.1, ecran: { image: 'outil-vase', film: true }, debut: .5, cadre: [.5, 0], zoom: [1, 1.12], texte: 'Réglez l\'épaisseur de vase' }, { duree: 4.2, ecran: { image: 'outil-prix', film: true }, debut: .3, cadre: [.5, .4], zoom: [1, 1.14], texte: 'Votre fourchette de prix (exemple)' }, { duree: 2.1, media: 'drague-douves', debut: 2, cadre: [.42, .8], texte: 'Puis on vient voir sur place', place: 'bas' }, fin('Et le vôtre, combien ?', 'Estimation gratuite en ligne')] },
+  },
+  {
     id: 'outil-estimation', titre: 'Estimer ses travaux depuis son téléphone', theme: 'outil', genre: 'promotion', force: 82,
     pourquoi: 'Montre l\'outil de ton site, étape par étape. C\'est ce qui transforme une vue en demande de devis.',
     texte: 'Combien coûterait le curage de votre étang ? 💧\n\nL\'outil de notre site vous donne une première idée, gratuitement :\n1️⃣ Choisissez votre plan d\'eau\n2️⃣ Indiquez le problème\n3️⃣ Sélectionnez-le sur la carte, la surface se calcule\n4️⃣ Donnez l\'épaisseur de vase\n\nLes montants sont indicatifs, le devis précis suit la visite.\n👉 curagevandaele.fr, rubrique Estimation\n📞 06 32 44 11 17',
@@ -136,10 +143,10 @@ const LISTE: Proposition[] = [
   },
   {
     id: 'roseaux-chenillette', titre: 'La chenillette dans les roseaux', theme: 'broyage', genre: 'chantier', force: 76, mois: [11, 12, 1, 2],
-    pourquoi: 'C\'est la saison : le broyage se fait de novembre à mars, avant les nids. À publier maintenant ou jamais.',
-    texte: 'Là où un tracteur s\'enfonce, la chenillette passe. 🚜\n\nSes larges chenilles répartissent le poids : on broie les roseaux sans abîmer le marais.\n\nLe bon moment, c\'est de novembre à mars, avant la nidification des oiseaux.\n\n' + CONTACT,
+    pourquoi: 'La machine surprend, et c\'est le moment de l\'année où ces travaux se font.',
+    texte: 'Là où un tracteur s\'enfonce, la chenillette passe. 🚜\n\nSes larges chenilles répartissent le poids : on broie les roseaux sans abîmer le marais.\n\n' + CONTACT,
     court: 'Là où un tracteur s\'enfonce, elle passe.', tags: '#marais #roseaux #broyage #zonehumide #chenillette',
-    format: 'court', montage: { style: 'affiche', musique: 'banjo', plans: [{ duree: 2.8, media: 'roseaux', debut: .9, titre: 'Un tracteur s\'enfoncerait ici' }, { duree: 3, media: 'roseaux', debut: 6.4, texte: 'La chenillette passe' }, { duree: 1.8, media: 'roseaux', debut: 12, texte: 'Le marais est rouvert' }, fin('Des roseaux à broyer ?', 'De novembre à mars')] },
+    format: 'court', montage: { style: 'affiche', musique: 'banjo', plans: [{ duree: 2.8, media: 'roseaux', debut: .9, titre: 'Un tracteur s\'enfoncerait ici' }, { duree: 3, media: 'roseaux', debut: 6.4, texte: 'La chenillette passe' }, { duree: 1.8, media: 'roseaux', debut: 12, texte: 'Le marais est rouvert' }, fin('Des roseaux à broyer ?')] },
   },
   {
     id: 'aspiration-ou-pelle', titre: 'Aspiration ou pelle : que choisir ?', theme: 'conseil', genre: 'explication', force: 83,

@@ -1,28 +1,31 @@
+import { useState } from 'react';
 import { Share2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useMedias, useReglagesReseaux } from '../../../hooks/useMedias';
 import type { usePosts } from '../../../hooks/usePosts';
 import { ecartJours } from '../../../lib/factures';
-import { CATALOGUE } from '../../../lib/reseaux/catalogue';
+import { evenements, lundi, plus, semaine, sorti } from '../../../lib/reseaux/calendrier';
 import { programmer, propositionsDuLot } from '../../../lib/reseaux/programme';
 import { etatParution } from '../../../lib/reseaux/parution';
-import { PUBLIES } from '../../../lib/reseaux/publies';
-import { Affiche } from '../../Reseaux/Vignette';
+import { LigneSemaine } from '../../Reseaux/Calendrier';
 import ReseauxPanel from '../../Reseaux/ReseauxPanel';
 import { MUTED } from '../../ui/kit';
 import { Carte, type Ouverture } from './Carte';
 
 export default function Reseaux({ posts, today, o }: { posts: ReturnType<typeof usePosts>; today: string; o: Ouverture }) {
-  const { items } = posts, { lots } = useMedias(), { rythme, ecartees } = useReglagesReseaux();
-  const prets = items.filter(p => p.statut !== 'publie' && p.date).sort((a, b) => a.date!.localeCompare(b.date!)), prevu = programmer({ today, rythme, nb: 1, posts: items, lots: lots.flatMap(propositionsDuLot), ecartees })[0];
-  const valide = prets[0] && (!prevu || prets[0].date! <= prevu.date) ? prets[0] : undefined, date = valide?.date ?? prevu?.date, titre = valide ? valide.titre ?? valide.texte : prevu?.proposition.titre;
-  const dernier = [...items.filter(p => p.statut === 'publie').map(p => (p.date ?? p.creeLe).slice(0, 10)), PUBLIES[0].date].sort().pop()!, jours = ecartJours(dernier, today), image = valide ? valide.affiche ?? CATALOGUE.find(c => c.id === valide.proposition)?.affiche : prevu?.proposition.affiche;
-  const now = new Date(), etat = valide ? etatParution(valide, now) : 'a_valider', soucis = items.filter(p => ['erreur', 'rate'].includes(etatParution(p, now))).length;
+  const { items } = posts, { lots } = useMedias(), { rythme, ecartees } = useReglagesReseaux(), [jour, setJour] = useState<string>();
+  const now = new Date(), prevus = programmer({ today, rythme, nb: rythme * 2 + 1, posts: items, lots: lots.flatMap(propositionsDuLot), ecartees }), liste = evenements(items, prevus, now), debut = lundi(today);
+  const faits = liste.filter(e => sorti(e.etat) && e.date <= today), jours = faits.length ? ecartJours(faits[faits.length - 1].date, today) : 0, suite = liste.find(e => e.date >= today && !sorti(e.etat)), soucis = items.filter(p => ['erreur', 'rate'].includes(etatParution(p, now))).length;
+  const ouvrir = (d: string) => { setJour(d); o.ouvrir('reseaux'); }, suivi: Ouverture = { ...o, ouvrir: id => { if (!id) setJour(undefined); o.ouvrir(id); } };
   return (
-    <Carte id="reseaux" title="Réseaux sociaux" icon={Share2} tone="pink" href="#gestion/reseaux" linkLabel="Plein écran" o={o} large count={soucis} detail={<ReseauxPanel />}>
-      {titre ? <div className="flex gap-3"><Affiche src={image} lecture className="w-[62px] h-[110px] rounded-xl" /><div className="min-w-0"><p className={`text-xs font-semibold first-letter:uppercase ${MUTED}`}>{date! < today ? 'En retard' : date === today ? 'Aujourd\'hui' : format(new Date(`${date}T12:00`), 'EEEE d MMMM', { locale: fr })}</p><p className="text-[14px] font-semibold leading-snug mt-0.5 line-clamp-3">{titre}</p><p className={`text-xs ${MUTED} mt-1`}>{etat === 'a_valider' ? 'À valider' : etat === 'erreur' ? 'Refusée par Metricool' : etat === 'rate' ? 'Pas partie' : etat === 'parti' ? 'Partie' : 'Validée, part toute seule'}</p></div></div> : <p className="text-[13px]">Plus de vidéo prête : ajoute du contenu.</p>}
-      <p className={`text-xs ${MUTED} mt-2.5`}>{jours > 14 ? <><b className="text-[#A80016]">{jours} jours</b> sans publier</> : `Dernière publication il y a ${jours} jour${jours > 1 ? 's' : ''}`}</p>
+    <Carte id="reseaux" title="Réseaux sociaux" icon={Share2} tone="pink" href="#gestion/reseaux" linkLabel="Plein écran" o={suivi} large count={soucis} detail={<ReseauxPanel jour={jour} />}>
+      <div className="space-y-2.5">
+        <LigneSemaine s={semaine(debut, liste, rythme, today)} titre="Cette semaine" today={today} onJour={ouvrir} />
+        <LigneSemaine s={semaine(plus(debut, 7), liste, rythme, today)} titre="La semaine prochaine" today={today} onJour={ouvrir} />
+      </div>
+      {suite && <p className="text-[13px] leading-snug mt-2.5"><span className={MUTED}>{suite.date === today ? 'Aujourd\'hui' : <span className="inline-block first-letter:uppercase">{format(new Date(`${suite.date}T12:00`), 'EEEE d', { locale: fr })}</span>} : </span><b className="font-semibold">{suite.titre}</b></p>}
+      <p className={`text-xs ${MUTED} mt-1.5`}>{jours > 14 ? <><b className="text-[#A80016]">{jours} jours</b> sans publier</> : jours === 0 ? 'Dernière publication aujourd\'hui' : `Dernière publication il y a ${jours} jour${jours > 1 ? 's' : ''}`}</p>
     </Carte>
   );
 }

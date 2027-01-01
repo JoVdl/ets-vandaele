@@ -48,11 +48,11 @@ function bloc(c: Ctx, texte: string, { y, corps, fond, encre, ancre, a }: { y: n
 function ombre(c: Ctx, y0: number, y1: number, a: number) { const g = c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, `rgba(4,16,11,${a})`); g.addColorStop(1, 'rgba(4,16,11,0)'); c.fillStyle = g; c.fillRect(0, Math.min(y0, y1), L, Math.abs(y1 - y0)); }
 function adresse(c: Ctx) { c.save(); c.font = `600 36px ${POLICE}`; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.95)'; c.shadowColor = 'rgba(0,0,0,.7)'; c.shadowBlur = 14; c.fillText('curagevandaele.fr', L / 2, 196); c.restore(); }
 
-function telephone(c: Ctx, i: Image2D | null, touche: [number, number] | undefined, t: number) {
+function telephone(c: Ctx, i: Image2D | null, touche: [number, number] | undefined, t: number, film?: { cadre?: [number, number]; z: number }) {
   const g = c.createLinearGradient(0, 0, L, H); g.addColorStop(0, '#2B6B4E'); g.addColorStop(1, '#0F2C20'); c.fillStyle = g; c.fillRect(0, 0, L, H);
-  const l = 600, h = 1200, x = (L - l) / 2, y = 560 + 40 * (1 - doux(t * 3));
+  const l = film ? 740 : 600, h = l * 2, x = (L - l) / 2, y = film ? 500 : 560 + 40 * (1 - doux(t * 3)); // a filmed page is shown larger and the phone stays still from one shot to the next
   c.save(); c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = 60; c.shadowOffsetY = 24; c.fillStyle = '#0B1210'; c.beginPath(); c.roundRect(x - 18, y - 18, l + 36, h + 36, 84); c.fill(); c.restore();
-  c.save(); c.beginPath(); c.roundRect(x, y, l, h, 68); c.clip(); c.fillStyle = '#fff'; c.fillRect(x, y, l, h); if (i) couvrir(c, i, x, y, l, h, [.5, 0]); c.restore();
+  c.save(); c.beginPath(); c.roundRect(x, y, l, h, 68); c.clip(); c.fillStyle = '#fff'; c.fillRect(x, y, l, h); if (i) couvrir(c, i, x, y, l, h, film?.cadre ?? [.5, 0], film?.z); c.restore();
   if (touche && t > .7) { const px = x + touche[0] * l, py = y + touche[1] * h, k = Math.min(1, (t - .7) / .5); c.fillStyle = 'rgba(10,108,255,.35)'; c.beginPath(); c.arc(px, py, 34, 0, 7); c.fill(); c.strokeStyle = `rgba(10,108,255,${1 - k})`; c.lineWidth = 8; c.beginPath(); c.arc(px, py, 34 + 60 * k, 0, 7); c.stroke(); }
 }
 function carteFin(c: Ctx, logo: Image2D | null, p: Plan, t: number) {
@@ -95,20 +95,12 @@ function carnet(c: Ctx, i: Image2D | null, p: Plan, z: number, a: number) {
   c.fillStyle = VERT; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.font = `600 36px ${POLICE}`; c.fillText('ETS Vandaele', 64, 224); c.textAlign = 'right'; c.fillText('curagevandaele.fr', 1016, 224);
   c.save(); c.globalAlpha = doux(a); let y = 1204; if (p.etiquette) y = paragraphe(c, p.etiquette, 64, y, 44, 800, '#8A5A00', 860) + 6; if (p.titre) y = paragraphe(c, p.titre, 64, y, 88, 800, ENCRE, 860) + 12; if (p.texte) paragraphe(c, p.texte, 64, y, p.titre ? 52 : 66, p.titre ? 600 : 800, p.titre ? '#3C5146' : ENCRE, 860); c.restore();
 }
-function finale(c: Ctx, s: Sources, p: Plan, t: number, style: Style) {
-  const a = doux(t * 3), titre = p.titre ?? 'Un étang à remettre en état ?';
-  if (style === 'affiche') { c.fillStyle = JAUNE; c.fillRect(0, 0, L, H); c.globalAlpha = a; let y = paragraphe(c, titre, 90, 560, 124, 800, '#0B1410', 900) + 60; c.fillStyle = '#0B1410'; c.beginPath(); c.roundRect(84, y, 830, 132, 30); c.fill(); paragraphe(c, 'curagevandaele.fr', 124, y + 30, 76, 800, JAUNE, 860); y += 180; paragraphe(c, `06 32 44 11 17\n${p.texte ?? 'Estimation gratuite en ligne'}`, 90, y, 60, 600, '#0B1410', 860); return; }
-  if (style === 'epure' && s.image) { petit ??= Object.assign(document.createElement('canvas'), { width: 36, height: 64 }); couvrir(petit.getContext('2d')!, s.image, 0, 0, 36, 64, [.5, .5]); c.imageSmoothingQuality = 'high'; c.drawImage(petit, 0, 0, L, H); c.fillStyle = 'rgba(8,22,16,.55)'; c.fillRect(0, 0, L, H); }
-  else if (style === 'carnet') { c.fillStyle = PAPIER; c.fillRect(0, 0, L, H); }
-  const clair = style === 'carnet', e = clair ? ENCRE : '#fff'; c.globalAlpha = a; const y = paragraphe(c, titre, 84, 700, 104, 800, e, 880) + 50; paragraphe(c, `curagevandaele.fr\n06 32 44 11 17\n${p.texte ?? 'Estimation gratuite en ligne'}`, 84, y, 60, 600, clair ? VERT : '#E3F1E9', 880);
-}
-
 export interface Sources { image: Image2D | null; image2?: Image2D | null; logo: Image2D | null }
 // One image of the video: shot `p`, `t` seconds after it starts. `fige`: still picture, texts already in place.
 export function peindre(c: Ctx, p: Plan, t: number, s: Sources, fige = false, style: Style = 'cartouche') {
   c.save(); c.globalAlpha = 1; c.fillStyle = '#10291F'; c.fillRect(0, 0, L, H);
   const k = p.duree ? t / p.duree : 0, a = fige ? 1 : t * 3.6, z = p.zoom ? p.zoom[0] + (p.zoom[1] - p.zoom[0]) * k : 1;
-  if (p.fin) { if (style === 'cartouche') carteFin(c, s.logo, p, fige ? 2 : t); else finale(c, s, p, fige ? 2 : t, style); c.restore(); return; }
+  if (p.fin) { carteFin(c, s.logo, p, fige ? 2 : t); c.restore(); return; }
   if (p.media2) { // two pictures at once, the words on the line between them
     if (s.image) couvrir(c, s.image, 0, 0, L, 954, p.cadre ?? [.5, .5], z); if (s.image2) couvrir(c, s.image2, 0, 966, L, 954, [.5, .55]); c.fillStyle = '#fff'; c.fillRect(0, 954, L, 12); ombre(c, 0, 330, .5); adresse(c);
     const mot = p.titre ?? p.texte; if (mot) { c.font = `800 74px ${POLICE}`; const h = couper(c, mot, 820).length * Math.round(74 * 1.34); bloc(c, mot, { y: 960 - h / 2, corps: 74, fond: '#fff', encre: ENCRE, ancre: 'haut', a }); }
@@ -116,7 +108,7 @@ export function peindre(c: Ctx, p: Plan, t: number, s: Sources, fige = false, st
   }
   const dessin = !!p.schema || !!p.ecran; // drawings and the phone keep the boxes: they have their own background
   if (style === 'carnet' && !dessin) { carnet(c, s.image, p, z, a); c.restore(); return; }
-  if (p.ecran) telephone(c, s.image, p.ecran.touche, t);
+  if (p.ecran) telephone(c, s.image, p.ecran.touche, t, p.ecran.film ? { cadre: p.cadre, z } : undefined);
   else if (p.schema) schema(c, p.schema, k, t);
   else if (s.image) image(c, s.image, p.cadre, z);
   if (!dessin && style !== 'cartouche') {
