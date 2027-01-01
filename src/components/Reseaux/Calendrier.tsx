@@ -3,6 +3,7 @@ import { addMonths, format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { Check, ChevronLeft, ChevronRight, Clock, PenLine, X } from 'lucide-react';
 import { bilan, court, mois, sorti, valide, type Evenement, type Semaine } from '../../lib/reseaux/calendrier';
+import type { Essai } from '../../lib/reseaux/programme';
 import type { Etat } from '../../lib/reseaux/parution';
 import { RELEVE, vues } from '../../lib/reseaux/publies';
 import { Button, Kpi, MUTED, num, Pill, Section } from '../ui/kit';
@@ -35,8 +36,8 @@ export function LigneSemaine({ s, titre, today, onJour }: { s: Semaine; titre: s
   );
 }
 
-export default function Calendrier({ liste, rythme, today, depart, voir, ecrire }: { liste: Evenement[]; rythme: number; today: string; depart?: string; voir: (e: Evenement) => void; ecrire: (d: string) => void }) {
-  const [jour, setJour] = useState(depart ?? today), [ym, setYm] = useState((depart ?? today).slice(0, 7)), semaines = mois(ym, liste, rythme, today);
+export default function Calendrier({ liste, rythme, essai, today, depart, voir, ecrire }: { liste: Evenement[]; rythme: number; essai?: Essai | null; today: string; depart?: string; voir: (e: Evenement) => void; ecrire: (d: string) => void }) {
+  const [jour, setJour] = useState(depart ?? today), [ym, setYm] = useState((depart ?? today).slice(0, 7)), semaines = mois(ym, liste, rythme, today, essai);
   const changer = (n: number) => { const m = format(addMonths(parseISO(`${ym}-01`), n), 'yyyy-MM'); setYm(m); setJour(m === today.slice(0, 7) ? today : liste.find(e => e.date.startsWith(m))?.date ?? `${m}-01`); };
   const duMois = liste.filter(e => e.date.startsWith(ym)), faits = duMois.filter(e => sorti(e.etat)), mesures = faits.filter(e => e.publie), total = mesures.reduce((t, e) => t + vues(e.publie!), 0), duJour = liste.filter(e => e.date === jour), debut = liste[0]?.date.slice(0, 7) ?? ym;
   const restants = duMois.filter(e => valide(e.etat)).length, attente = duMois.filter(e => e.etat === 'a_valider').length;
@@ -71,7 +72,7 @@ export default function Calendrier({ liste, rythme, today, depart, voir, ecrire 
             <Affiche src={e.affiche} className="w-[62px] h-[110px] rounded-xl" />
             <div className="flex-1 min-w-0">
               <p className="flex flex-wrap items-center gap-1.5 mb-1">{e.heure && <span className={`text-xs font-semibold ${MUTED}`}>{e.heure.replace(':', ' h ').replace(' h 00', ' h')}</span>}<Pill tone={valide(e.etat) ? 'green' : e.etat === 'a_valider' ? 'blue' : sorti(e.etat) ? 'gray' : 'red'}><span className="first-letter:uppercase inline-block">{mot(e.etat)}</span></Pill></p>
-              <p className="font-semibold text-[15px] leading-snug">{e.titre}</p>
+              <p className="font-semibold text-[15px] leading-snug">{e.titre}{e.tiktok && <span className={`font-normal ${MUTED}`}>, TikTok seul</span>}</p>
               {e.publie && <Chiffres e={e} />}
               {sorti(e.etat) && !e.publie && <p className={`text-[13px] ${MUTED} mt-1`}>Chiffres pas encore relevés.</p>}
               {(e.post || e.prevu) && <Button className="!px-3.5 !py-1.5 mt-2.5" onClick={() => voir(e)}>{e.etat === 'a_valider' ? 'Voir et valider' : 'Voir'}</Button>}

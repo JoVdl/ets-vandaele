@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
 import { deleteObject, ref } from 'firebase/storage';
 import { db, storage } from '../lib/firebase';
-import type { Lot, Rythme } from '../lib/reseaux/programme';
+import type { Essai, Lot, Rythme } from '../lib/reseaux/programme';
 
 const propre = <T extends object>(o: T): T => JSON.parse(JSON.stringify(o));
 // Photos and clips added for the social posts, grouped by job
@@ -15,7 +15,7 @@ export function useMedias() {
   return { lots, ajouter, modifier, supprimer };
 }
 
-export interface Reglages { rythme: Rythme; ecartees: string[]; passage?: string }
+export interface Reglages { rythme: Rythme; ecartees: string[]; passage?: string; essai?: Essai | null }
 const DEFAUT: Reglages = { rythme: 3, ecartees: [] };
 export function useReglagesReseaux() {
   const [r, setR] = useState<Reglages>(DEFAUT);

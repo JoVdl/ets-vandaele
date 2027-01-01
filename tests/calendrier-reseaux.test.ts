@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Post } from '../src/hooks/usePosts';
 import { bilan, court, evenements, lundi, mois, plus, semaine } from '../src/lib/reseaux/calendrier';
-import { programmer } from '../src/lib/reseaux/programme';
+import { nouvelEssai, programmer, programmerCourtes } from '../src/lib/reseaux/programme';
 import type { Publie } from '../src/lib/reseaux/publies';
 
 const now = new Date(2027, 0, 6, 9), today = '2027-01-06', post = (id: string, p: Partial<Post>): Post => ({ id, texte: id, plateformes: ['Facebook'], statut: 'programme', auto: true, creeLe: '2027-01-01T08:00:00Z', heure: '12:30', ...p });
@@ -30,4 +30,21 @@ describe('calendrier des publications', () => {
     expect(reprises).toBeGreaterThan(0);
   });
   it('écrit les vues en court', () => { expect([744, 3573, 2000, 52069, 2065789].map(court)).toEqual(['744', '3,6 k', '2 k', '52 k', '2,1 M']); });
+});
+describe('essai TikTok', () => {
+  const essai = nouvelEssai('2027-01-03'), usuels = programmer({ today: '2027-01-03', rythme: 3, nb: 24, posts: [] }), courtes = programmerCourtes({ today: '2027-01-03', essai, posts: [], prevus: usuels });
+  const post = (p: typeof courtes[number]) => ({ id: p.date, texte: 't', plateformes: p.proposition.tiktok ? ['TikTok'] : ['Facebook', 'Instagram', 'TikTok'], date: p.date, heure: p.heure, proposition: p.proposition.id, creeLe: p.date, statut: 'programme' as const, auto: true });
+  it('donne une vidéo TikTok par jour pendant 28 jours, sans répéter', () => {
+    const jours = [...usuels, ...courtes].map(p => p.date).filter(d => d >= essai.debut && d <= essai.fin); expect(new Set(jours).size).toBe(28); expect(jours).toHaveLength(28);
+    expect(courtes).toHaveLength(16); expect(new Set(courtes.map(c => c.proposition.id)).size).toBe(16); expect(courtes.every(c => c.proposition.tiktok)).toBe(true); expect(usuels.some(c => c.proposition.tiktok)).toBe(false);
+  });
+  it('ne change pas le programme habituel quand on valide les courtes, et inversement', () => {
+    const p = courtes.slice(0, 4).map(post); expect(programmer({ today: '2027-01-03', rythme: 3, nb: 24, posts: p })).toEqual(usuels);
+    expect(programmerCourtes({ today: '2027-01-03', essai, posts: p, prevus: usuels })).toEqual(courtes.slice(4));
+  });
+  it('ne réclame que les jours qui restent', () => { expect(semaine('2026-12-28', [], 3, '2027-01-02').manque).toBe(1); expect(semaine('2027-01-04', [], 3, '2027-01-04').manque).toBe(3); });
+  it('compte ce qui manque dans la semaine, et rien sans essai', () => {
+    const t = '2027-01-04', now = new Date(2027, 0, 4, 8), sans = evenements([], [...usuels, ...courtes], now, []), avec = evenements([...usuels.slice(0, 4), ...courtes.slice(0, 4)].map(post), [], now, []);
+    expect(semaine(t, sans, 3, t, essai).manque).toBe(7); expect(semaine(t, avec, 3, t, essai).manque).toBe(0); expect(semaine(t, sans, 3, t).manque).toBe(3); expect(programmerCourtes({ today: t, essai: null, posts: [], prevus: usuels })).toEqual([]);
+  });
 });

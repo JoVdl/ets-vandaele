@@ -55,6 +55,7 @@ export interface Proposition {
   photos?: string[];           // ready pictures, instead of a video
   video?: string;              // ready file
   affiche?: string;            // picture of the video
+  tiktok?: true;               // short video made for TikTok only
   lot?: string;                // comes from content added by the patron
 }
 export const texteComplet = (p: Pick<Proposition, 'texte' | 'tags' | 'montage' | 'photos'>) => avecCredit(`${p.texte}\n\n${p.tags}`, p.photos ? undefined : p.montage.musique);

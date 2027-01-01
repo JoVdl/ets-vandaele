@@ -2,6 +2,7 @@
 import type { Plan, Proposition } from './types';
 import { racine } from './bibliotheque';
 import { caler } from './musiques';
+import { COURTES } from './courtes';
 const fin = (titre?: string, texte?: string): Plan => ({ duree: 2.6, fin: true, titre, texte });
 const CONTACT = '👉 Estimation gratuite en ligne : curagevandaele.fr\n📞 06 32 44 11 17';
 const TAGS = '#etang #curage #vase #entretien #nature';
@@ -205,7 +206,7 @@ const LISTE: Proposition[] = [
     format: 'histoire', montage: { style: 'carnet', musique: 'guitare', plans: [{ duree: 3, media: 'histoire-pelle', zoom: [1, 1.1], titre: 'Depuis 1953' }, { duree: 3, media: 'histoire-drague', zoom: [1.1, 1], texte: 'Trois générations' }, { duree: 3, media: 'drague-douves', debut: 0, cadre: [.42, .8], zoom: [1.34, 1.42], texte: 'Le même métier' }, { duree: 2.8, media: 'faucardage-drone', debut: 6, texte: 'Avec d\'autres machines' }, { duree: 2.8, media: 'hero', zoom: [1, 1.1], texte: 'Et la même envie' }, fin('ETS Vandaele Marcel & Fils', 'Étangs, douves, marais, berges')] },
   },
 ];
-export const CATALOGUE: Proposition[] = LISTE.map(p => {
+export const CATALOGUE: Proposition[] = [...LISTE, ...COURTES].map(p => {
   if (p.format === 'photos') { const photos = p.montage.plans.map((_, i) => racine(`diapos/${p.id}-${i + 1}.jpg`)); return { ...p, photos, affiche: photos[0] }; }
   return { ...p, montage: caler(p.montage), video: racine(`videos/${p.id}.mp4`), affiche: racine(`videos/${p.id}.jpg`) };
 });

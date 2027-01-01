@@ -29,11 +29,14 @@ export function ressemblance(a: Proposition, b?: Proposition): number {
   return (a.theme === b.theme ? 30 : 0) + (a.format && a.format === b.format ? 24 : 0) + (a.genre === b.genre ? 6 : 0) + (photos ? 0 : ((a.montage.style ?? 'cartouche') === (b.montage.style ?? 'cartouche') ? 12 : 0) + (a.montage.musique && a.montage.musique === b.montage.musique ? 12 : 0) + (Math.abs(da - db) < 4 ? 8 : 0));
 }
 export interface Prevu { date: string; heure: string; proposition: Proposition; reprise?: string }
+type Passe = Pick<Post, 'date' | 'proposition' | 'creeLe'> & { plateformes?: string[] };
+export const seulTikTok = (p: { plateformes?: string[] }) => p.plateformes?.length === 1 && p.plateformes[0] === 'TikTok';
 // Fills the free slots. Content added by the patron goes first, then neighbours that differ: theme, format, look, music and length.
-export function programmer({ today, rythme, nb, posts, lots = [], ecartees = [] }: { today: string; rythme: Rythme; nb: number; posts: Pick<Post, 'date' | 'proposition' | 'creeLe'>[]; lots?: Proposition[]; ecartees?: string[] }): Prevu[] {
+export function programmer({ today, rythme, nb, posts, lots = [], ecartees = [] }: { today: string; rythme: Rythme; nb: number; posts: Passe[]; lots?: Proposition[]; ecartees?: string[] }): Prevu[] {
+  posts = posts.filter(p => !seulTikTok(p)); // the daily TikTok trial lives beside the usual rhythm
   const dates = posts.flatMap(p => (p.date ? [p.date.slice(0, 10)] : [])), libres = creneaux(today, rythme, nb, dates), vus = new Map<string, string>();
   for (const p of posts) if (p.proposition) { const d = (p.date ?? p.creeLe).slice(0, 10); if (d > (vus.get(p.proposition) ?? '')) vus.set(p.proposition, d); }
-  const toutes = [...lots, ...CATALOGUE].filter(p => !ecartees.includes(p.id)), prises = new Set<string>(), out: Prevu[] = [], parId = new Map(toutes.map(p => [p.id, p]));
+  const toutes = [...lots, ...CATALOGUE].filter(p => !p.tiktok && !ecartees.includes(p.id)), prises = new Set<string>(), out: Prevu[] = [], parId = new Map(toutes.map(p => [p.id, p]));
   const voisins: { date: string; p: Proposition }[] = posts.flatMap(p => { const q = p.proposition && parId.get(p.proposition); return q && p.date ? [{ date: p.date.slice(0, 10), p: q }] : []; });
   for (const c of libres) {
     const mois = Number(c.date.slice(5, 7)), avant = [...voisins].filter(v => v.date < c.date).sort((a, b) => b.date.localeCompare(a.date));
@@ -49,6 +52,26 @@ export function programmer({ today, rythme, nb, posts, lots = [], ecartees = [] 
     const choix = neuf ?? (ancien && { p: ancien });
     if (!choix) break;
     prises.add(choix.p.id); voisins.push({ date: c.date, p: choix.p }); out.push({ ...c, proposition: choix.p, ...(ancien ? { reprise: vus.get(ancien.id) } : {}) });
+  }
+  return out;
+}
+
+// ── Trial: one TikTok a day ──
+export interface Essai { debut: string; fin: string }
+export const JOURS_ESSAI = 28;
+const jourPlus = (d: string, n: number) => format(addDays(new Date(`${d}T12:00`), n), 'yyyy-MM-dd');
+export const nouvelEssai = (today: string): Essai => ({ debut: jourPlus(today, 1), fin: jourPlus(today, JOURS_ESSAI) });
+// Best TikTok hours measured by Metricool: 18 h on weekdays, 10 h at the weekend
+const heureTikTok = (d: string) => ([0, 6].includes(new Date(`${d}T12:00`).getDay()) ? '10:00' : '18:00');
+// A short video on every day of the trial without another TikTok, each used once
+export function programmerCourtes({ today, essai, posts, prevus, ecartees = [] }: { today: string; essai?: Essai | null; posts: Passe[]; prevus: Prevu[]; ecartees?: string[] }): Prevu[] {
+  if (!essai) return [];
+  const prises = new Set([...ecartees, ...posts.flatMap(p => p.proposition ?? [])]), occupes = new Set([...prevus.map(p => p.date), ...posts.flatMap(p => (p.date && (!p.plateformes || p.plateformes.includes('TikTok')) ? [p.date.slice(0, 10)] : []))]), out: Prevu[] = [];
+  let avant: Proposition | undefined;
+  for (let d = essai.debut > today ? essai.debut : today; d <= essai.fin; d = jourPlus(d, 1)) {
+    if (occupes.has(d)) { avant = CATALOGUE.find(c => posts.some(p => p.date?.slice(0, 10) === d && p.proposition === c.id)) ?? prevus.find(p => p.date === d)?.proposition ?? avant; continue; }
+    const choix = CATALOGUE.filter(p => p.tiktok && !prises.has(p.id)).map(p => ({ p, n: p.force - ressemblance(p, avant) })).sort((a, b) => b.n - a.n)[0]?.p; if (!choix) break;
+    prises.add(choix.id); avant = choix; out.push({ date: d, heure: heureTikTok(d), proposition: choix });
   }
   return out;
 }
