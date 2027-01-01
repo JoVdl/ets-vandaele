@@ -29,21 +29,21 @@ describe('prévision du robot', () => {
     const s = simulerChantier({ ...TYPES.find(t => t.id === 'peche')!, surface: 1000 }, 1, V, c), h = (t: string) => s.heures.find(y => y.t === t)!.v; expect(h('Contrôle') + h('Interventions')).toBeLessThan(3); expect(s.heuresTotal).toBeLessThan(43);
     expect(hypotheses(c, { visites: 2 } as never).visiteTous.v[1]).toBe(0.5);
   });
-  it('chantiers simultanés : une personne, une seule installation à la fois, tournée commune', () => {
+  it('chantiers simultanés : rien ne se bloque, tournée commune', () => {
     const T = ['commune', 'peche', 'camping'].map(i => TYPES.find(t => t.id === i)!), v = simulerVague(T, V, k), un = T.map(t => simulerVague([t], V, k));
     expect(v.jours).toBeLessThan(un.reduce((a, x) => a + x.jours, 0)); expect(v.km).toBeLessThan(un.reduce((a, x) => a + x.km, 0) * 1.15); expect(v.vente).toBeCloseTo(un.reduce((a, x) => a + x.vente, 0), 4);
     for (let d = 0; d < v.jours; d++) { if (d % 7 > 4) expect(v.lignes.some(l => l.jours[d] === 'installation' || l.jours[d] === 'repli')).toBe(false); }
     v.lignes.forEach(l => { expect(l.jours).toHaveLength(v.jours); expect(l.jours.filter(j => j === 'pompage').length).toBe(Math.ceil(l.s.joursSite)); });
     const a = simultane(T, 2, V, k), b = simultane(T, 99, V, k); expect(a.chantiers).toBe(6); expect(a.premiere).toBeCloseTo(a.resultat - a.achat); expect(a.resultat).toBeCloseTo(2 * v.marge - 3 * V.fixe, 4); expect(b.vagues).toBe(b.maxi); expect(b.maxi * (v.jours + 3)).toBeLessThanOrEqual(V.saison);
   });
-  it('une journée en continu : proche du chantier seul, limitée par les heures d\'une personne', () => {
+  it('une journée en continu : proche du chantier seul, proportionnelle au nombre de robots', () => {
     const l = [1, 2, 3, 6].map(n => rythme([commune], n, V, k)), seul = simulerVague([commune], V, k);
-    l.forEach(x => { expect(x.jour.vente - x.jour.cout).toBeCloseTo(x.jour.reste, 6); expect(x.pompe).toBeLessThanOrEqual(1); expect(x.heuresSemaine).toBeLessThan(V.journee * 7); });
-    expect(Math.abs(l[0].jour.reste / l[0].jour.volume / (seul.marge / seul.volume) - 1)).toBeLessThan(0.1); expect(l[1].jour.reste).toBeGreaterThan(l[0].jour.reste * 1.6); expect(l[0].sature).toBe(false); expect(l[3].sature).toBe(true); expect(l[3].jour.reste).toBeLessThan(l[0].jour.reste * 4);
+    l.forEach(x => { expect(x.jour.vente - x.jour.cout).toBeCloseTo(x.jour.reste, 6); expect(x.pompe).toBeLessThanOrEqual(1); });
+    expect(Math.abs(l[0].jour.reste / l[0].jour.volume / (seul.marge / seul.volume) - 1)).toBeLessThan(0.1); expect(l[1].jour.reste).toBeGreaterThan(l[0].jour.reste * 1.6); expect(l[3].jour.reste / l[0].jour.reste).toBeGreaterThan(5.7); expect(l[3].jour.reste / l[0].jour.reste).toBeLessThan(6.6);
   });
   it('une année : limites respectées, le montage va plus vite à chaque robot', () => {
-    for (const a of flottes(TYPES, { ...MIX, commune: 9, grand: 4 }, V, k)) { expect(a.occupation).toBeLessThanOrEqual(1); expect(a.heures).toBeLessThanOrEqual(V.tempsRobot); }
+    for (const a of flottes(TYPES, { ...MIX, commune: 9, grand: 4 }, V, k)) { expect(a.occupation).toBeLessThanOrEqual(1); }
     expect(anneeFlotte(TYPES, {}, 1, V, k).resultat).toBe(-V.fixe); expect(construire(V, 0).total).toBe(0); expect(construire(V, 4).heures).toBeLessThan(4 * V.atelier); expect(construire(V, 2).total).toBeGreaterThan(construire(V, 1).total);
-    expect(meilleureFlotte(flottes(TYPES, { commune: 1 }, V, k)).n).toBe(1); expect(meilleureFlotte(flottes(TYPES, { grand: 3, commune: 6 }, { ...V, tempsRobot: 9000 }, { c, mesure: 1.8 })).n).toBeGreaterThan(1);
+    expect(meilleureFlotte(flottes(TYPES, { commune: 1 }, V, k)).n).toBe(1); expect(meilleureFlotte(flottes(TYPES, { grand: 3, commune: 6 }, V, { c, mesure: 1.8 })).n).toBeGreaterThan(1);
   });
 });
