@@ -24,9 +24,9 @@ describe('calendrier des publications', () => {
     const m = mois('2027-01', [], 2, today); expect(m[0].debut).toBe('2026-12-28'); expect(m.at(-1)!.jours[6].date).toBe('2027-01-31'); expect(m).toHaveLength(5); expect(mois('2027-03', [], 2, today).at(-1)!.jours[2].date).toBe('2027-03-31');
     expect(lundi('2027-01-03')).toBe('2026-12-28');
   });
-  it('propose toujours quelque chose, toute l\'année, à deux par semaine', () => {
+  it.each([2, 3] as const)('propose toujours quelque chose, toute l\'année, à %i par semaine', rythme => {
     const posts: { date: string; proposition: string; creeLe: string }[] = []; let reprises = 0;
-    for (let w = 0; w < 52; w++) { const t = plus('2027-01-04', w * 7), p = programmer({ today: t, rythme: 2, nb: 2, posts }).filter(x => x.date <= plus(t, 6)); expect(p.length, t).toBe(2); for (const x of p) { if (x.reprise) { reprises++; expect(x.date >= plus(x.reprise, 60)).toBe(true); } posts.push({ date: x.date, proposition: x.proposition.id, creeLe: t }); } }
+    for (let w = 0; w < 52; w++) { const t = plus('2027-01-04', w * 7), p = programmer({ today: t, rythme, nb: rythme, posts }).filter(x => x.date <= plus(t, 6)); expect(p.length, t).toBe(rythme); for (const x of p) { if (x.reprise) { reprises++; expect(x.date >= plus(x.reprise, 60)).toBe(true); } posts.push({ date: x.date, proposition: x.proposition.id, creeLe: t }); } }
     expect(reprises).toBeGreaterThan(0);
   });
   it('écrit les vues en court', () => { expect([744, 3573, 2000, 52069, 2065789].map(court)).toEqual(['744', '3,6 k', '2 k', '52 k', '2,1 M']); });

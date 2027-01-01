@@ -42,7 +42,7 @@ export default function ReseauxPanel({ jour }: { jour?: string }) {
       <Segmented<Vue> light value={vue} onChange={setVue} options={[{ value: 'programme', label: 'Programme' }, { value: 'calendrier', label: 'Calendrier' }, { value: 'contenu', label: 'Contenu' }, { value: 'videos', label: 'Vidéos' }, { value: 'resultats', label: 'Résultats' }]} />
       {vue === 'programme' && <>
         <div className="ui-card rounded-[20px] p-4 flex flex-wrap items-center gap-3">
-          <Segmented light value={String(rythme)} onChange={v => attempt(() => regler({ rythme: Number(v) as Rythme }))} options={[{ value: '1', label: '1 par semaine' }, { value: '2', label: '2 par semaine' }]} />
+          <Segmented light value={String(rythme)} onChange={v => attempt(() => regler({ rythme: Number(v) as Rythme }))} options={[{ value: '1', label: '1 par semaine' }, { value: '2', label: '2 par semaine' }, { value: '3', label: '3 par semaine' }]} />
           <p className={`w-full text-xs ${MUTED}`}>Je prépare la vidéo, le texte, la date et l'heure. Rien ne part sans ton accord. Ce que tu valides part tout seul.</p>
         </div>
         {muet && <p role="alert" className="rounded-[20px] bg-[#FF3B30]/[0.1] px-4 py-3 text-sm font-medium text-[#A80016]">Le passage automatique n'a pas eu lieu depuis plus d'un jour. Dis-le à Claude, et publie à la main en attendant.</p>}

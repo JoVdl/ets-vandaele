@@ -1,4 +1,4 @@
-// What to publish and when: one or two publications a week, ranked on what worked on the accounts, the season and variety
+// What to publish and when: one to three publications a week, ranked on what worked on the accounts, the season and variety
 import { addDays, format, startOfWeek } from 'date-fns';
 import { CATALOGUE } from './catalogue';
 import { choisirPassages } from './montage-passages';
@@ -6,9 +6,9 @@ import { caler } from './musiques';
 import { dureeMontage, type Format, type Plan, type Proposition, type Style, type Theme } from './types';
 import type { Post } from '../../hooks/usePosts';
 
-export type Rythme = 1 | 2;
-// Best moments measured by Metricool: Wednesday midday for Facebook and Instagram, Sunday evening for Instagram
-export const CRENEAUX: Record<Rythme, { jour: number; heure: string }[]> = { 1: [{ jour: 2, heure: '12:30' }], 2: [{ jour: 2, heure: '12:30' }, { jour: 6, heure: '20:00' }] };
+export type Rythme = 1 | 2 | 3;
+// Best moments measured by Metricool: Wednesday midday for Facebook and Instagram, Sunday evening for Instagram, Friday midday for all three
+export const CRENEAUX: Record<Rythme, { jour: number; heure: string }[]> = { 1: [{ jour: 2, heure: '12:30' }], 2: [{ jour: 2, heure: '12:30' }, { jour: 6, heure: '20:00' }], 3: [{ jour: 2, heure: '12:30' }, { jour: 4, heure: '12:30' }, { jour: 6, heure: '20:00' }] };
 export function creneaux(today: string, rythme: Rythme, nb: number, pris: string[] = []): { date: string; heure: string }[] {
   const lundi = startOfWeek(new Date(`${today}T12:00`), { weekStartsOn: 1 }), out: { date: string; heure: string }[] = [];
   for (let s = 0; out.length < nb && s < 60; s++) {
