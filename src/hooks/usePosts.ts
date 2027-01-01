@@ -25,6 +25,7 @@ export interface Post {
   video?: string;       // MP4 address
   affiche?: string;
   sonInstagram?: string; // track of the Instagram library played instead of the sound of the video
+  sonRefuse?: string;    // track Metricool refused: the post goes with its own music (written by the server)
   auto?: boolean;       // approved for automatic publication
   valideLe?: string;    // ISO, last approval
   retire?: boolean;     // removed by the patron while Metricool still holds it

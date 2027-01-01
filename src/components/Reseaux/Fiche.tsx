@@ -12,7 +12,7 @@ import { attempt, Button, ConfirmButton, FIELD, MUTED, Sheet, toast, toastError 
 import Apercu from './Apercu';
 import Atelier from './Atelier';
 
-export interface Ouverte { post?: Post; proposition?: Proposition; date?: string; heure?: string }
+export interface Ouverte { post?: Post; proposition?: Proposition; date?: string; heure?: string; son?: string }
 type Posts = ReturnType<typeof usePosts>;
 
 // One publication: watch it, change the words or the shots, approve it, publish it
@@ -20,7 +20,7 @@ export default function Fiche({ o, posts, lots, today, onClose }: { o: Ouverte; 
   const { post, proposition } = o, origine = proposition ?? CATALOGUE.find(c => c.id === post?.proposition);
   const [texte, setTexte] = useState(post?.texte ?? (proposition ? texteComplet(proposition) : '')), [now] = useState(() => new Date());
   const [date, setDate] = useState(post?.date ?? o.date ?? ''), [heure, setHeure] = useState(post?.heure ?? o.heure ?? '12:30'), [plates, setPlates] = useState<string[]>(post?.plateformes ?? (proposition?.tiktok ? ['TikTok'] : ['Facebook', 'Instagram', 'TikTok']));
-  const [montage, setMontage] = useState<Montage | undefined>(post?.montage ?? (proposition?.video || proposition?.photos ? undefined : proposition?.montage)), [sonInsta, setSonInsta] = useState(post?.sonInstagram ?? '');
+  const [montage, setMontage] = useState<Montage | undefined>(post?.montage ?? (proposition?.video || proposition?.photos ? undefined : proposition?.montage)), [sonInsta, setSonInsta] = useState(post?.sonInstagram ?? o.son ?? '');
   const [fichier, setFichier] = useState<File | null>(null), [lien, setLien] = useState<string | null>(null), [avance, setAvance] = useState<number | null>(null), [probleme, setProbleme] = useState(''), [atelier, setAtelier] = useState(false), [occupe, setOccupe] = useState(false);
   const titre = post?.titre ?? proposition?.titre ?? 'Publication', video = post?.video ?? (post?.montage ? undefined : origine?.video), photos = video || montage ? [] : post?.media ?? proposition?.photos ?? [], [images, setImages] = useState<File[]>([]), [silence, setSilence] = useState(false), refait = useRef(false), arret = useRef<AbortController | null>(null);
   const poser = (b: Blob) => { const f = new File([b], nomFichier(titre), { type: 'video/mp4' }); setFichier(f); setLien(l => { if (l) URL.revokeObjectURL(l); return URL.createObjectURL(f); }); };

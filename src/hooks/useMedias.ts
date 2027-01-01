@@ -15,8 +15,8 @@ export function useMedias() {
   return { lots, ajouter, modifier, supprimer };
 }
 
-export interface Reglages { rythme: Rythme; ecartees: string[]; passage?: string; essai?: Essai | null }
-const DEFAUT: Reglages = { rythme: 3, ecartees: [] };
+export interface Reglages { rythme: Rythme; ecartees: string[]; passage?: string; essai?: Essai | null; testSon?: boolean }
+const DEFAUT: Reglages = { rythme: 3, ecartees: [], testSon: true };
 export function useReglagesReseaux() {
   const [r, setR] = useState<Reglages>(DEFAUT);
   useEffect(() => onSnapshot(doc(db, 'config', 'reseaux'), s => setR({ ...DEFAUT, ...(s.data() as Partial<Reglages> | undefined) }), () => { /* offline */ }), []);

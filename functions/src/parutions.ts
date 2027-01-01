@@ -78,6 +78,8 @@ export function aFaire(posts: PostValide[], maintenant: string): { actions: Acti
   return { actions, refus };
 }
 
+// A refusal may come from the Instagram track: the next run sends the video with its own music, on every network
+export const apresRefus = (p: Pick<PostValide, 'sonInstagram'>, etat: string) => (etat === 'erreur' && p.sonInstagram ? { sonInstagram: '', sonRefuse: p.sonInstagram } : {});
 const court = (v: unknown, n: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : undefined);
 const pareil = (cle: string) => timingSafeEqual(createHash('sha256').update(cle).digest(), Buffer.from(CLE_SHA256, 'hex'));
 
@@ -95,7 +97,7 @@ export const parutions = onRequest({ region: 'europe-west1', timeoutSeconds: 30,
       await db.runTransaction(async t => {
         const ref = col.doc(id), d = (await t.get(ref)).data() as PostValide | undefined; if (!d?.auto) throw new Error('introuvable');
         const empreinte = court(b.empreinte, 40) ?? d.relais?.empreinte, r: Relais = { etat: etat as Relais['etat'], le, empreinte, quand: court(b.quand, 16) ?? d.relais?.quand, uuid: court(b.uuid, 80) ?? d.relais?.uuid, metricoolId: court(b.metricoolId, 40) ?? d.relais?.metricoolId, ...(etat === 'erreur' ? { message: court(b.message, 200) ?? 'Refusé par Metricool', essais: (d.relais?.etat === 'erreur' && d.relais.empreinte === empreinte ? d.relais.essais ?? 1 : 0) + 1 } : {}) };
-        t.update(ref, { relais: JSON.parse(JSON.stringify(r)), ...(etat === 'publie' && d.statut === 'programme' ? { statut: 'publie' } : {}) });
+        t.update(ref, { relais: JSON.parse(JSON.stringify(r)), ...apresRefus(d, etat), ...(etat === 'publie' && d.statut === 'programme' ? { statut: 'publie' } : {}) });
       });
       res.json({ ok: true }); return;
     }
