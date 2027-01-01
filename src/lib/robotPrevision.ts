@@ -265,6 +265,35 @@ export function simultane(types: Type[], vagues: number, V: Valeurs, k: Calc): S
   const v = simulerVague(types, V, k), n = v.n, maxi = Math.max(1, Math.floor(V.saison / (v.jours + 3))), fois = Math.min(vagues, maxi), achat = construire(V, n - 1).total, resultat = v.marge * fois - n * V.fixe;
   return { n, v, vagues: fois, maxi, resultat, achat, premiere: resultat - achat, heures: v.heures * fois, tonTemps: v.tonTemps * fois, chantiers: n * fois, seulJours: fois * types.reduce((a, t) => a + simulerVague([t], V, k).jours + 3, 0) };
 }
+// ── What one working day brings when the order book is full ──
+// The robots go from job to job for two years with a single person: rounds first, then packing up, setting up, and in the time
+// left the quotes and visits for the next jobs. Averages over working days, so moves and waiting are already in.
+export interface Rythme { n: number; jour: { vente: number; cout: number; reste: number; tonTemps: number; volume: number }; heuresSemaine: number; chantiersAn: number; pompe: number; sature: boolean }
+export const JOURS_OUVRES = { mois: 21, an: 254 }; // 2027: 261 weekdays less 7 public holidays
+export function rythme(types: Type[], n: number, V: Valeurs, k: Calc): Rythme {
+  const sims = types.map(t => lancer(t, 1, V, k)), prepa = types.map(t => V.bureau + V.sondage + t.surface / 1000 + 2 * t.km / V.vitesse), stock = sims.map(s => s.heures.find(y => y.t === 'Stockage')!.v), taux = 1 + (V.imprevus + V.generaux) / 100, D = 728;
+  type Poste = { i: number; pose: number; pompe: number; repli: number };
+  const R: (Poste | null)[] = Array.from({ length: n }, () => null), prets: number[] = []; let suivant = 0, resteP = prepa[0], tournee = -99, pannes = 0, heures = 0, km = 0, pompage = 0, finis = 0, vente = 0, autres = 0, volume = 0, attente = 0;
+  for (let d = 0; d < D; d++) {
+    let libre = d % 7 < 5 ? V.journee : 0;
+    const aller = (kms: number, h: number) => { const t = kms / V.vitesse + h; km += kms; heures += t; libre -= t; }, P = R.filter(r => r && r.pose <= 0 && r.pompe > 0) as Poste[];
+    if (P.length && d - tournee >= Math.max(1, V.visiteTous) - 0.01) { tournee = d; aller(2 * Math.max(...P.map(r => types[r.i].km)) + (P.length - 1) * V.entre, P.length * V.visiteH); }
+    pannes += P.length / V.panneTous;
+    while (pannes >= 1 && P.length) { pannes--; aller(2 * types[P[d % P.length].i].km, V.panneH); }
+    for (const r of P) { const a = Math.min(1, r.pompe), part = a / sims[r.i].joursSite, s = sims[r.i]; r.pompe -= 1; pompage++; vente += s.vente * part; volume += s.volume * part; autres += s.lignes.filter(y => y.g !== 'Personnel' && y.g !== 'Déplacement' && y.g !== 'Entreprise').reduce((x, y) => x + y.v, 0) * part; }
+    R.forEach((r, j) => { if (!r && prets.length) { const i = prets.shift()!; R[j] = { i, pose: V.install + stock[i], pompe: sims[i].joursSite, repli: V.repli }; } });
+    for (const cle of ['repli', 'pose'] as const) R.forEach((r, j) => {
+      if (!r || P.includes(r) || (cle === 'repli' ? r.pose > 0 || r.pompe > 0 : r.pose <= 0)) return;
+      const route = 2 * types[r.i].km / V.vitesse; if (libre - route < 1.5) { if (d % 7 < 5) attente++; return; }
+      const h = Math.min(r[cle], libre - route); aller(2 * types[r.i].km, h); r[cle] = r[cle] - h < 0.01 ? 0 : r[cle] - h;
+      if (cle === 'repli' && r.repli <= 0) { R[j] = null; finis++; }
+    });
+    // Next jobs are prepared ahead, a few at most
+    while (libre > 0.5 && prets.length < n + 1) { const h = Math.min(libre, resteP); heures += h; libre -= h; resteP -= h; if (resteP < 0.01) { km += 2 * types[suivant].km; prets.push(suivant); suivant = (suivant + 1) % types.length; resteP = prepa[suivant]; } }
+  }
+  const jours = D / 7 * 5, tonTemps = heures * V.coutH, cout = (autres + tonTemps + km * V.km) * taux;
+  return { n, jour: { vente: vente / jours, cout: cout / jours, reste: (vente - cout) / jours, tonTemps: tonTemps / jours, volume: volume / jours }, heuresSemaine: heures / (D / 7), chantiersAn: finis / (D / 7) * JOURS_OUVRES.an / 5, pompe: pompage / (D * n), sature: heures / (D / 7) > V.journee * 5 * 0.95 || attente / (jours * n) > 0.25 };
+}
 // Best fleet size: extra robots must pay for themselves within three years
 export const meilleureFlotte = (l: Annee[]): Annee => l.reduce((a, y) => (y.resultat - y.achat.total / 3 > a.resultat - a.achat.total / 3 ? y : a), l[0]);
-export interface ReglagesPrevision { debit?: number; ensemble?: string[]; vagues?: number; hyp?: Partial<Record<IdHyp, number>>; types?: Record<string, Partial<Type>>; mix?: Record<string, number>; scen?: Scen }
+export interface ReglagesPrevision { debit?: number; ensemble?: string[]; vagues?: number; jours?: number; hyp?: Partial<Record<IdHyp, number>>; types?: Record<string, Partial<Type>>; mix?: Record<string, number>; scen?: Scen }

@@ -4,7 +4,7 @@ import { Check, Minus, Plus, RotateCcw, TriangleAlert } from 'lucide-react';
 import type { OutilsPlan } from '../../hooks/usePlan';
 import type { Plan } from '../../lib/plan';
 import { coutPieces } from '../../lib/robotCalcul';
-import { debitMini, flottes, hypotheses, meilleureFlotte, meilleurN, MIX, sensibilite, simulerChantier, simultane, SOURCES, STOCKAGES, TYPES, valeurs, volumeMini, type EtatJour, type IdHyp, type ReglagesPrevision, type Scen, type Simul, type Simultane, type Type } from '../../lib/robotPrevision';
+import { debitMini, flottes, hypotheses, meilleureFlotte, meilleurN, MIX, sensibilite, JOURS_OUVRES, rythme, simulerChantier, simultane, SOURCES, STOCKAGES, TYPES, valeurs, volumeMini, type EtatJour, type IdHyp, type ReglagesPrevision, type Rythme, type Scen, type Simul, type Simultane, type Type } from '../../lib/robotPrevision';
 import { Button, eur, Field, Kpi, MUTED, num, NumInput, Pill, Section, FIELD } from '../ui/kit';
 import Segmented from '../ui/Segmented';
 import { Curseur } from './graphes';
@@ -78,6 +78,22 @@ function Ensemble({ types, ids, vagues, cas, V, onIds, onVagues }: { types: Type
   );
 }
 
+// A working day, a month and a year with 1, 2 or 3 robots
+function ParJour({ l, jours, noms, onJours }: { l: Rythme[]; jours: number; noms: string; onJours: (n: number) => void }) {
+  return (
+    <Section title="Par jour, avec 1, 2 ou 3 robots">
+      <div className="grid lg:grid-cols-3 gap-3">{l.map(y => <div key={y.n} className="rounded-2xl bg-black/[0.04] p-4">
+        <p className="font-bold text-[15px]">{y.n} robot{y.n > 1 && 's'}</p>
+        <p className={`text-3xl font-bold tracking-tight tabular-nums mt-1 ${couleur(y.jour.reste)}`}>{rond(y.jour.reste)}</p><p className={`text-xs ${MUTED}`}>restent par jour ouvré</p>
+        <dl className="mt-3 text-sm divide-y divide-black/[0.07] tabular-nums">{([['Tu factures par jour', rond(y.jour.vente)], ['Ça te coûte par jour', rond(y.jour.cout)], ['dont ton temps', rond(y.jour.tonTemps)], [`Reste par mois, ${JOURS_OUVRES.mois} jours`, rond(y.jour.reste * JOURS_OUVRES.mois, 100)], [`Reste sur ${jours} jours`, rond(y.jour.reste * jours, 100)], ['Chantiers à vendre', num(Math.ceil(y.chantiersAn * jours / JOURS_OUVRES.an))], ['Ta semaine', `${num(y.heuresSemaine)} h`]] as const).map(([a, b]) => <div key={a} className="flex justify-between gap-3 py-1.5"><dt>{a}</dt><dd className="font-bold whitespace-nowrap">{b}</dd></div>)}</dl>
+        {y.sature && <p className="flex gap-2 mt-3 rounded-xl bg-[#FFE3B8] text-[#6B3800] text-[13px] p-2.5"><TriangleAlert size={15} className="flex-shrink-0 mt-0.5" />Ta semaine est pleine : des robots attendent que tu sois libre.</p>}
+      </div>)}</div>
+      <div className="mt-4 max-w-xl"><Curseur label="Jours ouvrés remplis dans l'année" value={jours} min={20} max={JOURS_OUVRES.an} step={1} format={n => `${n} sur ${JOURS_OUVRES.an}`} onChange={onJours} onFin={() => {}} /></div>
+      <p className="text-sm mt-3">Moyenne quand les chantiers s'enchaînent sans trou : {noms}. Installations, déménagements, pannes et part du prix des robots sont comptés. Le stockage et le dossier sont dans ce que tu factures et dans ce que ça coûte. Les chantiers se choisissent plus bas, dans « Plusieurs chantiers en même temps ».</p>
+    </Section>
+  );
+}
+
 export default function RobotPrevision({ plan, o, mesure }: { plan: Plan; o: OutilsPlan; mesure: number | null }) {
   const c = plan.robot.calcul!, garde = o.suivi.reglages.prevision, [b, setB] = useState<ReglagesPrevision | null>(null), g = o.suivi.reglages.robot, attente = useRef<{ t: ReturnType<typeof setTimeout>; v: ReglagesPrevision } | null>(null), regler = useRef(o.regler);
   const r = b ?? garde ?? {}, scen = r.scen ?? 'central', [choix, setChoix] = useState('commune'), [nb, setNb] = useState<number | null>(null);
@@ -91,7 +107,7 @@ export default function RobotPrevision({ plan, o, mesure }: { plan: Plan; o: Out
   const simples = useMemo(() => types.map(t => ({ t, s: meilleurN(t, 1, V, k) })), [types, V, k]), an = useMemo(() => flottes(types, mix, V, k), [types, mix, V, k]);
   const x = types.find(t => t.id === choix)!, calcule = useMemo(() => simulerChantier(types.find(t => t.id === 'commune')!, 1, V, c, { charge }).m3h, [types, V, c, charge]);
   const d = useMemo(() => { const meilleur = meilleurN(x, 5, V, k), n = Math.min(nb ?? 1, meilleur.nMax), s = simulerChantier(x, n, V, c, k); return { s, seul: [1, 2, 3, 4, 5].filter(i => i <= s.nMax).map(i => ({ n: i, s: simulerChantier(x, i, V, c, k) })), mini: debitMini(x, n, V, k), volMin: volumeMini(x, V, k), stocks: x.possibles.map(id => ({ id, s: simulerChantier({ ...x, stock: id }, n, V, c, k) })), leviers: sensibilite(x, n, H, k) }; }, [x, nb, V, c, k, H]);
-  const ids = (r.ensemble ?? ENSEMBLE).filter(i => types.some(t => t.id === i)), vagues = r.vagues ?? 3, cas = ids.map((_, i) => simultane(ids.slice(0, i + 1).map(j => types.find(t => t.id === j)!), vagues, V, k));
+  const ids = (r.ensemble ?? ENSEMBLE).filter(i => types.some(t => t.id === i)), vagues = r.vagues ?? 3, cas = ids.map((_, i) => simultane(ids.slice(0, i + 1).map(j => types.find(t => t.id === j)!), vagues, V, k)), parJour = [1, 2, 3].map(n => rythme(ids.map(j => types.find(t => t.id === j)!), n, V, k));
   const gagnants = simples.filter(y => y.s.marge > 0).length, seul = an[0], mieux = meilleureFlotte(an), changer = (id: string, p: Partial<Type>) => poser({ types: { ...perso, [id]: { ...perso?.[id], ...p } } });
   const ouvrir = (id: string) => { setChoix(id); setNb(null); if (window.innerWidth < 1024) setTimeout(() => document.getElementById('prevision-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); };
   const phrase = seul.chantiers === 0 && mieux.chantiers === 0 ? 'Avec ces chiffres, aucun de ces chantiers ne paie. Ajouter des robots ne change rien.'
@@ -106,6 +122,8 @@ export default function RobotPrevision({ plan, o, mesure }: { plan: Plan; o: Out
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 mt-4"><Kpi label="Une année, un robot" value={rond(seul.resultat, 100)} tone={couleur(seul.resultat)} hint="tout payé, temps compris" /><Kpi label="Chantiers faits" value={`${seul.chantiers} sur ${seul.demandes}`} hint="ceux qui perdent sont refusés" /><Kpi label="Ton temps" value={`${num(seul.heures)} h`} hint={`sur ${num(V.tempsRobot)} h prévues`} /><Kpi label="Types qui paient" value={`${gagnants} sur ${types.length}`} hint="avec un robot" /></div>
         <p className="text-sm mt-3">Le débit est de la vase en place. {mesure == null && <>Rien n'est encore mesuré : bouge le curseur pour voir ce qui se passe s'il sort moins que prévu.</>} {scen === 'prudent' && 'Ici, toutes les mauvaises valeurs tombent en même temps : c\'est le pire cas.'}</p>
       </Section>
+
+      <ParJour l={parJour} jours={r.jours ?? JOURS_OUVRES.an} noms={[...new Set(ids)].map(i => types.find(t => t.id === i)!.nom.toLowerCase()).join(', ')} onJours={n => poser({ jours: n })} />
 
       <Section title="Huit chantiers types">
         <div className="grid lg:grid-cols-[minmax(270px,5fr)_7fr] gap-6 items-start">
