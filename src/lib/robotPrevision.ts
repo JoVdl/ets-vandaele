@@ -25,10 +25,12 @@ const HYP = {
   installPlus: h('Temps de travail', 'Installation par robot en plus', 'h', [4, 3, 2], 'estime'),
   repli: h('Temps de travail', 'Repli et nettoyage, heures cumulées à deux', 'h', [9, 7, 5], 'estime'),
   visiteTous: h('Temps de travail', 'Un passage de contrôle tous les', 'j', [1, 3, 5], 'toi', 'Suivi à distance le reste du temps'),
-  visiteH: h('Temps de travail', 'Durée d\'un passage', 'h', [1, 0.75, 0.5], 'estime'),
+  visiteH: h('Temps de travail', 'Durée d\'un passage', 'h', [1.5, 1, 0.75], 'toi'),
+  journee: h('Temps de travail', 'Ta journée sur les chantiers', 'h', [8, 9, 10], 'estime', 'Route comprise'),
   panneTous: h('Temps de travail', 'Une intervention par robot tous les', 'j', [1, 5, 10], 'estime', 'À confirmer pendant les essais'),
   panneH: h('Temps de travail', 'Durée d\'une intervention', 'h', [1, 0.75, 0.5], 'estime'),
   km: h('Déplacement et énergie', 'Fourgon et remorque', '€/km', [0.75, 0.6, 0.5], 'estime'),
+  entre: h('Déplacement et énergie', 'Route entre deux chantiers d\'une tournée', 'km', [45, 30, 20], 'estime'),
   vitesse: h('Déplacement et énergie', 'Vitesse moyenne sur route', 'km/h', [50, 55, 60], 'estime'),
   kwh: h('Déplacement et énergie', 'Électricité du client', '€/kWh', [0.25, 0.2, 0.18], 'robot'),
   gazole: h('Déplacement et énergie', 'Carburant du groupe', '€/L', [1.5, 1.3, 1.2], 'estime'),
@@ -225,6 +227,44 @@ export function flottes(types: Type[], mix: Record<string, number>, V: Valeurs, 
   const l = tailles.map(n => anneeFlotte(types, mix, n, V, k));
   return l.map((a, i) => { const gain = a.resultat - l[0].resultat; return { ...a, retour: i && gain > 0 ? a.achat.total / gain : null }; }); // years needed to pay for the extra robots
 }
+// ── Several sites at once, one robot on each, one person for all of them ──
+// Day by day from a Monday: one round covers every site where a robot is pumping, and only the time left goes to installing or
+// packing up, one site after the other. A robot waits when nobody is free for it.
+export type EtatJour = 'attente' | 'installation' | 'pompage' | 'repli' | 'fini';
+export interface Vague { n: number; jours: number; lignes: { t: Type; s: Simul; jours: EtatJour[] }[]; heures: number; heuresAvant: number; parSemaine: number; calme: number; km: number; vente: number; cout: number; tonTemps: number; marge: number; volume: number }
+export function simulerVague(types: Type[], V: Valeurs, k: Calc): Vague {
+  const L = types.map(t => { const s = lancer(t, 1, V, k); return { t, s, jours: [] as EtatJour[], pose: V.install + s.heures.find(y => y.t === 'Stockage')!.v, pompe: s.joursSite, repli: V.repli }; });
+  const taux = 1 + (V.imprevus + V.generaux) / 100, n = L.length;
+  let heures = 0, km = 0, tournee = -99, pannes = 0, d = 0;
+  for (; d < 1500 && L.some(l => l.repli > 0); d++) {
+    const ouvre = d % 7 < 5, P = L.filter(l => l.pose <= 0 && l.pompe > 0); let libre = ouvre ? V.journee : 0, jour = 0;
+    const aller = (kms: number, h: number) => { const t = kms / V.vitesse + h; km += kms; jour += t; libre -= t; };
+    if (P.length && d - tournee >= Math.max(1, V.visiteTous) - 0.01) { tournee = d; aller(2 * Math.max(...P.map(l => l.t.km)) + (P.length - 1) * V.entre, P.length * V.visiteH); }
+    pannes += P.length / V.panneTous;
+    while (pannes >= 1) { pannes--; aller(2 * P[d % P.length].t.km, V.panneH); }
+    for (const l of L) {
+      if (l.repli <= 0) { l.jours.push('fini'); continue; }
+      if (l.pose <= 0 && l.pompe > 0) { l.pompe -= 1; l.jours.push('pompage'); continue; }
+      const cle = l.pose > 0 ? 'pose' : 'repli', route = 2 * l.t.km / V.vitesse;
+      // A robot that has finished is packed up before a new one is set up
+      if (libre - route < 1.5 || (cle === 'pose' && L.some(y => y !== l && y.pose <= 0 && y.pompe <= 0 && y.repli > 0))) { l.jours.push('attente'); continue; }
+      const h = Math.min(l[cle], libre - route); aller(2 * l.t.km, h); l[cle] = l[cle] - h < 0.01 ? 0 : l[cle] - h; l.jours.push(cle === 'pose' ? 'installation' : 'repli');
+    }
+    heures += jour;
+  }
+  // An ordinary week once every robot is pumping
+  const kmMax = Math.max(...types.map(t => t.km)), kmMoyen = types.reduce((a, t) => a + t.km, 0) / n, calme = 7 / Math.max(1, V.visiteTous) * (n * V.visiteH + (2 * kmMax + (n - 1) * V.entre) / V.vitesse) + 7 * n / V.panneTous * (V.panneH + 2 * kmMoyen / V.vitesse);
+  const avant = L.reduce((a, l) => a + V.bureau + V.sondage + l.t.surface / 1000 + 2 * l.t.km / V.vitesse, 0); km += L.reduce((a, l) => a + 2 * l.t.km, 0);
+  // Everything but working time, van and the robots' own price, which are counted for the whole round and the whole year
+  const autres = L.reduce((a, l) => a + l.s.lignes.filter(y => y.g !== 'Personnel' && y.g !== 'Déplacement' && y.g !== 'Entreprise' && y.cle !== 'robot').reduce((x, y) => x + y.v, 0), 0), total = heures + avant, tonTemps = total * V.coutH, cout = (autres + tonTemps + km * V.km) * taux, vente = L.reduce((a, l) => a + l.s.vente, 0);
+  return { n, jours: d, lignes: L.map(({ t, s, jours }) => ({ t, s, jours })), heures: total, heuresAvant: avant, parSemaine: heures / Math.max(1, d / 7), calme, km, vente, cout, tonTemps, marge: vente - cout, volume: L.reduce((a, l) => a + l.s.volume, 0) };
+}
+export interface Simultane { n: number; v: Vague; vagues: number; maxi: number; resultat: number; achat: number; premiere: number; heures: number; tonTemps: number; chantiers: number; seulJours: number } // seulJours: the same year of jobs, one after the other, with one robot
+// The same group of jobs repeated in the year; the extra robots are paid for in the first one
+export function simultane(types: Type[], vagues: number, V: Valeurs, k: Calc): Simultane {
+  const v = simulerVague(types, V, k), n = v.n, maxi = Math.max(1, Math.floor(V.saison / (v.jours + 3))), fois = Math.min(vagues, maxi), achat = construire(V, n - 1).total, resultat = v.marge * fois - n * V.fixe;
+  return { n, v, vagues: fois, maxi, resultat, achat, premiere: resultat - achat, heures: v.heures * fois, tonTemps: v.tonTemps * fois, chantiers: n * fois, seulJours: fois * types.reduce((a, t) => a + simulerVague([t], V, k).jours + 3, 0) };
+}
 // Best fleet size: extra robots must pay for themselves within three years
 export const meilleureFlotte = (l: Annee[]): Annee => l.reduce((a, y) => (y.resultat - y.achat.total / 3 > a.resultat - a.achat.total / 3 ? y : a), l[0]);
-export interface ReglagesPrevision { debit?: number; hyp?: Partial<Record<IdHyp, number>>; types?: Record<string, Partial<Type>>; mix?: Record<string, number>; scen?: Scen }
+export interface ReglagesPrevision { debit?: number; ensemble?: string[]; vagues?: number; hyp?: Partial<Record<IdHyp, number>>; types?: Record<string, Partial<Type>>; mix?: Record<string, number>; scen?: Scen }

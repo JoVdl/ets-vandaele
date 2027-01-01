@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CalculRobot } from '../src/lib/robotCalcul';
-import { anneeFlotte, construire, debitMini, debitTuyau, flottes, hypotheses, meilleureFlotte, meilleurN, MIX, sensibilite, simulerChantier, STOCKAGES, TYPES, valeurs, volumeMini } from '../src/lib/robotPrevision';
+import { anneeFlotte, construire, debitMini, debitTuyau, flottes, hypotheses, meilleureFlotte, meilleurN, MIX, sensibilite, simulerChantier, simulerVague, simultane, STOCKAGES, TYPES, valeurs, volumeMini } from '../src/lib/robotPrevision';
 const c: CalculRobot = { cellule: 0.4, descente: 0.08, montee: 0.08, placer: 6, vitesse: 0.2, marge: 1.15, pause: 1.08, lmin: 500, part: 0.3, charge: 1, kw: { pompe: 2, jets: 0.5, malaxeur: 0, divers: 0.1 }, kwh: { secteur: 0.2, groupe: 0.5 }, usureH: 0.7, surveillanceJour: 100, heuresJour: 20, epaisseur: 0.4, eau: 1 };
 const H = hypotheses(c), V = valeurs(H, 'central'), k = { c }, commune = TYPES.find(t => t.id === 'commune')!, somme = (l: { v: number }[]) => l.reduce((a, x) => a + x.v, 0);
 
@@ -28,6 +28,13 @@ describe('prévision du robot', () => {
   it('suivi à distance : peu d\'heures pendant le pompage, l\'ancien réglage par jour reste compris', () => {
     const s = simulerChantier({ ...TYPES.find(t => t.id === 'peche')!, surface: 1000 }, 1, V, c), h = (t: string) => s.heures.find(y => y.t === t)!.v; expect(h('Contrôle') + h('Interventions')).toBeLessThan(3); expect(s.heuresTotal).toBeLessThan(43);
     expect(hypotheses(c, { visites: 2 } as never).visiteTous.v[1]).toBe(0.5);
+  });
+  it('chantiers simultanés : une personne, une seule installation à la fois, tournée commune', () => {
+    const T = ['commune', 'peche', 'camping'].map(i => TYPES.find(t => t.id === i)!), v = simulerVague(T, V, k), un = T.map(t => simulerVague([t], V, k));
+    expect(v.jours).toBeLessThan(un.reduce((a, x) => a + x.jours, 0)); expect(v.km).toBeLessThan(un.reduce((a, x) => a + x.km, 0) * 1.15); expect(v.vente).toBeCloseTo(un.reduce((a, x) => a + x.vente, 0), 4);
+    for (let d = 0; d < v.jours; d++) { if (d % 7 > 4) expect(v.lignes.some(l => l.jours[d] === 'installation' || l.jours[d] === 'repli')).toBe(false); }
+    v.lignes.forEach(l => { expect(l.jours).toHaveLength(v.jours); expect(l.jours.filter(j => j === 'pompage').length).toBe(Math.ceil(l.s.joursSite)); });
+    const a = simultane(T, 2, V, k), b = simultane(T, 99, V, k); expect(a.chantiers).toBe(6); expect(a.premiere).toBeCloseTo(a.resultat - a.achat); expect(a.resultat).toBeCloseTo(2 * v.marge - 3 * V.fixe, 4); expect(b.vagues).toBe(b.maxi); expect(b.maxi * (v.jours + 3)).toBeLessThanOrEqual(V.saison);
   });
   it('une année : limites respectées, le montage va plus vite à chaque robot', () => {
     for (const a of flottes(TYPES, { ...MIX, commune: 9, grand: 4 }, V, k)) { expect(a.occupation).toBeLessThanOrEqual(1); expect(a.heures).toBeLessThanOrEqual(V.tempsRobot); }

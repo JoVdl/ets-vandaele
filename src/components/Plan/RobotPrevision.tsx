@@ -4,8 +4,8 @@ import { Check, Minus, Plus, RotateCcw, TriangleAlert } from 'lucide-react';
 import type { OutilsPlan } from '../../hooks/usePlan';
 import type { Plan } from '../../lib/plan';
 import { coutPieces } from '../../lib/robotCalcul';
-import { debitMini, flottes, hypotheses, meilleureFlotte, meilleurN, MIX, sensibilite, simulerChantier, SOURCES, STOCKAGES, TYPES, valeurs, volumeMini, type IdHyp, type ReglagesPrevision, type Scen, type Simul, type Type } from '../../lib/robotPrevision';
-import { Button, eur, Field, Kpi, MUTED, num, NumInput, Pill, Section } from '../ui/kit';
+import { debitMini, flottes, hypotheses, meilleureFlotte, meilleurN, MIX, sensibilite, simulerChantier, simultane, SOURCES, STOCKAGES, TYPES, valeurs, volumeMini, type EtatJour, type IdHyp, type ReglagesPrevision, type Scen, type Simul, type Simultane, type Type } from '../../lib/robotPrevision';
+import { Button, eur, Field, Kpi, MUTED, num, NumInput, Pill, Section, FIELD } from '../ui/kit';
 import Segmented from '../ui/Segmented';
 import { Curseur } from './graphes';
 
@@ -53,6 +53,31 @@ function Detail({ x, s, seul, onType, onN, mini, volMin, stocks, leviers, modifi
   );
 }
 
+const JOUR: Record<EtatJour, { t: string; c: string }> = { installation: { t: 'Installation', c: '#E8A21E' }, pompage: { t: 'Le robot pompe', c: '#2E7D5B' }, repli: { t: 'Repli', c: '#B5651D' }, attente: { t: 'Attend que tu sois libre', c: '#D5DAD7' }, fini: { t: '', c: 'transparent' } };
+const ENSEMBLE = ['commune', 'peche', 'camping'];
+// Several sites at once: one robot on each, one person going round
+function Ensemble({ types, ids, vagues, cas, V, onIds, onVagues }: { types: Type[]; ids: string[]; vagues: number; cas: Simultane[]; V: ReturnType<typeof valeurs>; onIds: (l: string[]) => void; onVagues: (n: number) => void }) {
+  const a = cas[ids.length - 1], v = a.v, suites = (l: EtatJour[]) => l.reduce<{ e: EtatJour; n: number }[]>((o, e) => { const d = o[o.length - 1]; if (d?.e === e) d.n++; else o.push({ e, n: 1 }); return o; }, []), presents = (['installation', 'pompage', 'repli', 'attente'] as EtatJour[]).filter(e => v.lignes.some(l => l.jours.includes(e))), total = a.resultat + a.tonTemps;
+  return (
+    <Section title="Plusieurs chantiers en même temps">
+      <p className="text-sm mb-4">Un robot par chantier, et toi seul pour tout : tu installes l'un après l'autre, puis tu fais une tournée tous les {num(V.visiteTous, 1)} jours, {num(V.visiteH, 1)} h sur place à chaque arrêt. Le reste se suit à distance.</p>
+      <div className="grid lg:grid-cols-[minmax(250px,4fr)_8fr] gap-6 items-start">
+        <div className="space-y-3">{ids.map((id, i) => <div key={i} className="flex items-end gap-2"><Field label={`Robot ${i + 1}`} className="flex-1 min-w-0"><select value={id} onChange={e => onIds(ids.map((y, j) => (j === i ? e.target.value : y)))} className={FIELD}>{types.map(t => <option key={t.id} value={t.id}>{t.nom}, {num(t.surface * t.epaisseur)} m³</option>)}</select></Field>{ids.length > 1 && <button type="button" aria-label={`Retirer le robot ${i + 1}`} onClick={() => onIds(ids.filter((_, j) => j !== i))} className="w-10 h-10 rounded-full bg-black/[0.06] flex items-center justify-center flex-shrink-0"><Minus size={15} /></button>}</div>)}
+          {ids.length < 5 && <Button kind="soft" icon={Plus} onClick={() => onIds([...ids, ids.includes('lagune') ? 'commune' : 'lagune'])}>Un robot de plus</Button>}
+          <Curseur label="Dans l'année" value={Math.min(vagues, a.maxi)} min={1} max={Math.max(2, Math.min(12, a.maxi))} step={1} format={n => `${n} fois, ${n * ids.length} chantiers à vendre`} onChange={onVagues} onFin={() => {}} /></div>
+        <div className="space-y-4 min-w-0">
+          <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5"><Kpi label="Reste à l'entreprise" value={rond(a.resultat, 100)} tone={couleur(a.resultat)} hint={`${rond(v.vente * a.vagues, 100)} vendus HT`} /><Kpi label="Ton temps, déjà payé" value={rond(a.tonTemps, 100)} hint={`${num(a.heures)} h dans l'année`} /><Kpi label="Robots en plus" value={rond(a.achat, 100)} hint="une seule fois" /><Kpi label="Première année" value={rond(a.premiere, 100)} tone={couleur(a.premiere)} hint="robots achetés" /></div>
+          {a.resultat > 0 && <p className="text-sm">Si c'est toi qui fais tout, entreprise et temps réunis : <b>{rond(total, 100)} par an</b>, avant impôts.</p>}
+          <div><h4 className="font-bold mb-2">Une fois, jour par jour : {num(v.jours)} jours</h4><ul className="space-y-1.5">{v.lignes.map((l, i) => <li key={i} className="sm:flex items-center gap-3 text-[13px]"><span className="block sm:w-44 flex-shrink-0 truncate">{i + 1}. {l.t.nom}</span><span className="flex flex-1 h-5 gap-[1px] rounded-md overflow-hidden bg-black/[0.03]" role="img" aria-label={suites(l.jours).filter(y => y.e !== 'fini').map(y => `${JOUR[y.e].t} ${y.n} j`).join(', ')}>{suites(l.jours).map((y, j) => <span key={j} style={{ flexGrow: y.n, flexBasis: 0, background: JOUR[y.e].c }} />)}</span></li>)}</ul><ul className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[13px]">{presents.map(e => <li key={e} className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-[3px]" style={{ background: JOUR[e].c }} />{JOUR[e].t}</li>)}</ul></div>
+          <p className="text-sm">Quand tout tourne, compte <b>{num(v.calme)} h par semaine</b>, route comprise. Sur toute la période, installations comprises : {num(v.parSemaine)} h par semaine. Devis, visites et sondages avant : {num(v.heuresAvant)} h.</p>
+          <div className="overflow-x-auto"><table className="w-full text-sm tabular-nums"><thead><tr className={`text-left text-xs ${MUTED}`}><th className="font-medium py-1">En même temps</th><th className="font-medium text-right">Chantiers</th><th className="font-medium text-right">Ton temps</th><th className="font-medium text-right">Par an</th></tr></thead><tbody>{cas.map(y => <tr key={y.n} className={`border-t border-black/[0.07] ${y === a ? 'font-bold' : ''}`}><td className="py-1.5">{y.n}<span className={`font-normal ${MUTED}`}>{y.n > 1 && ' avec'} {y.v.lignes[y.n - 1].t.nom.toLowerCase()}</span></td><td className="text-right">{y.chantiers}</td><td className="text-right">{num(y.heures)} h</td><td className={`text-right ${couleur(y.resultat)}`}>{rond(y.resultat, 100)}</td></tr>)}</tbody></table></div>
+          {a.n > 1 && <p className="text-sm rounded-2xl bg-black/[0.035] p-4">{a.seulJours <= V.saison ? <>Un seul robot pourrait faire ces {a.chantiers} chantiers à la suite, en {num(a.seulJours)} jours sur les {num(V.saison)} utilisables. À ce rythme, {a.n} robots finissent plus tôt, mais ne rapportent pas beaucoup plus. <b>Ils paient quand tu vends davantage de chantiers.</b></> : <>Un seul robot n'y arriverait pas : il lui faudrait {num(a.seulJours)} jours sur les {num(V.saison)} utilisables. <b>Ici, plusieurs robots sont nécessaires.</b></>}</p>}
+        </div>
+      </div>
+    </Section>
+  );
+}
+
 export default function RobotPrevision({ plan, o, mesure }: { plan: Plan; o: OutilsPlan; mesure: number | null }) {
   const c = plan.robot.calcul!, garde = o.suivi.reglages.prevision, [b, setB] = useState<ReglagesPrevision | null>(null), g = o.suivi.reglages.robot, attente = useRef<{ t: ReturnType<typeof setTimeout>; v: ReglagesPrevision } | null>(null), regler = useRef(o.regler);
   const r = b ?? garde ?? {}, scen = r.scen ?? 'central', [choix, setChoix] = useState('commune'), [nb, setNb] = useState<number | null>(null);
@@ -66,6 +91,7 @@ export default function RobotPrevision({ plan, o, mesure }: { plan: Plan; o: Out
   const simples = useMemo(() => types.map(t => ({ t, s: meilleurN(t, 1, V, k) })), [types, V, k]), an = useMemo(() => flottes(types, mix, V, k), [types, mix, V, k]);
   const x = types.find(t => t.id === choix)!, calcule = useMemo(() => simulerChantier(types.find(t => t.id === 'commune')!, 1, V, c, { charge }).m3h, [types, V, c, charge]);
   const d = useMemo(() => { const meilleur = meilleurN(x, 5, V, k), n = Math.min(nb ?? 1, meilleur.nMax), s = simulerChantier(x, n, V, c, k); return { s, seul: [1, 2, 3, 4, 5].filter(i => i <= s.nMax).map(i => ({ n: i, s: simulerChantier(x, i, V, c, k) })), mini: debitMini(x, n, V, k), volMin: volumeMini(x, V, k), stocks: x.possibles.map(id => ({ id, s: simulerChantier({ ...x, stock: id }, n, V, c, k) })), leviers: sensibilite(x, n, H, k) }; }, [x, nb, V, c, k, H]);
+  const ids = (r.ensemble ?? ENSEMBLE).filter(i => types.some(t => t.id === i)), vagues = r.vagues ?? 3, cas = ids.map((_, i) => simultane(ids.slice(0, i + 1).map(j => types.find(t => t.id === j)!), vagues, V, k));
   const gagnants = simples.filter(y => y.s.marge > 0).length, seul = an[0], mieux = meilleureFlotte(an), changer = (id: string, p: Partial<Type>) => poser({ types: { ...perso, [id]: { ...perso?.[id], ...p } } });
   const ouvrir = (id: string) => { setChoix(id); setNb(null); if (window.innerWidth < 1024) setTimeout(() => document.getElementById('prevision-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); };
   const phrase = seul.chantiers === 0 && mieux.chantiers === 0 ? 'Avec ces chiffres, aucun de ces chantiers ne paie. Ajouter des robots ne change rien.'
@@ -88,7 +114,9 @@ export default function RobotPrevision({ plan, o, mesure }: { plan: Plan; o: Out
         </div>
       </Section>
 
-      <Section title="Et avec plusieurs robots ?">
+      <Ensemble types={types} ids={ids} vagues={vagues} cas={cas} V={V} onIds={l => poser({ ensemble: l })} onVagues={n => poser({ vagues: n })} />
+
+      <Section title="Combien de robots pour l'année ?">
         <p className="text-[17px] font-semibold leading-snug">{phrase}</p>{mieux.chantiers > 0 && <p className="text-sm mt-1">{frein}</p>}
         <div className="grid lg:grid-cols-[minmax(250px,4fr)_8fr] gap-6 mt-4 items-start">
           <div><h4 className="font-bold mb-1">Chantiers demandés dans l'année</h4><ul className="divide-y divide-black/[0.07]">{types.map(t => <li key={t.id} className="flex items-center gap-2 py-1.5 text-sm"><span className="flex-1">{t.nom}</span><button type="button" aria-label={`Un de moins : ${t.nom}`} disabled={!mix[t.id]} onClick={() => poser({ mix: { ...r.mix, [t.id]: mix[t.id] - 1 } })} className="w-9 h-9 rounded-full bg-black/[0.06] flex items-center justify-center disabled:opacity-30"><Minus size={15} /></button><b className="w-6 text-center tabular-nums">{mix[t.id]}</b><button type="button" aria-label={`Un de plus : ${t.nom}`} onClick={() => poser({ mix: { ...r.mix, [t.id]: mix[t.id] + 1 } })} className="w-9 h-9 rounded-full bg-black/[0.06] flex items-center justify-center"><Plus size={15} /></button></li>)}</ul><p className={`text-xs ${MUTED} mt-1.5`}>Nombres d'exemple : mets ce que tu penses vendre.</p></div>
