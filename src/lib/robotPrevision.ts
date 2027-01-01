@@ -24,9 +24,9 @@ const HYP = {
   install: h('Temps de travail', 'Installation, heures cumulées à deux', 'h', [14, 10, 8], 'estime'),
   installPlus: h('Temps de travail', 'Installation par robot en plus', 'h', [4, 3, 2], 'estime'),
   repli: h('Temps de travail', 'Repli et nettoyage, heures cumulées à deux', 'h', [9, 7, 5], 'estime'),
-  visites: h('Temps de travail', 'Passages de contrôle par jour', '', [2, 1, 1], 'estime'),
+  visiteTous: h('Temps de travail', 'Un passage de contrôle tous les', 'j', [1, 3, 5], 'toi', 'Suivi à distance le reste du temps'),
   visiteH: h('Temps de travail', 'Durée d\'un passage', 'h', [1, 0.75, 0.5], 'estime'),
-  pannes: h('Temps de travail', 'Interventions par robot et par jour', '', [2, 1, 0.4], 'estime', 'L\'examen demande moins de 2'),
+  panneTous: h('Temps de travail', 'Une intervention par robot tous les', 'j', [1, 5, 10], 'estime', 'À confirmer pendant les essais'),
   panneH: h('Temps de travail', 'Durée d\'une intervention', 'h', [1, 0.75, 0.5], 'estime'),
   km: h('Déplacement et énergie', 'Fourgon et remorque', '€/km', [0.75, 0.6, 0.5], 'estime'),
   vitesse: h('Déplacement et énergie', 'Vitesse moyenne sur route', 'km/h', [50, 55, 60], 'estime'),
@@ -81,6 +81,8 @@ export function hypotheses(c: CalculRobot, perso: Partial<Record<IdHyp, number>>
   const caler = (k: IdHyp, v: number | undefined, s: Source) => { if (v === undefined || !(v > 0)) return; const o = out[k], m = o.v[1]; o.v = [o.v[0] * v / m, v, o.v[2] * v / m]; o.s = s; };
   caler('debit', c.lmin * 0.06, 'robot'); caler('part', (prive.part ?? c.part) * 100, prive.part ? 'toi' : 'robot'); caler('heures', c.heuresJour, 'toi');
   caler('kwh', c.kwh.secteur, 'robot'); caler('usure', c.usureH, 'robot'); caler('pieces', prive.pieces, 'robot'); caler('coutH', prive.coutHeure, 'toi');
+  // Saved before the two rhythms were counted in days between visits: a number per day
+  const vieux = perso as Record<string, number | undefined>; if (vieux.visites) caler('visiteTous', 1 / vieux.visites, 'toi'); if (vieux.pannes) caler('panneTous', 1 / vieux.pannes, 'toi');
   for (const [k, v] of Object.entries(perso)) if (k in out) caler(k as IdHyp, v, 'toi');
   const borne = (k: IdHyp, max: number) => { out[k].v = out[k].v.map(x => Math.min(max, x)) as Hyp['v']; };
   borne('part', 45); borne('heures', 24); borne('heuresJour', 24); borne('dispo', 100); borne('semaine', 7); borne('reste', 100);
@@ -157,9 +159,9 @@ export function simulerChantier(x: Type, demandes: number, V: Valeurs, c: Calcul
   faits.push(['Terrain nécessaire', `${f(Math.ceil(surface / 10) * 10)} m²`]);
   const joursSite = Math.max(1, joursPompe * 7 / V.semaine), hRobot = joursPompe * heuresJour * dispo * n;
   // Working time
-  const pannes = V.pannes * n * joursPompe, equipe = V.install + V.installPlus * (n - 1), repli = V.repli + V.installPlus * (n - 1) / 2;
-  const deplacements = 1 + 2 * Math.ceil(equipe / 16) + 2 * Math.ceil(repli / 16), passages = V.visites * joursSite + pannes * 0.5, trajetH = 2 * x.km / V.vitesse; // half of the breakdowns are dealt with during a visit
-  const heures = [{ t: 'Bureau', v: V.bureau }, { t: 'Visite et sondage', v: V.sondage + x.surface / 1000 }, { t: 'Installation', v: equipe }, { t: 'Contrôle', v: V.visites * V.visiteH * joursSite }, { t: 'Interventions', v: pannes * V.panneH }, { t: 'Stockage', v: hStock }, { t: 'Repli', v: repli }, { t: 'Route', v: (deplacements + passages) * trajetH }], heuresTotal = heures.reduce((a, y) => a + y.v, 0);
+  const pannes = n * joursPompe / V.panneTous, equipe = V.install + V.installPlus * (n - 1), repli = V.repli + V.installPlus * (n - 1) / 2;
+  const deplacements = 1 + 2 * Math.ceil(equipe / 16) + 2 * Math.ceil(repli / 16), passages = joursSite / V.visiteTous + pannes * 0.5, trajetH = 2 * x.km / V.vitesse; // half of the breakdowns are dealt with during a visit
+  const heures = [{ t: 'Bureau', v: V.bureau }, { t: 'Visite et sondage', v: V.sondage + x.surface / 1000 }, { t: 'Installation', v: equipe }, { t: 'Contrôle', v: V.visiteH * joursSite / V.visiteTous }, { t: 'Interventions', v: pannes * V.panneH }, { t: 'Stockage', v: hStock }, { t: 'Repli', v: repli }, { t: 'Route', v: (deplacements + passages) * trajetH }], heuresTotal = heures.reduce((a, y) => a + y.v, 0);
   const allers = 1 + Math.ceil(equipe / 16) + Math.ceil(repli / 16) + passages, km = allers * 2 * x.km; // two people travel in one van
   lignes.unshift({ g: 'Personnel', t: 'Heures de travail', d: `${f(heuresTotal)} h à ${f(V.coutH)} €`, v: heuresTotal * V.coutH }, { g: 'Déplacement', t: 'Fourgon', d: `${f(allers)} allers-retours, ${f(km)} km`, v: km * V.km });
   // Energy: mains sockets first, a generator for the robots left over

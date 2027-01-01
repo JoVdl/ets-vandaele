@@ -19,11 +19,15 @@ describe('prévision du robot', () => {
   it('les trois avenirs sont dans l\'ordre, le chiffre du patron remplace le nôtre', () => {
     const m = (['prudent', 'central', 'ambitieux'] as const).map(s => simulerChantier(commune, 1, valeurs(H, s), c).marge); expect(m[0]).toBeLessThan(m[1]); expect(m[1]).toBeLessThan(m[2]);
     const p = hypotheses(c, { coutH: 50 }); expect(p.coutH.v[1]).toBe(50); expect(p.coutH.s).toBe('toi'); expect(p.coutH.v[0]).toBeGreaterThan(50); expect(H.coutH.v[1]).toBe(38); expect(hypotheses(c, { part: 44 }).part.v[2]).toBe(45);
-    expect(sensibilite(commune, 1, H, k)[0].id).toBe('part'); expect(volumeMini(commune, V, k)!).toBeGreaterThan(10);
+    const lev = sensibilite(commune, 1, H, k); expect(lev.slice(0, 2).map(l => l.id)).toEqual(['visiteTous', 'panneTous']); expect(lev.slice(0, 6).map(l => l.id)).toContain('part'); expect(volumeMini(commune, V, k)!).toBeGreaterThan(10);
   });
   it('plusieurs robots : moins de jours, jamais plus que la surface ou la filtration ne permet', () => {
     expect(simulerChantier(commune, 2, V, c).joursPompe).toBeCloseTo(simulerChantier(commune, 1, V, c).joursPompe / 2); const petit = simulerChantier(TYPES[0], 5, V, c); expect(petit.n).toBe(1);
     const cam = TYPES.find(t => t.id === 'camping')!; expect(simulerChantier(cam, 3, V, c).limite).toBe('filtration'); expect(meilleurN(commune, 3, V, k).marge).toBeGreaterThanOrEqual(meilleurN(commune, 1, V, k).marge);
+  });
+  it('suivi à distance : peu d\'heures pendant le pompage, l\'ancien réglage par jour reste compris', () => {
+    const s = simulerChantier({ ...TYPES.find(t => t.id === 'peche')!, surface: 1000 }, 1, V, c), h = (t: string) => s.heures.find(y => y.t === t)!.v; expect(h('Contrôle') + h('Interventions')).toBeLessThan(3); expect(s.heuresTotal).toBeLessThan(43);
+    expect(hypotheses(c, { visites: 2 } as never).visiteTous.v[1]).toBe(0.5);
   });
   it('une année : limites respectées, le montage va plus vite à chaque robot', () => {
     for (const a of flottes(TYPES, { ...MIX, commune: 9, grand: 4 }, V, k)) { expect(a.occupation).toBeLessThanOrEqual(1); expect(a.heures).toBeLessThanOrEqual(V.tempsRobot); }
