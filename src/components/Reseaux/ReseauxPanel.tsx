@@ -16,6 +16,7 @@ import { attempt, Button, Empty, MUTED, Pill, Section } from '../ui/kit';
 import Segmented from '../ui/Segmented';
 import Calendrier from './Calendrier';
 import EssaiTikTok from './EssaiTikTok';
+import CarteQuota from './Quota';
 import TestSon from './TestSon';
 import Contenu from './Contenu';
 import Fiche, { type Ouverte } from './Fiche';
@@ -31,9 +32,9 @@ type Vue = 'programme' | 'calendrier' | 'contenu' | 'videos' | 'resultats';
 const quand = (d: string, h?: string) => `${format(new Date(`${d}T12:00`), 'EEEE d MMMM', { locale: fr })}${h ? `, ${h.replace(':', ' h ').replace(' h 00', ' h')}` : ''}`;
 
 export default function ReseauxPanel({ jour }: { jour?: string }) {
-  const posts = usePosts(), medias = useMedias(), { rythme, ecartees, passage, essai, testSon, regler } = useReglagesReseaux(), today = useToday();
+  const posts = usePosts(), medias = useMedias(), { rythme, ecartees, passage, essai, testSon, quota, regler } = useReglagesReseaux(), today = useToday();
   const [vue, setVue] = useState<Vue>(jour ? 'calendrier' : 'programme'), [ouverte, setOuverte] = useState<Ouverte | null>(null), [genre, setGenre] = useState<Genre | 'tout'>('tout'), [publies, setPublies] = useState(false);
-  const usuels = programmer({ today, rythme, nb: rythme * 8, posts: posts.items, lots: medias.lots.flatMap(propositionsDuLot), ecartees }), prevus = [...usuels, ...programmerCourtes({ today, essai, posts: posts.items, prevus: usuels, ecartees })].sort((a, b) => a.date.localeCompare(b.date));
+  const usuels = programmer({ today, rythme, nb: rythme * 10, posts: posts.items, lots: medias.lots.flatMap(propositionsDuLot), ecartees }), prevus = [...usuels, ...programmerCourtes({ today, essai, posts: posts.items, prevus: usuels, ecartees })].sort((a, b) => a.date.localeCompare(b.date));
   const enCours = posts.items.filter(p => p.statut !== 'publie'), faits = posts.items.filter(p => p.statut === 'publie').sort((a, b) => (b.date ?? b.creeLe).localeCompare(a.date ?? a.creeLe));
   const lignes: { date: string; post?: Post; prevu?: Prevu }[] = [...enCours.map(post => ({ date: post.date ?? '', post })), ...prevus.map(prevu => ({ date: prevu.date, prevu }))].sort((a, b) => a.date.localeCompare(b.date));
   const semaines = new Map<string, typeof lignes>(); for (const l of lignes) { const s = !l.date ? 'Sans date' : l.date < today ? 'Déjà passé' : `Semaine du ${format(startOfWeek(new Date(`${l.date}T12:00`), { weekStartsOn: 1 }), 'd MMMM', { locale: fr })}`; semaines.set(s, [...(semaines.get(s) ?? []), l]); }
@@ -50,8 +51,9 @@ export default function ReseauxPanel({ jour }: { jour?: string }) {
           <Segmented light value={String(rythme)} onChange={v => attempt(() => regler({ rythme: Number(v) as Rythme }))} options={[{ value: '1', label: '1 par semaine' }, { value: '2', label: '2 par semaine' }, { value: '3', label: '3 par semaine' }]} />
           <p className={`w-full text-xs ${MUTED}`}>Je prépare la vidéo, le texte, la date et l'heure. Rien ne part sans ton accord. Ce que tu valides part tout seul.</p>
         </div>
+        <CarteQuota liste={evenements(posts.items, prevus, now)} max={quota} today={today} regler={regler} />
         <EssaiTikTok essai={essai} posts={posts.items} today={today} regler={regler} />
-        <TestSon actif={!!testSon} posts={posts.items} now={now} regler={regler} />
+        <TestSon actif={testSon} posts={posts.items} now={now} regler={regler} />
         {muet && <p role="alert" className="rounded-[20px] bg-[#FF3B30]/[0.1] px-4 py-3 text-sm font-medium text-[#A80016]">Le passage automatique n'a pas eu lieu depuis plus d'un jour. Dis-le à Claude, et publie à la main en attendant.</p>}
         {[...semaines].map(([s, l]) => { const courtes = pretes(l); return (
           <Section key={s} title={s} flush action={courtes.length > 1 && <Button icon={Check} className="!px-3.5 !py-1.5" onClick={() => attempt(() => Promise.all(courtes.map(enregistrer)), `${courtes.length} vidéos TikTok validées`)}>Valider les {courtes.length} TikTok</Button>}><ul className="divide-y divide-black/[0.07]">{l.map(({ post, prevu }) => { const p = prevu?.proposition, src = post ? afficheDe(post) : p?.affiche, d = post?.date ?? prevu?.date, e = post ? etatParution(post, now) : 'a_valider', libre = !!(prevu?.proposition.video || prevu?.proposition.photos) && !tropJuste(`${prevu.date}T${prevu.heure}`, now), voir = () => setOuverte(post ? { post } : { proposition: p, date: prevu!.date, heure: prevu!.heure, son: sons[p!.id] }); return (

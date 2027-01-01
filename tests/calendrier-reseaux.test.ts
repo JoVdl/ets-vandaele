@@ -42,7 +42,7 @@ describe('essai TikTok', () => {
     const p = courtes.slice(0, 4).map(post); expect(programmer({ today: '2027-01-03', rythme: 3, nb: 24, posts: p })).toEqual(usuels);
     expect(programmerCourtes({ today: '2027-01-03', essai, posts: p, prevus: usuels })).toEqual(courtes.slice(4));
   });
-  it('ne réclame que les jours qui restent', () => { expect(semaine('2026-12-28', [], 3, '2027-01-02').manque).toBe(1); expect(semaine('2027-01-04', [], 3, '2027-01-04').manque).toBe(3); });
+  it('ne réclame que les jours qui restent', () => { expect(semaine('2026-12-28', [], 3, '2027-01-02').manque).toBe(1); expect(semaine('2026-12-28', evenements([{ id: 'd', texte: 't', plateformes: ['Facebook', 'Instagram', 'TikTok'], date: '2027-01-03', heure: '20:00', creeLe: '', statut: 'programme', auto: true }], [], new Date(2027, 0, 2, 8), []), 3, '2027-01-02').manque).toBe(0); expect(semaine('2027-01-04', [], 3, '2027-01-04').manque).toBe(3); });
   it('compte ce qui manque dans la semaine, et rien sans essai', () => {
     const t = '2027-01-04', now = new Date(2027, 0, 4, 8), sans = evenements([], [...usuels, ...courtes], now, []), avec = evenements([...usuels.slice(0, 4), ...courtes.slice(0, 4)].map(post), [], now, []);
     expect(semaine(t, sans, 3, t, essai).manque).toBe(7); expect(semaine(t, avec, 3, t, essai).manque).toBe(0); expect(semaine(t, sans, 3, t).manque).toBe(3); expect(programmerCourtes({ today: t, essai: null, posts: [], prevus: usuels })).toEqual([]);

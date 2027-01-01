@@ -36,7 +36,7 @@ export function semaine(debut: string, liste: Evenement[], rythme: number, today
   const sortis = tous.filter(e => sorti(e.etat)).length, valides = tous.filter(e => valide(e.etat)).length;
   const fait = (e: Evenement) => sorti(e.etat) || valide(e.etat), usuels = tous.filter(e => !e.tiktok && fait(e)).length;
   // Days already gone cannot be filled any more
-  const restants = CRENEAUX[rythme as Rythme].filter(c => plus(debut, c.jour) >= today).length;
+  const restants = CRENEAUX[rythme as Rythme].filter(c => plus(debut, c.jour) >= today).length - tous.filter(e => !e.tiktok && fait(e) && e.date >= today).length;
   // During the trial, a day without the usual publication needs its own TikTok
   const courtes = essai ? jours.filter(j => j.date >= today && j.date >= essai.debut && j.date <= essai.fin && !j.posts.some(e => !e.tiktok || fait(e))).length : 0;
   return { debut, jours, sortis, valides, aValider: tous.filter(e => e.etat === 'a_valider').length, manque: plus(debut, 6) < today ? 0 : Math.max(0, Math.min(rythme - usuels, restants)) + courtes };
