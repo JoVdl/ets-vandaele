@@ -105,7 +105,6 @@ export const onChantierEvent = onDocumentCreated(
 export { dashboardMails, dashboardAgenda, agendaAjouter } from './dashboard';
 export { coffre } from './coffre';
 export { connexion, agendaChantiers } from './acces';
-// Metricool function is kept in metricool.ts and re-exported once METRICOOL_TOKEN exists (deploy needs the secret).
-// export { metricoolSchedule } from './metricool';
+export { parutions } from './parutions';
 export { dossier } from './dossier';
 export { henrri } from './henrri';

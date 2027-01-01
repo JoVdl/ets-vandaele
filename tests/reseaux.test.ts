@@ -4,6 +4,8 @@ import { BIBLIOTHEQUE } from '../src/lib/reseaux/bibliotheque';
 import { CATALOGUE } from '../src/lib/reseaux/catalogue';
 import { choisirPassages } from '../src/lib/reseaux/montage-passages';
 import { creneaux, programmer, propositionsDuLot, type Lot } from '../src/lib/reseaux/programme';
+import { aFaire, heureParis, type PostValide } from '../functions/src/parutions';
+import { etatParution, tropJuste } from '../src/lib/reseaux/parution';
 import { parTheme, PUBLIES, vues } from '../src/lib/reseaux/publies';
 import { dureeMontage, texteComplet } from '../src/lib/reseaux/types';
 
@@ -61,5 +63,30 @@ describe('résultats', () => {
   it('classe les sujets et a toutes ses images', () => {
     expect(PUBLIES).toHaveLength(24); expect(Math.max(...PUBLIES.map(vues))).toBe(1940132 + 125657); expect(parTheme()[0].vues).toBeGreaterThanOrEqual(parTheme()[1].vues);
     const v = readdirSync('public/reseaux/vignettes'); for (const p of PUBLIES) expect(v).toContain(p.vignette.split('/').pop());
+  });
+});
+
+describe('parution automatique', () => {
+  const p = (x: Partial<PostValide> = {}): PostValide => ({ id: 'a', texte: 'Bonjour', plateformes: ['Facebook', 'Instagram', 'TikTok'], date: '2027-01-06', heure: '12:30', statut: 'programme', auto: true, video: '/ets-vandaele/reseaux/videos/x.mp4', ...x }), N = '2027-01-05T11:43';
+  const faire = (x: Partial<PostValide>, n = N) => aFaire([p(x)], n).actions.map(a => a.action);
+  it('ne laisse partir que ce qui est validé', () => {
+    expect(faire({})).toEqual(['programmer']); expect(faire({ auto: undefined })).toEqual([]); expect(faire({ statut: 'a_valider' })).toEqual([]); expect(faire({ statut: 'publie' })).toEqual([]); expect(faire({ retire: true })).toEqual([]);
+  });
+  it('envoie la vidéo, le texte et l\'heure de Paris', () => {
+    const i = aFaire([p()], N).actions[0].info!; expect(i).toMatchObject({ autoPublish: true, draft: false, text: 'Bonjour', media: ['https://jovdl.github.io/ets-vandaele/reseaux/videos/x.mp4'], publicationDate: { dateTime: '2027-01-06T12:30:00', timezone: 'Europe/Paris' }, facebookData: { type: 'REEL' }, instagramData: { type: 'REEL' } });
+    expect(heureParis(new Date('2027-07-01T10:00:00Z'))).toBe('2027-07-01T12:00');
+  });
+  it('attend les trois derniers jours, et jamais une heure passée', () => { expect(faire({ date: '2027-01-20' })).toEqual([]); expect(faire({ date: '2027-01-05', heure: '11:45' })).toEqual([]); expect(faire({ date: '2027-01-04' })).toEqual([]); });
+  it('suit les changements et les annulations', () => {
+    const e = aFaire([p()], N).actions[0].empreinte, relais = { etat: 'programme' as const, empreinte: e, quand: '2027-01-06T12:30', uuid: 'u', le: '' };
+    expect(faire({ relais })).toEqual([]); expect(faire({ relais, heure: '18:00' })).toEqual(['modifier']); expect(faire({ relais, statut: 'a_valider' })).toEqual(['retirer']); expect(faire({ relais, statut: 'publie' })).toEqual(['retirer']); expect(aFaire([p({ relais, retire: true, statut: 'a_valider' })], N).actions[0].info).toMatchObject({ draft: true, autoPublish: false });
+    expect(faire({ relais }, '2027-01-06T18:43')).toEqual(['verifier']); expect(faire({ relais: { ...relais, etat: 'retire' } })).toEqual(['modifier']); expect(faire({ relais: { ...relais, etat: 'erreur', essais: 3 } })).toEqual([]);
+  });
+  it('refuse une adresse étrangère et une vidéo manquante', () => { expect(aFaire([p({ video: 'https://autre.fr/x.mp4' })], N).refus).toHaveLength(1); expect(aFaire([p({ video: undefined })], N).refus).toHaveLength(1); expect(faire({ video: undefined, plateformes: ['Facebook'] })).toEqual(['programmer']); });
+  it('dit au patron où en est sa publication', () => {
+    const now = new Date(2027, 0, 5, 9, 0), b = { id: 'a', texte: 't', plateformes: [], creeLe: '', date: '2027-01-06', heure: '12:30', statut: 'programme' as const, auto: true, valideLe: '2027-01-05T08:00:00Z' };
+    expect(etatParution(b, now)).toBe('valide'); expect(etatParution({ ...b, auto: undefined }, now)).toBe('a_valider'); expect(etatParution({ ...b, date: '2027-01-04' }, now)).toBe('rate');
+    const le = '2027-01-05T09:00:00Z'; expect(etatParution({ ...b, relais: { etat: 'programme', quand: '2027-01-06T12:30', le } }, now)).toBe('programme'); expect(etatParution({ ...b, relais: { etat: 'programme', quand: '2027-01-05T08:00', le } }, now)).toBe('parti'); expect(etatParution({ ...b, relais: { etat: 'erreur', le } }, now)).toBe('erreur');
+    expect(tropJuste('2027-01-05T12:30', now)).toBe(false); expect(tropJuste('2027-01-05T12:00', now)).toBe(true); expect(tropJuste('2027-01-05T11:00', now)).toBe(true);
   });
 });

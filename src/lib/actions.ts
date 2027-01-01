@@ -62,8 +62,9 @@ export function aTraiter(s: Sources): ActionItem[] {
   for (const c of s.chiffrages) if (c.statut === 'envoye' && c.envoyeLe && ecartJours(c.relances?.at(-1) ?? c.envoyeLe, today) >= 10) {
     out.push({ id: `devis:${c.id}`, domaine: 'devis', urgence: 2, href: `#devis/${c.id}`, montant: calculer(c).totalTTC, titre: `Devis sans réponse : ${c.nom}`, detail: `Envoyé il y a ${j(ecartJours(c.envoyeLe, today))}` });
   }
-  for (const p of s.posts) if ((p.statut === 'programme' || p.statut === 'a_valider') && p.date && p.date <= today) {
-    out.push({ id: `post:${p.id}`, domaine: 'post', urgence: 2, href: '#gestion/reseaux', titre: p.statut === 'programme' ? 'Publier le post prévu' : 'Valider le post prévu', detail: p.texte.slice(0, 70) });
+  for (const p of s.posts) {
+    const auto = p.statut === 'programme' && !!p.auto, erreur = auto && p.relais?.etat === 'erreur' && (!p.valideLe || p.valideLe <= p.relais.le), rate = auto && !!p.date && p.date < today && p.relais?.etat !== 'programme', avalider = !auto && p.statut !== 'publie' && p.statut !== 'brouillon' && !!p.date && p.date <= today;
+    if (erreur || rate || avalider) out.push({ id: `post:${p.id}`, domaine: 'post', urgence: 2, href: '#gestion/reseaux', titre: erreur ? 'Publication refusée par Metricool' : rate ? 'Publication qui n\'est pas partie' : 'Publication à valider', detail: (erreur && p.relais?.message) || p.titre || p.texte.slice(0, 70) });
   }
   return out.sort((a, b) => a.urgence - b.urgence || (b.montant ?? 0) - (a.montant ?? 0));
 }

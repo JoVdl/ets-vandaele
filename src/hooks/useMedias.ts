@@ -15,7 +15,7 @@ export function useMedias() {
   return { lots, ajouter, modifier, supprimer };
 }
 
-export interface Reglages { rythme: Rythme; ecartees: string[] }
+export interface Reglages { rythme: Rythme; ecartees: string[]; passage?: string }
 const DEFAUT: Reglages = { rythme: 2, ecartees: [] };
 export function useReglagesReseaux() {
   const [r, setR] = useState<Reglages>(DEFAUT);

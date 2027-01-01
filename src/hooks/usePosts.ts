@@ -24,15 +24,19 @@ export interface Post {
   montage?: Montage;    // kept when the patron changed it, or for his own content
   video?: string;       // MP4 address
   affiche?: string;
+  auto?: boolean;       // approved for automatic publication
+  valideLe?: string;    // ISO, last approval
+  retire?: boolean;     // removed by the patron while Metricool still holds it
+  relais?: { etat: 'programme' | 'retire' | 'erreur' | 'publie'; quand?: string; message?: string; le: string }; // written by the server
 }
 
 // Firestore refuses undefined, also inside the shots of a montage
 const propre = <T extends object>(o: T): T => JSON.parse(JSON.stringify(o));
-// Social posts prepared by hand. Nothing is published automatically: the statut is changed by the patron.
+// Social posts. Only those the patron approves (auto + statut "programme") are published on their own.
 export function usePosts() {
   const [items, setItems] = useState<Post[]>([]);
   useEffect(() => onSnapshot(collection(db, COL), snap => {
-    setItems(snap.docs.map(d => ({ id: d.id, ...(d.data() as Omit<Post, 'id'>) })));
+    setItems(snap.docs.map(d => ({ id: d.id, ...(d.data() as Omit<Post, 'id'>) })).filter(p => !p.retire));
   }, () => { /* offline — keep last known */ }), []);
 
   const add = useCallback(async (p: Omit<Post, 'id'>) => {
