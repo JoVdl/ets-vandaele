@@ -5,7 +5,7 @@ import 'react-resizable/css/styles.css';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
-import { Search, SlidersHorizontal } from 'lucide-react';
+import { Search, LayoutGrid, SlidersHorizontal } from 'lucide-react';
 import { db } from '../../lib/firebase';
 import { useChantiers } from '../../hooks/useChantiers';
 import { useLiveSessions } from '../../hooks/useLiveSessions';
@@ -24,7 +24,7 @@ import { getEffectiveEtat } from '../../lib/etat';
 import { chantiersAFacturer, lignesFactures, plusJours } from '../../lib/factures';
 import KeyForm from '../ui/KeyForm';
 import Segmented from '../ui/Segmented';
-import { attempt, Badge, toastError } from '../ui/kit';
+import { attempt, Badge, toast, toastError } from '../ui/kit';
 import { clampDropped, COLS, compactUp, GAP, PHONE_LAYOUT, TABLET_LAYOUT, useEcran, useDefilement, useLayout, useRowHeight, type LayoutMode } from './grille';
 import Recherche from './Recherche';
 import { APPS } from './tools';
@@ -43,6 +43,7 @@ import Reseaux from './widgets/Reseaux';
 import Robot from './widgets/Robot';
 import Devis from './widgets/Devis';
 import AlertePepite from './AlertePepite';
+import Dispositions from './Dispositions';
 
 const GridLayout = WidthProvider(RGL);
 
@@ -152,7 +153,8 @@ export default function Dashboard() {
   const [editing, setEditing] = useState(false);
   const [ouvert, ouvrir] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const { layout, save: saveLayout, reset: resetLayout, mode: layoutMode, setMode: setLayoutMode } = useLayout();
+  const { layout, save: saveLayout, reset: resetLayout, mode: layoutMode, setMode: setLayoutMode, avant, choisir } = useLayout();
+  const [modeles, setModeles] = useState(false);
   const [recherche, setRecherche] = useState(false);
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setRecherche(true); } };
@@ -181,6 +183,7 @@ export default function Dashboard() {
           <div className="flex items-center gap-2">
             <Segmented<LayoutMode> light value={layoutMode} onChange={setLayoutMode} options={[{ value: 'pousser', label: 'Pousser les autres' }, { value: 'libre', label: 'Libre' }]} />
             {layoutMode === 'libre' && <button onClick={() => saveLayout(compactUp(layout))} title="Remonter les widgets vers le haut, sans chevauchement" className="px-3 py-1.5 rounded-full bg-white/60 text-xs font-medium">Ranger</button>}
+            <button onClick={() => setModeles(true)} className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0A6CFF] text-white text-xs font-semibold"><LayoutGrid size={13} />Dispositions types</button>
             <button onClick={resetLayout} className="px-3 py-1.5 rounded-full bg-white/60 text-xs font-medium">Disposition d'origine</button>
           </div>
         )}
@@ -221,6 +224,7 @@ export default function Dashboard() {
       <nav aria-label="Outils" className="ui-dock absolute left-1/2 -translate-x-1/2 bottom-[max(14px,env(safe-area-inset-bottom))] flex gap-4 px-4 pt-2.5 pb-2 rounded-[26px]">
         {(narrow ? APPS.slice(0, 4) : APPS).map(a => <AppIcon key={a.href} a={a} />)}
       </nav>
+      {modeles && <Dispositions layout={layout} avant={avant} onClose={() => setModeles(false)} onChoisir={(l, nom) => { choisir(l); setModeles(false); setEditing(false); scroller.current?.scrollTo({ top: 0 }); toast(`Disposition : ${nom}`); }} />}
       {recherche && <Recherche chantiers={chantiers} clients={clients} materiel={materiel} chiffrages={chiffrages} mails={feeds.mails ?? []} notes={notes.items} points={veille.points} onWidget={ouvrir} today={today} onClose={() => setRecherche(false)} />}
     </div>
   );

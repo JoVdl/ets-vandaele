@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Layout } from 'react-grid-layout';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
+import { DISPOSITIONS, memeDisposition } from './modeles';
 
 // Grid: 24 fine columns, rows of 18 px. Widgets can be placed anywhere, overlap, or push each other.
 export const COLS = 24;
@@ -139,10 +140,11 @@ export function useDefilement(ref: React.RefObject<HTMLDivElement | null>) {
 // Saved arrangement (Firestore config/dashboard), filled with defaults for any new widget
 export function useLayout() {
   const [layout, setLayout] = useState<Layout[]>(DEFAULT_LAYOUT);
-  const [mode, setModeState] = useState<LayoutMode>('pousser');
+  const [mode, setModeState] = useState<LayoutMode>('pousser'), [avant, setAvant] = useState<Layout[] | null>(null);
   useEffect(() => onSnapshot(doc(db, 'config', 'dashboard'), snap => {
     const data = snap.data();
     if (data?.mode === 'pousser' || data?.mode === 'libre') setModeState(data.mode);
+    setAvant(data?.layoutVersion === LAYOUT_VERSION && Array.isArray(data?.avant) ? data.avant as Layout[] : null);
     const saved = data?.layout as Layout[] | undefined;
     if (!saved?.length || data?.layoutVersion !== LAYOUT_VERSION) return;
     const byId = new Map(saved.map(l => [l.i, l]));
@@ -158,6 +160,14 @@ export function useLayout() {
     setModeState(m);
     setDoc(doc(db, 'config', 'dashboard'), { mode: m }, { merge: true }).catch(() => undefined);
   }, []);
+  // A ready-made arrangement replaces his own, which is kept aside so that he can come back to it
+  const choisir = useCallback((next: Layout[]) => {
+    if (![DEFAULT_LAYOUT, ...DISPOSITIONS.map(d => d.layout)].some(d => memeDisposition(layout, d))) {
+      const mien = layout.map(({ i, x, y, w, h }) => ({ i, x, y, w, h }));
+      setAvant(mien); setDoc(doc(db, 'config', 'dashboard'), { avant: mien }, { merge: true }).catch(() => undefined);
+    }
+    save(DEFAULT_LAYOUT.map(d => ({ ...d, ...next.find(l => l.i === d.i) })));
+  }, [layout, save]);
   const reset = useCallback(() => save(DEFAULT_LAYOUT), [save]);
-  return { layout, save, reset, mode, setMode };
+  return { layout, save, reset, mode, setMode, avant, choisir };
 }
