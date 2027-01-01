@@ -33,6 +33,7 @@ export default function PostesEditor({ c, set }: { c: Chiffrage; set: (p: Partia
                 {!o && <p className={`text-xs ${MUTED}`}>{[p.jours > 0 && `${num(p.jours, 1)} j`, cout > 0 && `coût ${eur(cout)}`, sans > 0 && `${sans} prix à compléter`].filter(Boolean).join(' · ')}</p>}
                 {o && (
                   <div className="mt-2 rounded-2xl bg-black/[0.04] p-3">
+                    <label className="block mb-3"><span className="text-xs font-semibold">Détail, montré au client</span><textarea rows={2} className={`${FIELD} mt-1`} value={p.description ?? ''} onChange={e => maj(p.id, { description: e.target.value })} /></label>
                     {p.calcul && <p className={`text-xs ${MUTED} mb-2`}>{p.calcul}</p>}
                     <p className="text-xs font-semibold mb-1.5">Sous-détail, pour toi</p>
                     <ul className="space-y-1.5">{p.details.map(l => (

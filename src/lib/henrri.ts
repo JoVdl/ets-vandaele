@@ -26,7 +26,7 @@ export function decouperAdresse(a?: string): { adresse?: string; cp?: string; vi
 export function pourHenrri(c: Chiffrage, r = calculer(c), fiche?: FicheClient): EnvoiHenrri {
   const l: LigneHenrri[] = [], tva = c.tvaPct;
   c.lignes.filter(x => x.montantHT).forEach(x => l.push({ description: x.libelle || 'Frais', unite: 'forfait', quantite: 1, pu: x.montantHT, tva }));
-  if (c.postes) { const g = [...new Set(c.postes.map(p => p.groupe))]; for (const n of g) { if (g.length > 1) l.push({ texte: n }); c.postes.filter(p => p.groupe === n && p.quantite && p.puHT).forEach(p => l.push({ description: p.libelle, unite: p.unite, quantite: p.quantite, pu: p.puHT, tva })); } }
+  if (c.postes) { const g = [...new Set(c.postes.map(p => p.groupe))]; for (const n of g) { if (g.length > 1) l.push({ texte: n }); c.postes.filter(p => p.groupe === n && p.quantite && p.puHT).forEach(p => l.push({ description: p.description ? `${p.libelle}\n${p.description}` : p.libelle, unite: p.unite, quantite: p.quantite, pu: p.puHT, tva })); } }
   else if (r.prestationHT) l.push({ description: c.nom || 'Travaux', unite: 'jour', quantite: r.jours, pu: c.prixJourHT ?? 0, tva });
   l.push({ texte: c.facturation === 'prorata' ? `Facturation au prorata des heures effectives, sur la base de ${c.heuresVendues} h par journée (${r.heures} heures prévues).` : 'Prix forfaitaire et définitif pour les travaux décrits, indépendant du nombre d\'heures.' });
   return { titre: c.nom || 'Devis', sousTitre: c.adresse ? `Chantier : ${c.adresse}` : undefined, client: { nom: c.client?.trim() ?? '', particulier: c.profil === 'particulier', email: c.email ?? fiche?.email, tel: c.tel ?? fiche?.tel, ...decouperAdresse(fiche?.adresse ?? c.facturationA) }, lignes: l };

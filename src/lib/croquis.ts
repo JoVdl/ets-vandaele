@@ -1,7 +1,7 @@
 // Drawings made from the outline and the figures of the estimate: plan on the aerial view, cross-section, turning 3D view.
 // Everything is an SVG text, so the same drawing goes on the screen and on the printed quote.
 import type { Croquis } from './chiffrageAuto';
-import { areaM2 } from './geo';
+import { nomBerge, totalBerges, totalVase, zonesDe } from './zones';
 import type { Pt } from './outilSite';
 
 const nb = (n: number, dp = 0) => n.toLocaleString('fr-FR', { maximumFractionDigits: dp }).replace(/\u202f/g, ' '), f = (n: number) => n.toFixed(1);
@@ -9,18 +9,45 @@ const T = (x: number, y: number, t: string, o: { s?: number; c?: string; a?: 'st
 const svg = (w: number, h: number, titre: string, corps: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="${titre}" style="display:block;border-radius:14px">${corps}</svg>`;
 
 // ── Plan ──
-const COUL = { etang: ['#FFD400', 'Plan d\'eau'], travail: ['#00E5FF', 'Zone de travail'], depot: ['#FF7A1A', 'Dépôt'] } as const;
+export const COUL = { etang: ['#FFD400', 'Plan d\'eau'], travail: ['#00E5FF', 'Zone de travail'], depot: ['#FF7A1A', 'Dépôt'], berge: ['#FF3B30', 'Berge à protéger'], fosse: ['#FF2D95', 'Linéaire à curer'] } as const;
+// Numbered label: code in a coloured disc, name and measure. Moved apart from the others, with a line back to its place.
+interface Etiquette { x: number; y: number; px: number; py: number; l: number; cl: string; code: string; a: string; b: string }
+function etiquettes(z: { px: number; py: number; cl: string; code: string; a: string; b: string; loin?: [number, number] }[], w: number, h: number, pris: { x: number; y: number; l: number; h: number }[] = []): string {
+  const H = 42, poses: Etiquette[] = [];
+  for (const e of z) {
+    const l = Math.max(e.a.length * 7.6, e.b.length * 8.4) + 54; let best: Etiquette | undefined, cout = 1e9; const u = e.loin ? Math.hypot(e.px - e.loin[0], e.py - e.loin[1]) || 1 : 1, bx = e.px + (e.loin ? ((e.px - e.loin[0]) / u) * (l / 2 + 12) : 0), by = e.py + (e.loin ? ((e.py - e.loin[1]) / u) * 38 : 0); // the label of a bank goes outside the pond, so that the line stays visible
+    for (let r = 0; r <= 9; r++) for (let k = 0; k < (r ? 12 : 1); k++) {
+      const X = Math.min(w - l / 2 - 8, Math.max(l / 2 + 8, bx + Math.cos((k * Math.PI) / 6) * r * 34)), Y = Math.min(h - H / 2 - 8, Math.max(H / 2 + 8, by + Math.sin((k * Math.PI) / 6) * r * 26)), d = Math.hypot(X - bx, Y - by);
+      const gene = (ox: number, oy: number, ol: number, oh: number) => Math.abs(X - ox) < (l + ol) / 2 + 6 && Math.abs(Y - oy) < (H + oh) / 2 + 5;
+      if (d < cout && !poses.some(o => gene(o.x, o.y, o.l, H)) && !pris.some(o => gene(o.x, o.y, o.l, o.h))) { cout = d; best = { ...e, x: X, y: Y, l }; }
+    }
+    poses.push(best ?? { ...e, x: e.px, y: e.py, l });
+  }
+  return poses.map(e => (Math.hypot(e.x - e.px, e.y - e.py) > 26 ? `<path d="M${f(e.px)} ${f(e.py)}L${f(e.x)} ${f(e.y)}" stroke="#fff" stroke-width="2.5"/><circle cx="${f(e.px)}" cy="${f(e.py)}" r="5" fill="${e.cl}" stroke="#fff" stroke-width="2"/>` : '')).join('')
+    + poses.map(e => { const x = e.x - e.l / 2, y = e.y - H / 2; return `<rect x="${f(x)}" y="${f(y)}" width="${f(e.l)}" height="${H}" rx="12" fill="#fff" fill-opacity=".95" stroke="rgba(0,0,0,.18)"/><circle cx="${f(x + 22)}" cy="${f(e.y)}" r="14.500" fill="${e.cl}"/>${T(x + 22, e.y + 4.5, e.code, { s: 12.5, c: ['#FF3B30', '#FF2D95'].includes(e.cl) ? '#fff' : '#1C1C1E' })}${T(x + 42, e.y - 3, e.a, { a: 'start', s: 13 })}${T(x + 42, e.y + 14, e.b, { a: 'start', s: 14, b: true, c: '#0A4B6E' })}`; }).join('');
+}
+const milieu = (q: readonly (readonly [number, number])[]): [number, number] => { const L = q.slice(1).map((p, i) => Math.hypot(p[0] - q[i][0], p[1] - q[i][1])), moitie = L.reduce((a, x) => a + x, 0) / 2; let s = 0; for (let i = 0; i < L.length; i++) { if (s + L[i] >= moitie && L[i] > 0) { const t = (moitie - s) / L[i]; return [q[i][0] + (q[i + 1][0] - q[i][0]) * t, q[i][1] + (q[i + 1][1] - q[i][1]) * t]; } s += L[i]; } return [q[0][0], q[0][1]]; };
 export function planSvg(c: Croquis, w = 900, h = 560, fond = true): string | null {
-  const pts = c.formes.flatMap(x => x.p); if (pts.length < 3) return null; if (c.entree) pts.push(c.entree);
+  const zs = zonesDe(c), formes = zs.map(z => c.formes[z.i]), pts = formes.flatMap(x => x.p); if (pts.length < 2) return null; if (c.entree) pts.push(c.entree);
   const X = (p: Pt, z: number) => ((p.lng + 180) / 360) * 256 * 2 ** z, Y = (p: Pt, z: number) => { const s = Math.sin((p.lat * Math.PI) / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 * 2 ** z; };
   const x0 = Math.min(...pts.map(p => X(p, 0))), x1 = Math.max(...pts.map(p => X(p, 0))), y0 = Math.min(...pts.map(p => Y(p, 0))), y1 = Math.max(...pts.map(p => Y(p, 0))), zf = Math.min(20, Math.log2(Math.min((w * 0.72) / Math.max(1e-9, x1 - x0), (h * 0.72) / Math.max(1e-9, y1 - y0)))), zt = Math.max(1, Math.min(19, Math.ceil(zf))), k = 2 ** zf, ox = ((x0 + x1) / 2) * k - w / 2, oy = ((y0 + y1) / 2) * k - h / 2;
   const P = (p: Pt) => [X(p, 0) * k - ox, Y(p, 0) * k - oy] as const, t = 256 * 2 ** (zf - zt); let s = `<rect width="${w}" height="${h}" fill="#5E7A5A"/>`;
   if (fond) for (let i = Math.floor(ox / t); i * t < ox + w; i++) for (let j = Math.floor(oy / t); j * t < oy + h; j++) s += `<image href="https://data.geopf.fr/wmts?SERVICE=WMTS&amp;VERSION=1.0.0&amp;REQUEST=GetTile&amp;LAYER=ORTHOIMAGERY.ORTHOPHOTOS&amp;STYLE=normal&amp;FORMAT=image/jpeg&amp;TILEMATRIXSET=PM&amp;TILEMATRIX=${zt}&amp;TILEROW=${j}&amp;TILECOL=${i}" x="${f(i * t - ox)}" y="${f(j * t - oy)}" width="${f(t + 0.5)}" height="${f(t + 0.5)}" preserveAspectRatio="none"/>`;
-  for (const x of c.formes) { const q = x.p.map(P), [cl] = COUL[x.t], cx = q.reduce((a, v) => a + v[0], 0) / q.length, cy = q.reduce((a, v) => a + v[1], 0) / q.length, a = areaM2(x.p); s += `<polygon points="${q.map(v => `${f(v[0])},${f(v[1])}`).join(' ')}" fill="${cl}" fill-opacity=".2" stroke="${cl}" stroke-width="3" stroke-linejoin="round"/>` + T(cx, cy - 3, x.t === 'depot' ? 'Dépôt' : x.t === 'travail' ? 'Travaux' : 'Étang', { s: 15, c: '#fff', halo: 'rgba(0,0,0,.65)' }) + T(cx, cy + 15, a >= 10000 ? `${nb(a / 10000, 2)} ha` : `${nb(Math.round(a))} m²`, { s: 15, c: '#fff', halo: 'rgba(0,0,0,.65)' }); }
-  if (c.entree) { const [x, y] = P(c.entree); s += `<circle cx="${f(x)}" cy="${f(y)}" r="8" fill="#fff" stroke="#E0231C" stroke-width="4"/>` + T(x, y - 14, 'Accès', { c: '#fff', halo: 'rgba(0,0,0,.65)' }); }
+  const lignes: string[] = [], noms: Parameters<typeof etiquettes>[0] = [], centre = (q: readonly (readonly [number, number])[]): [number, number] => [q.reduce((a, v) => a + v[0], 0) / q.length, q.reduce((a, v) => a + v[1], 0) / q.length], eaux = formes.filter(x => x.t === 'etang').map(x => centre(x.p.map(P)));
+  const pres = (x: number, y: number) => eaux.reduce<[number, number] | undefined>((m, e) => (!m || Math.hypot(e[0] - x, e[1] - y) < Math.hypot(m[0] - x, m[1] - y) ? e : m), undefined);
+  formes.forEach((x, i) => {
+    const q = x.p.map(P), cl = COUL[x.t][0], z = zs[i], d = q.map(v => `${f(v[0])},${f(v[1])}`).join(' '); let px: number, py: number;
+    if (x.t === 'berge' || x.t === 'fosse') { [px, py] = milieu(q); lignes.push(`<polyline points="${d}" fill="none" stroke="#fff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round" stroke-opacity=".9"/><polyline points="${d}" fill="none" stroke="${cl}" stroke-width="5.500" stroke-linejoin="round" stroke-linecap="round"/>${[q[0], q[q.length - 1]].map(e => `<circle cx="${f(e[0])}" cy="${f(e[1])}" r="6" fill="#fff" stroke="${cl}" stroke-width="3.500"/>`).join('')}`); }
+    else { px = q.reduce((a, v) => a + v[0], 0) / q.length; py = q.reduce((a, v) => a + v[1], 0) / q.length; s += `<polygon points="${d}" fill="${cl}" fill-opacity=".22" stroke="${cl}" stroke-width="3" stroke-linejoin="round"/>`; }
+    noms.push({ px, py, cl, code: z.code, loin: x.t === 'berge' ? pres(px, py) ?? centre(q) : undefined, a: z.court, b: z.mesure + (z.vaseCm ? `, ${nb(z.vaseCm)} cm` : '') });
+  });
+  s += lignes.join('');
+  if (c.entree) { const [x, y] = P(c.entree); s += `<circle cx="${f(x)}" cy="${f(y)}" r="8" fill="#fff" stroke="#1C1C1E" stroke-width="4"/>` + T(x, y - 14, 'Accès', { c: '#fff', halo: 'rgba(0,0,0,.65)' }); }
+  const l = [...new Set(formes.map(x => x.t))].map(x => COUL[x]);
+  s += etiquettes(noms, w, h, [{ x: 100, y: 14 + (l.length * 22 + 12) / 2, l: 190, h: l.length * 22 + 20 }, { x: 90, y: h - 28, l: 190, h: 44 }, { x: w - 34, y: 38, l: 50, h: 50 }]);
   const lat = pts[0].lat, mpp = (156543.03392 * Math.cos((lat * Math.PI) / 180)) / k, cible = [5, 10, 20, 50, 100, 200, 500, 1000, 2000].find(m => m / mpp > 70) ?? 5000, L = cible / mpp;
-  s += `<rect x="14" y="${h - 46}" width="${f(L + 24)}" height="34" rx="9" fill="rgba(255,255,255,.88)"/><path d="M26 ${h - 28}v6h${f(L)}v-6" fill="none" stroke="#1C1C1E" stroke-width="2"/>${T(26 + L / 2, h - 30, `${nb(cible)} m`, { s: 12 })}<g transform="translate(${w - 34},38)"><circle r="21" fill="rgba(255,255,255,.88)"/><path d="M0-15 6 8 0 3-6 8Z" fill="#1C1C1E"/>${T(0, 19, 'N', { s: 10 })}</g>`;
-  const l = [...new Set(c.formes.map(x => x.t))].map(x => COUL[x]); s += `<g transform="translate(14,14)"><rect width="150" height="${l.length * 22 + 12}" rx="10" fill="rgba(255,255,255,.88)"/>${l.map(([cl, n], i) => `<rect x="12" y="${i * 22 + 12}" width="16" height="10" rx="2" fill="${cl}"/>${T(36, i * 22 + 21.5, n, { s: 12, a: 'start' })}`).join('')}</g>`;
+  s += `<rect x="14" y="${h - 46}" width="${f(L + 24)}" height="34" rx="9" fill="rgba(255,255,255,.9)"/><path d="M26 ${h - 28}v6h${f(L)}v-6" fill="none" stroke="#1C1C1E" stroke-width="2"/>${T(26 + L / 2, h - 30, `${nb(cible)} m`, { s: 12 })}<g transform="translate(${w - 34},38)"><circle r="21" fill="rgba(255,255,255,.9)"/><path d="M0-15 6 8 0 3-6 8Z" fill="#1C1C1E"/>${T(0, 19, 'N', { s: 10 })}</g>${T(w - 12, h - 12, 'Photo aérienne : IGN', { a: 'end', s: 11, c: '#fff', halo: 'rgba(0,0,0,.6)' })}`;
+  s += `<g transform="translate(14,14)"><rect width="170" height="${l.length * 22 + 12}" rx="10" fill="rgba(255,255,255,.9)"/>${l.map(([cl, n], i) => `<rect x="12" y="${i * 22 + 12}" width="16" height="10" rx="2" fill="${cl}"/>${T(36, i * 22 + 21.5, n, { s: 12, a: 'start' })}`).join('')}</g>`;
   return svg(w, h, 'Plan du chantier', s);
 }
 
@@ -52,25 +79,36 @@ export function coupeSvg(c: Croquis): string | null {
   if (c.vegetaux) return svg(w, h, 'Avant et après les travaux', base + plantes(c.vegetaux, 40, 380, 'Avant', false) + plantes(c.vegetaux, 480, 380, 'Après', true) + T(450, 308, 'Dessin de principe', { s: 12, b: false, c: '#47544E' })); return null;
 }
 
-// ── 3D ── Ponds cut out as blocks (mud under water), storage as a mound. Heights are exaggerated to stay readable.
-export const peut3d = (c: Croquis) => c.formes.some(x => x.t !== 'travail') || c.formes.length > 0;
+// ── 3D ── Ponds cut out as blocks (mud under water), storage as a mound, banks as a wall. Heights are exaggerated to stay readable.
+type M = [number, number];
+const MUR: Record<string, [string, string, string]> = { enrochement: ['#A9B0B2', '#868F93', '#5F686B'], palplanche: ['#D0A56C', '#B98A52', '#7A5630'], gabion: ['#B4BABC', '#8E979A', '#3C474A'], vegetal: ['#9DBB62', '#7C9A48', '#5C7A34'], retalutage: ['#9CC07E', '#7FA862', '#5F8A46'], conseil: ['#FF8A80', '#FF3B30', '#B3261E'] };
 export function vue3dSvg(c: Croquis, angle = 30, apres = false, w = 900, h = 520): string | null {
-  const fs = c.formes.filter(x => x.p.length > 2); if (!fs.length) return null;
-  const la = fs[0].p[0].lat, lo = fs[0].p[0].lng, K = 111320, loc = fs.map(x => ({ ...x, m: x.p.map(p => [(p.lng - lo) * K * Math.cos((la * Math.PI) / 180), (p.lat - la) * K] as [number, number]) })), etangs = loc.filter(x => x.t !== 'depot');
+  const zs = zonesDe(c), ferme = (p: Pt[]) => p.length > 3 && Math.hypot(p[0].lat - p[p.length - 1].lat, p[0].lng - p[p.length - 1].lng) < 3e-5;
+  const fs = zs.map(z => ({ ...c.formes[z.i], z })), plans = fs.filter(x => x.t !== 'berge' && x.t !== 'fosse' && x.p.length > 2), murs = fs.filter(x => x.t === 'berge' && x.p.length > 1);
+  if (!plans.some(x => x.t !== 'depot')) murs.filter(x => ferme(x.p)).forEach(x => plans.push({ ...x, t: 'etang', p: x.p.slice(0, -1), z: { ...x.z, code: '' } })); // the line goes all the way round: it is the outline of the pond
+  if (!plans.length) return null;
+  const la = plans[0].p[0].lat, lo = plans[0].p[0].lng, K = 111320, enM = (p: Pt): M => [(p.lng - lo) * K * Math.cos((la * Math.PI) / 180), (p.lat - la) * K], loc = plans.map(x => ({ ...x, m: x.p.map(enM) })), etangs = loc.filter(x => x.t !== 'depot');
   // A storage field far away would shrink the pond to a dot: left out of the 3D, still on the plan
   const env = (l: typeof loc) => { const X = l.flatMap(x => x.m.map(p => p[0])), Y = l.flatMap(x => x.m.map(p => p[1])); return Math.max(Math.max(...X) - Math.min(...X), Math.max(...Y) - Math.min(...Y), 1); }, base = etangs.length ? env(etangs) : env(loc), gardes = etangs.length && env(loc) > base * 3 ? etangs : loc;
-  const T0 = env(gardes), tout = gardes.flatMap(x => x.m), cx = (Math.min(...tout.map(p => p[0])) + Math.max(...tout.map(p => p[0]))) / 2, cy = (Math.min(...tout.map(p => p[1])) + Math.max(...tout.map(p => p[1]))) / 2, a = (angle * Math.PI) / 180, inc = 0.56, S = Math.min(w * 0.62, (h - 150) / 0.79) / T0, vase = c.vaseCm ? Math.min(120, 26 + c.vaseCm * 0.55) : 0, eau = c.vaseCm ? 34 : 26;
-  const R = (p: [number, number]) => { const x = p[0] - cx, y = p[1] - cy; return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)]; }, Q = (p: [number, number], z: number) => { const [x, y] = R(p); return `${f(w / 2 + x * S)},${f(h * 0.46 - y * S * inc - z)}`; };
-  const bloc = (m: [number, number][], z0: number, z1: number, haut: string, cote: [string, string], op = 1) => { const murs = m.map((p, i) => { const q = m[(i + 1) % m.length], A = R(p), B = R(q); return { d: (A[1] + B[1]) / 2, o: Math.abs(Math.atan2(B[1] - A[1], B[0] - A[0])), s: `${Q(p, z0)} ${Q(q, z0)} ${Q(q, z1)} ${Q(p, z1)}` }; }).sort((x, y) => y.d - x.d); return murs.map(x => `<polygon points="${x.s}" fill="${x.o > 0.8 && x.o < 2.35 ? cote[1] : cote[0]}" stroke="${x.o > 0.8 && x.o < 2.35 ? cote[1] : cote[0]}" stroke-width=".7" fill-opacity="${op}"/>`).join('') + `<polygon points="${m.map(p => Q(p, z1)).join(' ')}" fill="${haut}" fill-opacity="${op}" stroke="rgba(255,255,255,.7)" stroke-width="1.5"/>`; };
-  let s = `<defs><linearGradient id="g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EAF4FA"/><stop offset="1" stop-color="#DDE8DC"/></linearGradient></defs><rect width="${w}" height="${h}" fill="url(#g3)"/>`;
+  const a = (angle * Math.PI) / 180, inc = 0.56, eau = c.vaseCm ? 34 : 26, hauteur = (cm?: number) => (cm ? Math.min(84, 18 + cm * 0.38) : 0), fondMax = Math.max(...gardes.map(x => hauteur(x.z.vaseCm)), 0) + eau + 9;
+  const R0 = (p: M): M => [p[0] * Math.cos(a) - p[1] * Math.sin(a), p[0] * Math.sin(a) + p[1] * Math.cos(a)], tous = gardes.flatMap(x => x.m.map(R0)), bx = [Math.min(...tous.map(p => p[0])), Math.max(...tous.map(p => p[0]))], by = [Math.min(...tous.map(p => p[1])), Math.max(...tous.map(p => p[1]))];
+  const S = Math.min((w * 0.8) / Math.max(1, bx[1] - bx[0]), (h - 130 - fondMax) / Math.max(1, (by[1] - by[0]) * inc)), R = (p: M): M => { const [x, y] = R0(p); return [x - (bx[0] + bx[1]) / 2, y - (by[0] + by[1]) / 2]; }, y0 = 72 + ((by[1] - by[0]) * inc * S) / 2 + (h - 130 - fondMax - (by[1] - by[0]) * inc * S) / 2;
+  const XY = (p: M, z: number): M => { const [x, y] = R(p); return [w / 2 + x * S, y0 - y * S * inc - z]; }, Q = (p: M, z: number) => XY(p, z).map(f).join(',');
+  const bloc = (m: M[], z0: number, z1: number, haut: string, cote: [string, string], op = 1) => { const murs = m.map((p, i) => { const q = m[(i + 1) % m.length], A = R(p), B = R(q); return { d: (A[1] + B[1]) / 2, o: Math.abs(Math.atan2(B[1] - A[1], B[0] - A[0])), s: `${Q(p, z0)} ${Q(q, z0)} ${Q(q, z1)} ${Q(p, z1)}` }; }).sort((x, y) => y.d - x.d); return murs.map(x => `<polygon points="${x.s}" fill="${x.o > 0.8 && x.o < 2.35 ? cote[1] : cote[0]}" stroke="${x.o > 0.8 && x.o < 2.35 ? cote[1] : cote[0]}" stroke-width=".7" fill-opacity="${op}"/>`).join('') + `<polygon points="${m.map(p => Q(p, z1)).join(' ')}" fill="${haut}" fill-opacity="${op}" stroke="rgba(255,255,255,.7)" stroke-width="1.5"/>`; };
+  let s = `<defs><linearGradient id="g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EAF4FA"/><stop offset="1" stop-color="#DDE8DC"/></linearGradient></defs><rect width="${w}" height="${h}" fill="url(#g3)"/>`; const noms: Parameters<typeof etiquettes>[0] = [];
   [...gardes].sort((x, y) => Math.max(...y.m.map(p => R(p)[1])) - Math.max(...x.m.map(p => R(p)[1]))).forEach(x => {
-    const mx = x.m.reduce((q, p) => q + p[0], 0) / x.m.length, my = x.m.reduce((q, p) => q + p[1], 0) / x.m.length, [tx, ty] = Q([mx, my], x.t === 'depot' ? 34 : 4).split(',').map(Number);
-    if (x.t === 'depot') { const plein = apres || !c.vaseCm; s += bloc(x.m, -8, 0, '#CDB48C', ['#B08B5C', '#96754B']) + (plein ? bloc(x.m.map(p => [mx + (p[0] - mx) * 0.86, my + (p[1] - my) * 0.86]), 0, 26, '#7E5A3B', ['#6B4A2F', '#5A3D26']) : '') + T(tx, ty, plein ? 'Vase stockée' : 'Zone de dépôt', { s: 14, c: '#fff', halo: 'rgba(0,0,0,.55)' }); return; }
-    if (c.vaseCm) { const v = apres ? 5 : vase, prof = vase + eau; s += bloc(x.m, -prof - 9, -prof, '#C7A06D', ['#B58A5A', '#9C754A']) + bloc(x.m, -prof, -prof + v, '#7A5636', ['#6B4A2F', '#573A24']) + bloc(x.m, -prof + v, 0, '#7FC4E8', ['#5FB0DB', '#4A9CCB'], 0.72); }
-    else if (x.t === 'travail') s += bloc(x.m, -12, 0, '#C9B98F', ['#B08B5C', '#96754B']) + (apres ? bloc(x.m, 0, 3, '#B9C98A', ['#A0B070', '#8DA05E']) : bloc(x.m, 0, c.vegetaux === 'forestier' ? 58 : 34, c.vegetaux === 'forestier' ? '#4F8A45' : '#9AA94C', ['#7F9440', '#6A7D33'], 0.9));
-    else s += bloc(x.m, -40, -32, '#C7A06D', ['#B58A5A', '#9C754A']) + bloc(x.m, -32, 0, '#7FC4E8', ['#5FB0DB', '#4A9CCB'], 0.8);
-    s += T(tx, ty, `${nb(Math.round(areaM2(x.p)))} m²`, { s: 15, c: '#fff', halo: 'rgba(0,0,0,.55)' });
+    const mx = x.m.reduce((q, p) => q + p[0], 0) / x.m.length, my = x.m.reduce((q, p) => q + p[1], 0) / x.m.length, [tx, ty] = XY([mx, my], x.t === 'depot' ? 34 : 4), nom = (b: string) => { if (x.z.code) noms.push({ px: tx, py: ty, cl: COUL[x.t][0], code: x.z.code, a: x.z.court, b }); };
+    if (x.t === 'depot') { const plein = apres || !c.vaseCm; s += bloc(x.m, -8, 0, '#CDB48C', ['#B08B5C', '#96754B']) + (plein ? bloc(x.m.map(p => [mx + (p[0] - mx) * 0.86, my + (p[1] - my) * 0.86]), 0, 26, '#7E5A3B', ['#6B4A2F', '#5A3D26']) : ''); nom(plein ? 'Rempli' : x.z.mesure); return; }
+    const vase = hauteur(x.z.vaseCm);
+    if (vase) { const v = apres ? 5 : vase, prof = vase + eau; s += bloc(x.m, -prof - 9, -prof, '#C7A06D', ['#B58A5A', '#9C754A']) + bloc(x.m, -prof, -prof + v, '#7A5636', ['#6B4A2F', '#573A24']) + bloc(x.m, -prof + v, 0, '#7FC4E8', ['#5FB0DB', '#4A9CCB'], 0.72); nom(apres ? x.z.mesure : `${nb(x.z.vaseCm!)} cm de vase`); }
+    else if (x.t === 'travail') { s += bloc(x.m, -12, 0, '#C9B98F', ['#B08B5C', '#96754B']) + (apres ? bloc(x.m, 0, 3, '#B9C98A', ['#A0B070', '#8DA05E']) : bloc(x.m, 0, c.vegetaux === 'forestier' ? 58 : 34, c.vegetaux === 'forestier' ? '#4F8A45' : '#9AA94C', ['#7F9440', '#6A7D33'], 0.9)); nom(x.z.mesure); }
+    else { const vert = c.vegetaux === 'faucardage' && !apres; s += bloc(x.m, -40, -32, '#C7A06D', ['#B58A5A', '#9C754A']) + bloc(x.m, -32, 0, vert ? '#7FAE62' : '#7FC4E8', vert ? ['#6C9A55', '#5A8546'] : ['#5FB0DB', '#4A9CCB'], 0.8); nom(x.z.mesure); }
   });
-  const inf = c.volumeM3 ? apres ? `${nb(c.volumeM3)} m³ de vase retirés` : `${nb(c.volumeM3)} m³ de vase, ${nb(c.vaseCm ?? 0)} cm en moyenne` : ''; s += (inf ? `<rect x="18" y="18" width="${inf.length * 8.4 + 28}" height="34" rx="10" fill="rgba(255,255,255,.9)"/>${T(32, 40, inf, { a: 'start', s: 15 })}` : '') + (c.tubes ? T(32, 74, `${nb(c.tubes)} tubes filtrants`, { a: 'start', s: 14 }) : '') + T(w - 18, h - 16, 'Hauteurs agrandies pour la lecture', { a: 'end', s: 12, b: false, c: '#47544E' });
+  // Banks: far pieces first. Before the works, a broken earth edge; after, the protection itself.
+  const [haut, face, trait] = apres ? MUR[c.berge?.type ?? 'conseil'] ?? MUR.conseil : ['#C98B5A', '#A8683A', '#7A4522'], bouts = murs.flatMap(x => { const m = x.p.map(enM); return m.slice(1).flatMap((q, i) => { const p = m[i], n = Math.max(1, Math.round((Math.hypot(q[0] - p[0], q[1] - p[1]) * S) / 9)); return Array.from({ length: n }, (_, j): [M, M, number] => [[p[0] + ((q[0] - p[0]) * j) / n, p[1] + ((q[1] - p[1]) * j) / n], [p[0] + ((q[0] - p[0]) * (j + 1)) / n, p[1] + ((q[1] - p[1]) * (j + 1)) / n], j + i * 7]); }); });
+  bouts.sort((x, y) => R(y[0])[1] - R(x[0])[1]).forEach(([p, q, k]) => { const z = apres ? 9 : 2 - (k % 3) * 2.2, z2 = apres ? 9 : 2 - ((k + 1) % 3) * 2.2; s += `<polygon points="${Q(p, -16)} ${Q(q, -16)} ${Q(q, z2)} ${Q(p, z)}" fill="${k % 2 ? face : haut}" stroke="${trait}" stroke-width=".6"/><path d="M${Q(p, z)}L${Q(q, z2)}" stroke="${trait}" stroke-width="${apres ? 3 : 2}" stroke-linecap="round"/>`; });
+  murs.forEach(x => { const [px, py] = milieu(x.p.map(p => XY(enM(p), 6))); noms.push({ px, py, loin: [w / 2, y0], cl: COUL.berge[0], code: x.z.code, a: x.z.court, b: x.z.mesure }); });
+  const inf = c.vaseCm && c.volumeM3 ? apres ? `${nb(totalVase(c) || c.volumeM3)} m³ de vase retirés` : `${nb(totalVase(c) || c.volumeM3)} m³ de vase à retirer` : murs.length ? apres ? `${nomBerge(c.berge?.type)} : ${nb(totalBerges(c))} m` : `${nb(totalBerges(c))} m de berge à protéger` : '', large = inf.length * 8.6 + 28;
+  s += etiquettes(noms, w, h, [{ x: 18 + large / 2, y: 35, l: large, h: 34 }, { x: w - 120, y: h - 18, l: 240, h: 24 }]) + (inf ? `<rect x="18" y="18" width="${f(large)}" height="34" rx="10" fill="rgba(255,255,255,.92)"/>${T(32, 40, inf, { a: 'start', s: 15 })}` : '') + (c.tubes && apres ? T(32, 74, `${nb(c.tubes)} tubes filtrants`, { a: 'start', s: 14 }) : '') + T(w - 18, h - 14, 'Hauteurs agrandies pour la lecture', { a: 'end', s: 12, b: false, c: '#47544E' });
   return svg(w, h, apres ? 'Vue 3D après les travaux' : 'Vue 3D avant les travaux', s);
 }

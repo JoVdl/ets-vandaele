@@ -8,11 +8,11 @@ export interface PrixAchat { prix: number; source?: string; indicatif?: true }
 // Private figures, kept in the sealed plan: never written in this public code
 export interface PrixInternes { personnes: number; coutHeure?: number; gasoilL?: number; consoLh?: Record<string, number>; materiaux: Record<string, PrixAchat> }
 export const PRIX_VIDE: PrixInternes = { personnes: 1, materiaux: {} };
-export interface Croquis { formes: Forme[]; entree?: Pt; vaseCm?: number; volumeM3?: number; bassinM3?: number; tubes?: number; berge?: { type: string; longueurM: number }; vegetaux?: 'faucardage' | 'roseaux' | 'forestier'; surfaceM2?: number }
+export interface Croquis { formes: Forme[]; entree?: Pt; vaseCm?: number; volumeM3?: number; bassinM3?: number; tubes?: number; berge?: { type: string; longueurM: number; hauteurM?: number }; vegetaux?: 'faucardage' | 'roseaux' | 'forestier'; surfaceM2?: number }
 
 const r2 = (n: number) => Math.round(n * 100) / 100, fr = (n: number) => n.toLocaleString('fr-FR').replace(/\u202f/g, ' ');
 const GROUPES: Record<string, string> = { hydro: 'Curage par aspiration', curage: 'Curage mécanique', faucardage: 'Faucardage', berges: 'Défense de berges', forestier: 'Broyage forestier', roseaux: 'Broyage de roseaux', diagnostic: 'Diagnostic' };
-const BERGE: Record<string, string> = { enrochement: 'Enrochement de berge, fourniture et pose', palplanche: 'Palplanches bois, fourniture et pose', gabion: 'Gabions, fourniture et pose', vegetal: 'Génie végétal (fascines de saule), fourniture et pose', retalutage: 'Reprofilage de la berge à la pelle', conseil: 'Protection de berge, technique à définir' };
+export const BERGE: Record<string, string> = { enrochement: 'Enrochement de berge, fourniture et pose', palplanche: 'Palplanches bois, fourniture et pose', gabion: 'Gabions, fourniture et pose', vegetal: 'Génie végétal (fascines de saule), fourniture et pose', retalutage: 'Reprofilage de la berge à la pelle', conseil: 'Protection de berge, technique à définir' };
 // Usual quantities for one metre of bank about one metre high. The willow figures come from a real supplier offer.
 const FOURNITURES: Record<string, [string, string, string, number][]> = {
   enrochement: [['enrochement', 'Blocs d\'enrochement livrés', 't', 1.5], ['geotextile', 'Géotextile', 'm²', 2.5]],

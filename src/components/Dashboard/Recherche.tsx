@@ -30,6 +30,7 @@ export default function Recherche({ chantiers, clients, materiel, chiffrages, ma
       { id: 'rdv', titre: 'Ajouter un rendez-vous', detail: 'Dans ton agenda', icon: CalendarPlus, tone: 'red' as Tone, mots: 'agenda calendrier rdv nouveau', action: () => onWidget('agenda') },
       { id: 'simu', titre: 'Simuler l\'année', detail: 'Jours, prix, chantiers', icon: Calculator, tone: 'brand' as Tone, href: '#plan/chiffres', mots: 'plan chiffres scenario tresorerie objectif' },
       { id: 'dev', titre: 'Devis après une visite', detail: 'Notes ou dictée', icon: Plus, tone: 'orange' as Tone, href: '#devis/visite', mots: 'chiffrer nouveau visite notes' },
+      { id: 'reprise', titre: 'Reprendre un devis déjà fait', detail: 'Coller le texte ou ouvrir le fichier', icon: Plus, tone: 'orange' as Tone, href: '#devis/reprise', mots: 'importer copier coller claude pdf word berge' },
       { id: 'site', titre: 'Demandes du site', detail: 'Pré-devis du simulateur', icon: Calculator, tone: 'orange' as Tone, href: '#devis/site', mots: 'simulateur estimation devis' },
       { id: 'sauv', titre: 'Sauvegarder les données', detail: "Télécharge une copie de tout sur cet appareil", icon: DatabaseBackup, tone: 'gray' as Tone, mots: 'export copie backup', action: () => { sauvegarder(today).then(n => toast(`${n} fiches sauvegardées`), () => toastError('Sauvegarde impossible. Vérifie la connexion.')); } },
     ].filter(a => ok(`${a.titre} ${a.mots}`));

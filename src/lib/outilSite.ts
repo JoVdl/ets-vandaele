@@ -7,7 +7,8 @@ const DOSSIER = '/site-vandaele/';
 export type Special = 'devis' | 'inclus';
 export interface LigneSite { groupe: string; label: string; min: number; max: number; special?: Special }
 export interface Pt { lat: number; lng: number }
-export interface Forme { t: 'etang' | 'travail' | 'depot'; p: Pt[]; nom?: string }
+// berge and fosse are lines (m: length in metres), the others are closed outlines. titre, prof (cm of mud) and cache are set in the quote
+export interface Forme { t: 'etang' | 'travail' | 'depot' | 'berge' | 'fosse'; p: Pt[]; nom?: string; m?: number; titre?: string; prof?: number; cache?: boolean }
 export interface Releve {
   profil: string; zone: string; travaux: string[]; acces: string; surfaceM2: number; perimetreM: number; adresse?: string; lat?: number; lng?: number; note?: string;
   client: { nom?: string; email?: string; tel?: string; siret?: string; facturation?: string };
@@ -29,6 +30,8 @@ const PONT = `(() => {
   D.pret = !db ? Promise.resolve(false) : db.collection('config').doc('tarifs').get().then(s => { const t = s.exists && s.data(); if (t && t.hydrocurage && t.hydrocurage.particulier && t.hydrocurage.particulier.base) { TARIFS = t; computeEstimation(); return true; } return false; }).catch(() => false);
   const v = id => { const e = document.getElementById(id); return e && e.value ? e.value.trim() : ''; };
   D.demarrer = () => { const b = document.getElementById('btn-start-estimation'); if (b) b.click(); };
+  // The site keeps the length of the banks but not their line: it is read on the map itself
+  const berges = () => { const l = []; try { if (state.travaux.has('berges') && window.__carte) window.__carte.eachLayer(x => { if (x instanceof L.Polyline && !(x instanceof L.Polygon) && /EAB308/i.test((x.options || {}).color || '')) { const p = x.getLatLngs(); if (p.length > 1 && p[0].lat !== undefined) l.push(p.map(c => [c.lng, c.lat])); } }); } catch (e) { /* no map */ } return l; };
   const lignes = () => {
     const f = fmtRange; let l = [];
     try { fmtRange = (a, b) => '§' + a + '|' + b; computeEstimation(); l = lastEstLines.map(x => ({ group: x.group, label: x.label, val: String(x.val) })); } finally { fmtRange = f; computeEstimation(); }
@@ -43,6 +46,7 @@ const PONT = `(() => {
       prenom: v('c-prenom'), nom: v('c-nom'), email: v('c-email'), telephone: v('c-tel'), organisation: v('c-org'), ...clientDetails(),
       details: buildDetails(), lignes: lignes(), rendements: rend, heuresJour: (TARIFS.temps || {}).heuresJour || 7,
       geojson: state.geojson ? JSON.stringify(state.geojson) : null, zones_json: zonesPayloadJson(), acces_point: accesPointText(),
+      berges_lignes: berges(),
       epandage: [...(state.epandageZonesHydro || []), ...(state.epandageZonesCurage || [])].map(z => z.geojson),
     });
   };
@@ -53,7 +57,7 @@ const PONT = `(() => {
 // Only the tool stays on screen
 const HABILLAGE = '.navbar,.site-header,.site-footer,#cookie-banner,.est-test-banner,.page-hero,body>[role=status]{display:none!important}body{padding-top:0!important}';
 // The page writes a visit as soon as it opens: its database can only be read here, and its audience and report scripts are left out
-const GARDE = `<style>${HABILLAGE}</style><script>(() => { const f = window.firebase && firebase.firestore; if (!f) return; const rien = () => Promise.resolve({ id: '' }); f.CollectionReference.prototype.add = rien; for (const k of ['set', 'update', 'delete']) f.DocumentReference.prototype[k] = rien; })()</script>`;
+const GARDE = `<style>${HABILLAGE}</style><script>(() => { if (window.L) L.Map.addInitHook(function () { window.__carte = this; }); const f = window.firebase && firebase.firestore; if (!f) return; const rien = () => Promise.resolve({ id: '' }); f.CollectionReference.prototype.add = rien; for (const k of ['set', 'update', 'delete']) f.DocumentReference.prototype[k] = rien; })()</script>`;
 export function preparerPage(html: string): string {
   const i = html.search(/<script[^>]*src="[^"]*js\/estimation\.js/), h = html.search(/<head[^>]*>/); if (i < 0 || h < 0) throw new Error('page inconnue');
   const page = html.slice(0, i) + GARDE + html.slice(i); return page.replace(/<head[^>]*>/, m => `${m}<base href="${DOSSIER}">`).replace(/<script[^>]*src="[^"]*js\/(stats|signaler)\.js[^>]*><\/script>/g, '');
@@ -91,11 +95,28 @@ export function contours(g: unknown, max = 80): Pt[][] {
   const voir = (x: unknown) => { const o = x as { type?: string; features?: unknown[]; geometry?: unknown; coordinates?: unknown[] } | null; if (!o) return; if (o.type === 'FeatureCollection') o.features?.forEach(voir); else if (o.type === 'Feature') voir(o.geometry); else if (o.type === 'Polygon') anneau(o.coordinates?.[0]); else if (o.type === 'MultiPolygon') o.coordinates?.forEach(p => anneau((p as unknown[])[0])); };
   try { voir(typeof g === 'string' ? JSON.parse(g) : g); } catch { /* unreadable outline: no drawing */ } return out;
 }
+export const longueurM = (p: Pt[]): number => p.slice(1).reduce((a, q, i) => a + Math.hypot((q.lng - p[i].lng) * Math.cos((q.lat * Math.PI) / 180), q.lat - p[i].lat) * 111320, 0);
+// Open lines (banks, ditches), with their length taken before thinning
+export function traits(g: unknown, max = 80): { p: Pt[]; m: number }[] {
+  const out: { p: Pt[]; m: number }[] = [], un = (r: unknown) => { if (!Array.isArray(r) || r.length < 2) return; const p = (r as number[][]).map(c => ({ lat: c[1], lng: c[0] })), pas = Math.ceil(p.length / max); out.push({ p: p.filter((_, i) => i % pas === 0 || i === p.length - 1), m: Math.round(longueurM(p)) }); };
+  const voir = (x: unknown) => { const o = x as { type?: string; features?: unknown[]; geometry?: unknown; coordinates?: unknown[] } | null; if (!o) return; if (o.type === 'FeatureCollection') o.features?.forEach(voir); else if (o.type === 'Feature') voir(o.geometry); else if (o.type === 'LineString') un(o.coordinates); else if (o.type === 'MultiLineString') o.coordinates?.forEach(un); };
+  try { voir(typeof g === 'string' ? JSON.parse(g) : g); } catch { /* unreadable line: no drawing */ } return out.filter(x => x.m > 0);
+}
+// Banks: the lines of the map. A request sent by a customer only carries their length: when it is the whole way round, the outline is the line.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- written by the site
+function bergesDe(d: Record<string, any>, etangs: Forme[]): Forme[] {
+  if (!(d.travaux ?? []).includes('berges')) return [];
+  const l = (d.berges_lignes ?? []).flatMap((c: unknown) => traits({ type: 'LineString', coordinates: c })), vus = l.length ? l : traits(d.geojson);
+  if (vus.length) return vus.map((x: { p: Pt[]; m: number }) => ({ t: 'berge', ...x }));
+  const tours = etangs.map(e => [...e.p, e.p[0]]), total = tours.reduce((a, p) => a + longueurM(p), 0), dit = Number(d.details?.berges?.longueur_ml) || 0;
+  return d.details?.berges?.mesure && total > 0 && Math.abs(dit - total) < total * 0.08 ? tours.map(p => ({ t: 'berge', p, m: Math.round(longueurM(p)) })) : [];
+}
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- written by the site
 export function versReleve(d: Record<string, any>, prixDuSite: boolean): Releve {
   const formes: Forme[] = contours(d.geojson).map(p => ({ t: 'etang', p })); let zones: { type?: string; geojson?: unknown }[] = []; try { zones = JSON.parse(d.zones_json || '{}').zones ?? []; } catch { /* none */ }
   zones.forEach(z => contours(z.geojson).forEach(p => formes.push({ t: /depot/.test(z.type ?? '') ? 'depot' : 'travail', p, nom: z.type })));
   [...(d.epandage ?? []), d.geojson_epandage_hydro, d.geojson_epandage_curage].filter(Boolean).forEach((g: unknown) => contours(g).forEach(p => formes.push({ t: 'depot', p, nom: 'vase' })));
+  const lignes = bergesDe(d, formes.filter(x => x.t === 'etang')); if (lignes.length) formes.push(...lignes); else if (/fosse|riviere/.test(d.zone_type ?? '')) traits(d.geojson).forEach(x => formes.push({ t: 'fosse', ...x }));
   const e = String(d.acces_point ?? '').split(',').map(Number);
   return {
     profil: d.type_client ?? 'particulier', zone: d.zone_type ?? 'etang', travaux: d.travaux ?? [], acces: d.acces ?? 'moyen', surfaceM2: Math.round((nb(d.surface_ha) ?? 0) * 10000), perimetreM: Math.round(nb(d.perimetre_ml) ?? 0),

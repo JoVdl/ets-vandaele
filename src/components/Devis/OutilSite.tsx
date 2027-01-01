@@ -6,7 +6,7 @@ import { Button, eur, MUTED, num } from '../ui/kit';
 interface Resume { travaux: number; surface: number; berges: number; min: number; max: number; ttc: boolean }
 
 // The estimation tool of the site itself, inside the app. Its result is read at any time, without filling in its last form.
-export default function OutilSite({ onReleve, busy }: { onReleve: (r: Releve) => void; busy: boolean }) {
+export default function OutilSite({ onReleve, busy, action = 'Créer le devis' }: { onReleve: (r: Releve) => void; busy: boolean; action?: string }) {
   const ref = useRef<HTMLIFrameElement>(null), prix = useRef(false), [resume, setResume] = useState<Resume | null>(null), [err, setErr] = useState(false), [pret, setPret] = useState(false);
   const pont = () => (ref.current?.contentWindow as Fenetre | null)?.__devis;
   const prendre = () => { const p = pont(); if (p) onReleve(versReleve(JSON.parse(p.lire()), prix.current)); };
@@ -27,7 +27,7 @@ export default function OutilSite({ onReleve, busy }: { onReleve: (r: Releve) =>
           {ok ? <><b className="block tabular-nums">{eur(Math.round(resume.min))} à {eur(Math.round(resume.max))} {resume.ttc ? 'TTC' : 'HT'}</b><span className={`block text-xs ${MUTED}`}>{[resume.surface && `${num(resume.surface)} m²`, resume.berges && `${num(resume.berges)} m de berge`].filter(Boolean).join(' · ') || 'Rien de mesuré pour l\'instant'}</span></>
             : <span className={`text-sm ${MUTED}`}>{pret ? 'Choisis les travaux et mesure : le prix apparaît ici.' : 'Ouverture de l\'outil du site…'}</span>}
         </div>
-        <Button kind="primary" icon={Calculator} disabled={!ok || busy} onClick={prendre}>{busy ? 'Création…' : 'Créer le devis'}</Button>
+        <Button kind="primary" icon={Calculator} disabled={!ok || busy} onClick={prendre}>{busy ? 'Création…' : action}</Button>
       </div>
     </div>
   );

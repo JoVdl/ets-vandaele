@@ -7,7 +7,10 @@ export type StatutChiffrage = 'brouillon' | 'envoye' | 'accepte' | 'refuse';
 export interface LigneFixe { id: string; libelle: string; montantHT: number }
 // Itemised quote: each line sold to the client, with what it costs underneath (internal)
 export interface LignePoste { id: string; genre: 'main' | 'carburant' | 'materiau' | 'transport' | 'traitement' | 'autre'; libelle: string; unite: string; quantite: number; prixHT?: number }
-export interface Poste { id: string; groupe: string; libelle: string; unite: string; quantite: number; puHT: number; puMin?: number; puMax?: number; jours: number; details: LignePoste[]; calcul?: string }
+export interface Poste { id: string; groupe: string; libelle: string; unite: string; quantite: number; puHT: number; puMin?: number; puMax?: number; jours: number; details: LignePoste[]; calcul?: string; description?: string } // description: shown to the client under the line
+
+export type Partie = 'plan' | 'vue3d' | 'coupe' | 'etapes' | 'prix';
+export interface Presentation { intro?: string; sans?: Partie[]; images?: { id: string; url: string; storagePath: string; legende?: string }[] }
 
 export interface Chiffrage {
   postes?: Poste[];             // when present, they replace the price per day
@@ -27,6 +30,7 @@ export interface Chiffrage {
   email?: string; tel?: string; profil?: string; lat?: number; lng?: number;
   siret?: string; facturationA?: string; // billing address, when it is not the job
   croquis?: Croquis;            // what the drawings are made from
+  presentation?: Presentation;  // client file: words, parts left out, pictures
   demandeId?: string;           // request received through the website
   henrri?: { id: number; le: string }; // draft created there
   relances?: string[];          // yyyy-MM-dd
@@ -109,7 +113,7 @@ export function noteDeCalcul(c: Chiffrage, r = calculer(c)): string {
 // Ready to paste in Henrri, line by line
 export function texteDevis(c: Chiffrage, r = calculer(c)): string {
   const l = c.lignes.filter(x => x.montantHT).map(x => `${x.libelle} | 1 | ${n(x.montantHT)} € HT`);
-  c.postes?.forEach(p => l.push(`${p.libelle} | ${n(p.quantite)} ${p.unite} | ${n(p.puHT)} € HT | ${n(totalPoste(p))} € HT`));
+  c.postes?.forEach(p => l.push(`${p.libelle} | ${n(p.quantite)} ${p.unite} | ${n(p.puHT)} € HT | ${n(totalPoste(p))} € HT${p.description ? `\n${p.description}` : ''}`));
   if (r.prestationHT && !c.postes) l.push(`${c.nom} | ${n(r.jours)} journées de ${n(c.heuresVendues)} h | ${n(c.prixJourHT ?? 0)} € HT | ${n(r.prestationHT)} € HT`);
   l.push('', `Total HT : ${n(r.totalHT)} €`, `TVA ${n(c.tvaPct)} % : ${n(r.tva)} €`, `Total TTC : ${n(r.totalTTC)} €`, '',
     c.facturation === 'prorata'

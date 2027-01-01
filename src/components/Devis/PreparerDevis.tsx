@@ -12,13 +12,14 @@ import { etatVisite, moteur, releveDemande, versReleve, type Releve } from '../.
 import { geocode } from '../../lib/geocoder';
 import type { Demande } from '../../lib/siteVitrine';
 import OutilSite from './OutilSite';
+import Reprise from './Reprise';
 import Segmented from '../ui/Segmented';
 import { attempt, Button, Empty, eur, Field, FIELD, MUTED, num, NumInput, Page, Pill, Section, toastError } from '../ui/kit';
 
 const site = () => import('../../lib/siteVitrine'); // loaded only when a quote is prepared
 const opts = <T extends string>(o: Record<T, string>) => (Object.keys(o) as T[]).map(value => ({ value, label: o[value] }));
-export type Source = 'nouveau' | 'visite' | 'site';
-const TITRES: Record<Source, [string, string]> = { nouveau: ['Nouveau devis', 'Mesure avec l\'outil de ton site, le devis se fait tout seul'], visite: ['Devis depuis tes notes', 'Dicte, le site calcule'], site: ['Demandes du site', 'Touche une demande, son devis est chiffré'] };
+export type Source = 'nouveau' | 'visite' | 'site' | 'reprise';
+const TITRES: Record<Source, [string, string]> = { nouveau: ['Nouveau devis', 'Mesure avec l\'outil de ton site, le devis se fait tout seul'], visite: ['Devis depuis tes notes', 'Dicte, le site calcule'], site: ['Demandes du site', 'Touche une demande, son devis est chiffré'], reprise: ['Reprendre un devis', 'Colle-le, rien à retaper'] };
 
 // Three ways in, one result: the tool of the site, notes of a visit, or a request a customer sent from the site
 export default function PreparerDevis({ source }: { source: Source }) {
@@ -30,10 +31,12 @@ export default function PreparerDevis({ source }: { source: Source }) {
     const ok = await attempt(async () => { id = await add({ ...chiffrer(typeof r === 'function' ? await r() : r, prix), ...plus }); }, 'Devis chiffré, à relire'); setBusy(false);
     if (ok) location.hash = `devis/${id}`; return ok;
   };
+  const reprendre = async (c: Omit<Chiffrage, 'id'>) => { if (busy) return false; setBusy(true); let id = ''; const ok = await attempt(async () => { id = await add(c); }, 'Devis repris, à relire'); setBusy(false); if (ok) location.hash = `devis/${id}`; return ok; };
   return (
     <Page wide title={TITRES[source][0]} subtitle={TITRES[source][1]} icon={source === 'site' ? Globe : source === 'visite' ? ClipboardPen : MapPinned} tone="orange" retour="#devis"
-      toolbar={<Segmented light value={source} onChange={v => { location.hash = `devis/${v}`; }} options={[{ value: 'nouveau', label: 'Mesurer' }, { value: 'visite', label: 'Mes notes' }, { value: 'site', label: 'Demandes' }]} />}>
+      toolbar={<Segmented light value={source} onChange={v => { location.hash = `devis/${v}`; }} options={[{ value: 'nouveau', label: 'Mesurer' }, { value: 'visite', label: 'Mes notes' }, { value: 'site', label: 'Demandes' }, { value: 'reprise', label: 'Déjà fait' }]} />}>
       {source === 'nouveau' ? <OutilSite busy={busy} onReleve={r => creer(r)} />
+        : source === 'reprise' ? <Reprise busy={busy} heures={{ personnes: prix.personnes, ...(prix.coutHeure != null ? { coutHeure: prix.coutHeure } : {}) }} onCreer={reprendre} />
         : source === 'site' ? <Demandes busy={busy} faits={items} onChoisir={d => creer(() => releveDemande(d.donnees), { demandeId: d.id })} />
           : <Formulaire prix={prix} busy={busy} onCreer={creer} />}
     </Page>
