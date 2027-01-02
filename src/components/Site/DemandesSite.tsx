@@ -1,12 +1,15 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Globe, Search, X } from 'lucide-react';
 import { useCreerDevis } from '../../hooks/useCreerDevis';
 import type { SiteSuivi } from '../../hooks/useSite';
-import { aFaire, archivee, contient, normaliser, parClient, repereNom, statutDe, type Statut } from '../../lib/demandesSite';
+import { aFaire, archivee, contient, lireDemande, normaliser, parClient, repereNom, statutDe, type Statut } from '../../lib/demandesSite';
 import { estimationClient } from '../../lib/estimationDevis';
 import type { Demande } from '../../lib/siteVitrine';
 import { attempt, Button, Empty, eur, FIELD, Kpi, MUTED, Section, toastError } from '../ui/kit';
 import Segmented from '../ui/Segmented';
+import { useActivite, useEnvois, useSuivis } from '../../hooks/useCourrier';
+import { contactDe, etatDe } from '../../lib/filClient';
+import FilClient from '../Echanges/FilClient';
 import CarteDemande from './CarteDemande';
 import FicheSite from './FicheSite';
 
@@ -18,6 +21,7 @@ const moyen = (d: Demande) => { const e = estimationClient(d); return e ? (e.min
 export default function DemandesSite({ site, depart }: { site: SiteSuivi; depart?: string }) {
   const { demandes, err } = site, [reglages, setReglages] = useState(false), [ajout, setAjout] = useState(''), [q, setQ] = useState(''), [tri, setTri] = useState<'date' | 'prix'>('date');
   const [filtre, setFiltre] = useState<Filtre>(() => (!demandes || demandes.some(aFaire) ? 'faire' : 'toutes')), [ouverte, setOuverte] = useState<string | null>(depart ?? null), [nb, setNb] = useState(12), devis = useCreerDevis(), [illisible, setIllisible] = useState(false);
+  const { items: suivis } = useSuivis(), { items: envois } = useEnvois(), [suivi, setSuivi] = useState<{ id: string; ecrire: boolean } | null>(null), [now] = useState(() => new Date()), mails = useMemo(() => (demandes ?? []).filter(d => !archivee(d)).map(d => lireDemande(d).mail.toLowerCase()).filter(Boolean), [demandes]), act = useActivite(mails);
   if (err) return <Section><p role="alert" className="text-sm text-[#A80016]">{err}</p></Section>;
   if (!demandes) return <Section><p className={`text-sm ${MUTED}`}>Chargement…</p></Section>;
   // An estimation opens as on the site; if the site does not answer, the card itself unfolds
@@ -26,6 +30,7 @@ export default function DemandesSite({ site, depart }: { site: SiteSuivi; depart
   // The one being read stays on screen when its status changes. A search looks everywhere
   const vues = (filtre === 'pubs' ? pubs : demandes.filter(d => d.id === ouverte || (q.trim() ? contient(d, q.trim()) : FILTRES[filtre](d)))), groupes = parClient(vues); if (tri === 'prix') groupes.sort((a, b) => moyen(b.d) - moyen(a.d));
   const prix = parClient(demandes.filter(aFaire)).map(g => estimationClient(g.d)).filter(x => x !== undefined), total = prix.reduce((a, e) => ({ min: a.min + e.min, max: a.max + e.max }), { min: 0, max: 0 });
+  const contact = (g: { d: Demande; autres: Demande[] }) => { const l = lireDemande(g.d); return contactDe({ nom: l.nom, mail: l.mail, tel: l.tel, demandes: [g.d, ...g.autres] }, devis.items, suivis); }, suivie = suivi && parClient(demandes).find(g => g.d.id === suivi.id || g.autres.some(x => x.id === suivi.id));
   const aller = (f: Filtre) => { setFiltre(f); setOuverte(null); setQ(''); setNb(12); };
   const marquer = async (d: Demande) => { const oui = !site.mienne(d); if (await attempt(() => site.marquer(d, oui), oui ? 'Notée comme venant de toi, avec les autres du même nom, mail ou téléphone' : 'Remise avec les demandes de clients') && oui && site.masquer) setOuverte(null); };
   const ajouter = async (e: React.FormEvent) => { e.preventDefault(); if (!normaliser(ajout) && !repereNom(ajout)) { toastError('Il faut un prénom et un nom, un mail ou un téléphone complet.'); return; } if (await attempt(() => site.changerMoi([...site.moi, ajout]))) setAjout(''); };
@@ -34,6 +39,7 @@ export default function DemandesSite({ site, depart }: { site: SiteSuivi; depart
   return (
     <div className="space-y-4">
       {fiche && <FicheSite key={fiche.id} d={statutDe(fiche) === 'nouveau' ? { ...fiche, donnees: { ...fiche.donnees, statut: 'a_traiter' } } : fiche} devis={devis} mienne={site.mienne(fiche)} onMienne={() => marquer(fiche)} onClose={() => setOuverte(null)} onIllisible={() => setIllisible(true)} />}
+      {suivie && <FilClient key={suivie.d.id} c={contact(suivie)} devis={devis} ecrire={suivi.ecrire} onClose={() => setSuivi(null)} />}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         <Kpi label="Nouvelles" value={String(n('nouveau'))} hint="pas encore lues" active={filtre === 'nouveau' && !q} onClick={() => aller('nouveau')} /><Kpi label="À traiter" value={String(n('faire'))} hint="avec les nouvelles" active={filtre === 'faire' && !q} onClick={() => aller('faire')} />
         <div className="col-span-2 ui-card rounded-[18px] px-4 py-3"><p className={`text-xs ${MUTED}`}>Travaux estimés à traiter</p><p className="text-lg sm:text-2xl font-bold tracking-tight tabular-nums">{total.max ? `${rond(total.min)} à ${rond(total.max)}` : '—'}</p><p className={`text-xs ${MUTED}`}>{prix.length ? `${prix.length} client${prix.length > 1 ? 's' : ''}, dernière estimation de chacun` : 'Aucune estimation en cours'}</p></div>
@@ -48,7 +54,7 @@ export default function DemandesSite({ site, depart }: { site: SiteSuivi; depart
           <ul className="flex flex-wrap gap-2 my-3">{site.moi.map(m => <li key={m} className="inline-flex items-center gap-1 rounded-full bg-black/[0.06] pl-3.5 pr-1 py-1 text-sm max-w-full"><span className={`truncate ${m.startsWith('nom:') ? 'capitalize' : ''}`}>{m.startsWith('id:') ? 'Une demande sans coordonnées' : m.startsWith('nom:') ? m.slice(4) : m.includes('@') ? m : `0${m}`}</span><button type="button" aria-label={`Retirer ${m}`} onClick={() => attempt(() => site.changerMoi(site.moi.filter(x => x !== m)))} className="w-8 h-8 flex-shrink-0 rounded-full hover:bg-black/[0.08] flex items-center justify-center"><X size={15} /></button></li>)}</ul>
           <form onSubmit={ajouter} className="flex gap-2 max-w-md"><input value={ajout} onChange={e => setAjout(e.target.value)} aria-label="Nom, mail ou téléphone à ajouter" placeholder="Prénom et nom, mail ou téléphone" className={FIELD} /><Button type="submit" disabled={!ajout.trim()}>Ajouter</Button></form></Section></div>}
       </div>
-      {!groupes.length ? <Section><Empty icon={Globe} title={q ? 'Aucune demande trouvée' : filtre === 'faire' ? 'Rien à traiter' : filtre === 'pubs' ? 'Aucune publicité' : 'Aucune demande'} /></Section> : <ul className="space-y-3">{groupes.slice(0, nb).map(g => <CarteDemande key={g.d.id} d={g.d} autres={g.autres} site={site} devis={devis} pub={filtre === 'pubs'} ouverte={ouverte === g.d.id || (!!ouverte && !fiche && g.autres.some(x => x.id === ouverte))} fiche={surSite(g.d)} onOuvrir={ouvrir} onMienne={() => marquer(g.d)} />)}</ul>}
+      {!groupes.length ? <Section><Empty icon={Globe} title={q ? 'Aucune demande trouvée' : filtre === 'faire' ? 'Rien à traiter' : filtre === 'pubs' ? 'Aucune publicité' : 'Aucune demande'} /></Section> : <ul className="space-y-3">{groupes.slice(0, nb).map(g => { const etat = filtre === 'pubs' ? undefined : etatDe(contact(g), now, act, envois); return <CarteDemande key={g.d.id} d={g.d} autres={g.autres} etat={etat} onSuivi={() => setSuivi({ id: g.d.id, ecrire: etat?.etape === 'repondre' || etat?.etape === 'relancer' })} site={site} devis={devis} pub={filtre === 'pubs'} ouverte={ouverte === g.d.id || (!!ouverte && !fiche && g.autres.some(x => x.id === ouverte))} fiche={surSite(g.d)} onOuvrir={ouvrir} onMienne={() => marquer(g.d)} />; })}</ul>}
       {groupes.length > nb && <div className="text-center"><Button onClick={() => setNb(x => x + 20)}>Voir plus ({groupes.length - nb})</Button></div>}
     </div>
   );

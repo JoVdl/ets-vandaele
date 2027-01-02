@@ -9,6 +9,10 @@ import { calculer } from '../../lib/chiffrage';
 import { CHANTIER_TYPES } from '../../lib/constants';
 import { getEffectiveEtat, ETAT_LABELS } from '../../lib/etat';
 import type { Chantier } from '../../types';
+import ListeEchanges from '../Echanges/ListeEchanges';
+import FilClient from '../Echanges/FilClient';
+import { contactDe } from '../../lib/filClient';
+import { useSuivis } from '../../hooks/useCourrier';
 import Segmented from '../ui/Segmented';
 import { attempt, Button, ConfirmButton, Empty, eur, Field, FIELD, Kpi, MUTED, NumInput, Page, Pill, Section, Sheet } from '../ui/kit';
 
@@ -27,11 +31,13 @@ export default function ClientsView({ id }: { id?: string }) {
   const sans = chantiers.filter(c => !nomClient(c) && c.status !== 'annule' && !/^test\b/i.test(c.nom));
   const vus = clients.filter(c => cleClient(`${c.nom} ${c.fiche?.contact ?? ''} ${c.chantiers.map(x => x.nom).join(' ')}`).includes(cleClient(q))
     && (filtre === 'tous' || (filtre === 'actifs' ? !!c.prochain || c.chantiers.some(x => x.status === 'confirme' && getEffectiveEtat(x) === 'en_cours') : filtre === 'doivent' ? c.du > 0 : !!c.fiche?.prospect || (c.caSigne === 0 && c.caPotentiel > 0))));
-  const sel = id ? clients.find(c => c.cle === id) : undefined;
+  const echanges = id === 'echanges', sel = id ? clients.find(c => c.cle === id) : undefined;
   const fermer = () => { location.hash = 'clients'; };
 
   return (
-    <Page title="Clients" subtitle={`${clients.length} clients`} icon={Users} tone="purple" actions={<Button kind="primary" icon={Plus} onClick={() => setNouveau(true)}>Client</Button>}>
+    <Page title="Clients" subtitle={`${clients.length} clients`} icon={Users} tone="purple" actions={<Button kind="primary" icon={Plus} onClick={() => setNouveau(true)}>Client</Button>}
+      toolbar={<Segmented light value={echanges ? 'echanges' : 'clients'} onChange={v => { location.hash = v === 'echanges' ? 'clients/echanges' : 'clients'; }} options={[{ value: 'clients', label: 'Mes clients' }, { value: 'echanges', label: 'Échanges en cours' }]} />}>
+      {echanges ? <ListeEchanges /> : <>
       <div className="flex flex-wrap gap-2">
         <div className="relative flex-1 min-w-[180px]"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6B7671]" /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Nom, contact, chantier" className={`${FIELD} !bg-white/70 !pl-9`} /></div>
         <Segmented light value={filtre} onChange={setFiltre} options={[{ value: 'tous', label: 'Tous' }, { value: 'actifs', label: 'Chantier prévu' }, { value: 'doivent', label: 'Doivent' }, { value: 'prospects', label: 'Prospects' }]} />
@@ -60,7 +66,7 @@ export default function ClientsView({ id }: { id?: string }) {
             ))}
           </ul>
         )}
-      </Section>
+      </Section></>}
       {nouveau && <FicheSheet onClose={() => setNouveau(false)} onSave={async f => { if (await attempt(() => add(f), 'Client ajouté')) { setNouveau(false); location.hash = `clients/${encodeURIComponent(cleClient(f.nom))}`; } }} existe={n => clients.some(c => c.cle === cleClient(n))} />}
       {aRanger && <Ranger chantiers={sans} noms={clients.map(c => c.nom)} onClose={() => setARanger(false)} onSet={(c, client) => attempt(() => updateChantier(c.id, { client }), `${c.nom} rattaché à ${client}`)} />}
       {sel && !nouveau && <Detail key={sel.cle} c={sel} onClose={fermer} onSave={f => attempt(() => (sel.fiche ? update(sel.fiche.id, f) : add({ ...f, nom: f.nom ?? sel.nom })), 'Fiche enregistrée')} onDelete={sel.fiche && !sel.chantiers.length ? () => { remove(sel.fiche!.id); fermer(); } : undefined} />}
@@ -72,6 +78,7 @@ function Detail({ c, onClose, onSave, onDelete }: { c: Client; onClose: () => vo
   const [edit, setEdit] = useState(false);
   const { items: relances, add: addRelance, update: updateRelance } = useRelances();
   const { items: chiffrages } = useChiffrages();
+  const { items: suivis } = useSuivis(), [fil, setFil] = useState(false);
   const [sujet, setSujet] = useState('');
   const [date, setDate] = useState('');
   const f = c.fiche;
@@ -81,9 +88,10 @@ function Detail({ c, onClose, onSave, onDelete }: { c: Client; onClose: () => vo
   if (edit) return <FicheSheet initial={{ nom: c.nom, ...f }} verrouNom={c.chantiers.length > 0} onClose={() => setEdit(false)} onSave={async x => { if (await onSave(x)) setEdit(false); }} />;
   return (
     <Sheet title={c.nom} icon={Users} tone="purple" onClose={onClose} actions={<Button onClick={() => setEdit(true)}>Modifier</Button>}>
+      {fil && <FilClient c={contactDe({ nom: c.nom, mail: f?.email, tel: f?.tel }, chiffrages, suivis)} onClose={() => setFil(false)} />}
       <div className="flex gap-2 mb-4">
         {f?.tel ? <a className={icone} href={`tel:${f.tel.replace(/\s/g, '')}`}><Phone size={18} className="text-[#14803A]" />Appeler</a> : null}
-        {f?.email ? <a className={icone} href={`mailto:${f.email}`}><Mail size={18} className="text-[#0A6CFF]" />Écrire</a> : null}
+        <button type="button" className={icone} onClick={() => setFil(true)}><Mail size={18} className="text-[#0A6CFF]" />Échanges</button>
         {f?.adresse ? <a className={icone} href={`https://maps.apple.com/?q=${encodeURIComponent(f.adresse)}`} target="_blank" rel="noreferrer"><MapPin size={18} className="text-[#E0231C]" />Itinéraire</a> : null}
         {!f?.tel && !f?.email && !f?.adresse && <button className={`${icone} text-[#0A4FC0]`} onClick={() => setEdit(true)}><UserPlus size={18} />Ajouter téléphone, mail et adresse</button>}
       </div>

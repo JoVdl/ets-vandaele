@@ -8,11 +8,12 @@ export const statutDe = (d: Demande): Statut => { const s = String(d.donnees.sta
 export const archivee = (d: Demande) => d.donnees.archived === true;
 export const aFaire = (d: Demande) => !archivee(d) && ['nouveau', 'a_traiter'].includes(statutDe(d));
 const mot = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+export const DELAIS: Record<string, string> = { urgent: 'Urgent', '3mois': 'Dans 3 mois', '6mois': 'Dans 6 mois', '1an': 'Dans l\'année', indefini: 'Délai non défini' };
 export function lireDemande(d: Demande) {
   const x = d.donnees, v = depuisSimulateur(x), estimation = x.type === 'estimation';
   const personne = [mot(x.prenom), mot(x.nom)].filter(Boolean).join(' '), org = mot(x.organisation), surface = v.surfaceM2 ? `${v.surfaceM2.toLocaleString('fr-FR')} m²` : '';
   const travaux = v.travaux.map(t => TRAVAUX[t]), lieu = mot(x.adresse), tel = mot(x.telephone), mail = mot(x.email), lat = v.lat, lng = v.lng;
-  const faits: [string, string][] = ([['Organisation', org], ['Type de client', estimation ? PROFILS[v.profil] : ''], ['Travaux', travaux.join(', ')], ['Lieu', lieu], ['Surface', surface], ['Épaisseur de vase', v.epaisseurCm ? `${v.epaisseurCm} cm` : ''], ['Longueur de berge', v.lineaireM ? `${v.lineaireM} m` : ''], ['Délai souhaité', mot(x.delai)], ['Prix vu par le client', mot(x.estimation_text)], ['Veut être rappelé', x.recontact === true ? 'Oui' : x.recontact === false ? 'Non' : '']] as [string, string][]).filter(([, t]) => t);
+  const faits: [string, string][] = ([['Organisation', org], ['Type de client', estimation ? PROFILS[v.profil] : ''], ['Travaux', travaux.join(', ')], ['Lieu', lieu], ['Surface', surface], ['Épaisseur de vase', v.epaisseurCm ? `${v.epaisseurCm} cm` : ''], ['Longueur de berge', v.lineaireM ? `${v.lineaireM} m` : ''], ['Délai souhaité', DELAIS[mot(x.delai)] ?? mot(x.delai)], ['Prix vu par le client', mot(x.estimation_text)], ['Veut être rappelé', x.recontact === true ? 'Oui' : x.recontact === false ? 'Non' : '']] as [string, string][]).filter(([, t]) => t);
   return { nom: personne || org || 'Sans nom', origine: estimation ? 'Outil d\'estimation' : x.source === 'diagnostic' ? 'Demande de diagnostic' : 'Formulaire de contact', message: mot(x.message) || mot(x.infos_sup), tel, mail, faits, resume: mot(x.message) || [travaux.join(', '), surface, lieu].filter(Boolean).join(', '),
     surface, travaux, lieu, lat, lng, vase: v.epaisseurCm, berge: v.lineaireM, profil: estimation ? PROFILS[v.profil] : '', delai: mot(x.delai), rappel: x.recontact === true,
     carte: lat != null && lng != null ? `https://www.google.com/maps?q=${lat},${lng}` : lieu ? `https://www.google.com/maps?q=${encodeURIComponent(lieu)}` : '', chiffrable: v.travaux.length > 0 };

@@ -108,3 +108,4 @@ export { connexion, agendaChantiers } from './acces';
 export { parutions } from './parutions';
 export { dossier } from './dossier';
 export { henrri } from './henrri';
+export { courrier } from './courrier';
