@@ -63,13 +63,25 @@ const jourPlus = (d: string, n: number) => format(addDays(new Date(`${d}T12:00`)
 export const nouvelEssai = (today: string): Essai => ({ debut: jourPlus(today, 1), fin: jourPlus(today, JOURS_ESSAI) });
 // Best TikTok hours measured by Metricool: 18 h on weekdays, 10 h at the weekend
 const heureTikTok = (d: string) => ([0, 6].includes(new Date(`${d}T12:00`).getDay()) ? '10:00' : '18:00');
-// A short video on every day of the trial without another TikTok, each used once
-export function programmerCourtes({ today, essai, posts, prevus, ecartees = [] }: { today: string; essai?: Essai | null; posts: Passe[]; prevus: Prevu[]; ecartees?: string[] }): Prevu[] {
+// Days of a month kept for a short video when the plan is limited: always the one farthest from the others
+function repartir(libres: string[], occupes: string[], n: number): string[] {
+  const t = (d: string) => Date.parse(d) / 864e5, pris = occupes.map(t), out: string[] = [], reste = [...libres];
+  while (out.length < n && reste.length) { const ecart = (d: string) => Math.min(99, ...pris.map(x => Math.abs(x - t(d)))), d = reste.reduce((a, b) => (ecart(b) > ecart(a) ? b : a)); reste.splice(reste.indexOf(d), 1); out.push(d); pris.push(t(d)); }
+  return out;
+}
+// A short video on every day of the trial without another TikTok, each used once. reste: what the plan still allows in a month.
+export function programmerCourtes({ today, essai, posts, prevus, ecartees = [], reste }: { reste?: (mois: string) => number; today: string; essai?: Essai | null; posts: Passe[]; prevus: Prevu[]; ecartees?: string[] }): Prevu[] {
   if (!essai) return [];
   const prises = new Set([...ecartees, ...posts.flatMap(p => p.proposition ?? [])]), occupes = new Set([...prevus.map(p => p.date), ...posts.flatMap(p => (p.date && (!p.plateformes || p.plateformes.includes('TikTok')) ? [p.date.slice(0, 10)] : []))]), out: Prevu[] = [];
+  const gardes = new Set<string>();
+  if (reste) {
+    const libres: Record<string, string[]> = {}; for (let d = essai.debut > today ? essai.debut : today; d <= essai.fin; d = jourPlus(d, 1)) if (!occupes.has(d)) (libres[d.slice(0, 7)] ??= []).push(d);
+    for (const m of Object.keys(libres)) for (const d of repartir(libres[m], [...occupes, ...gardes], Math.max(0, reste(m)))) gardes.add(d);
+  }
   let avant: Proposition | undefined;
   for (let d = essai.debut > today ? essai.debut : today; d <= essai.fin; d = jourPlus(d, 1)) {
     if (occupes.has(d)) { avant = CATALOGUE.find(c => posts.some(p => p.date?.slice(0, 10) === d && p.proposition === c.id)) ?? prevus.find(p => p.date === d)?.proposition ?? avant; continue; }
+    if (reste && !gardes.has(d)) continue;
     const choix = CATALOGUE.filter(p => p.tiktok && !prises.has(p.id)).map(p => ({ p, n: p.force - ressemblance(p, avant) })).sort((a, b) => b.n - a.n)[0]?.p; if (!choix) break;
     prises.add(choix.id); avant = choix; out.push({ date: d, heure: heureTikTok(d), proposition: choix });
   }

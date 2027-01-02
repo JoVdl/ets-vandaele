@@ -22,6 +22,8 @@ export function quota(ym: string, liste: Evenement[], max: number | null): Quota
   let n = q.parties; for (const e of suite) { if (q.certain && e.etat === 'a_valider') continue; n += poids(e); if (n > max) { q.depasse = e.date; break; } }
   return q;
 }
+// Left in a month once the usual publications are out
+export const placesRestantes = (liste: Evenement[], max: number | null) => (max == null ? undefined : (ym: string) => max - quota(ym, liste, null).total);
 export function motQuota(q: Quota): { mot: string; ton: 'ok' | 'attention' | 'alerte' } {
   const jour = q.depasse && format(parseISO(q.depasse), 'EEEE d', { locale: fr });
   if (q.max == null) return { mot: 'Pas de limite de formule notée.', ton: 'ok' };

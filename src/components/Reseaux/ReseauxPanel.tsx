@@ -16,6 +16,7 @@ import { attempt, Button, Empty, MUTED, Pill, Section } from '../ui/kit';
 import Segmented from '../ui/Segmented';
 import Calendrier from './Calendrier';
 import EssaiTikTok from './EssaiTikTok';
+import { placesRestantes } from '../../lib/reseaux/quota';
 import CarteQuota from './Quota';
 import TestSon from './TestSon';
 import Contenu from './Contenu';
@@ -32,15 +33,15 @@ type Vue = 'programme' | 'calendrier' | 'contenu' | 'videos' | 'resultats';
 const quand = (d: string, h?: string) => `${format(new Date(`${d}T12:00`), 'EEEE d MMMM', { locale: fr })}${h ? `, ${h.replace(':', ' h ').replace(' h 00', ' h')}` : ''}`;
 
 export default function ReseauxPanel({ jour }: { jour?: string }) {
-  const posts = usePosts(), medias = useMedias(), { rythme, ecartees, passage, essai, testSon, quota, regler } = useReglagesReseaux(), today = useToday();
+  const posts = usePosts(), medias = useMedias(), { rythme, ecartees, passage, essai, testSon, quota, regler } = useReglagesReseaux(), today = useToday(), now = new Date();
   const [vue, setVue] = useState<Vue>(jour ? 'calendrier' : 'programme'), [ouverte, setOuverte] = useState<Ouverte | null>(null), [genre, setGenre] = useState<Genre | 'tout'>('tout'), [publies, setPublies] = useState(false);
-  const usuels = programmer({ today, rythme, nb: rythme * 10, posts: posts.items, lots: medias.lots.flatMap(propositionsDuLot), ecartees }), prevus = [...usuels, ...programmerCourtes({ today, essai, posts: posts.items, prevus: usuels, ecartees })].sort((a, b) => a.date.localeCompare(b.date));
+  const usuels = programmer({ today, rythme, nb: rythme * 10, posts: posts.items, lots: medias.lots.flatMap(propositionsDuLot), ecartees }), prevus = [...usuels, ...programmerCourtes({ today, essai, posts: posts.items, prevus: usuels, ecartees, reste: placesRestantes(evenements(posts.items, usuels, now), quota) })].sort((a, b) => a.date.localeCompare(b.date));
   const enCours = posts.items.filter(p => p.statut !== 'publie'), faits = posts.items.filter(p => p.statut === 'publie').sort((a, b) => (b.date ?? b.creeLe).localeCompare(a.date ?? a.creeLe));
   const lignes: { date: string; post?: Post; prevu?: Prevu }[] = [...enCours.map(post => ({ date: post.date ?? '', post })), ...prevus.map(prevu => ({ date: prevu.date, prevu }))].sort((a, b) => a.date.localeCompare(b.date));
   const semaines = new Map<string, typeof lignes>(); for (const l of lignes) { const s = !l.date ? 'Sans date' : l.date < today ? 'Déjà passé' : `Semaine du ${format(startOfWeek(new Date(`${l.date}T12:00`), { weekStartsOn: 1 }), 'd MMMM', { locale: fr })}`; semaines.set(s, [...(semaines.get(s) ?? []), l]); }
   const sons = testSon ? sonsDuTest(prevus, posts.items, today) : {}, titreSon = (id?: string) => { const t = INSTAGRAM.find(x => x.id === id); return t && `Son sur Instagram : ${t.titre}, ${t.artiste}`; };
   const enregistrer = (p: Prevu) => posts.add({ texte: texteComplet(p.proposition), titre: p.proposition.titre, proposition: p.proposition.id, affiche: p.proposition.affiche, video: p.proposition.video, media: p.proposition.photos, montage: p.proposition.video || p.proposition.photos ? undefined : p.proposition.montage, plateformes: p.proposition.tiktok ? ['TikTok'] : ['Facebook', 'Instagram', 'TikTok'], sonInstagram: sons[p.proposition.id] ?? '', date: p.date, heure: p.heure, statut: 'programme', auto: true, valideLe: new Date().toISOString(), creeLe: new Date().toISOString() });
-  const now = new Date(), attente = enCours.filter(p => ['valide', 'change'].includes(etatParution(p, now))), muet = attente.length > 0 && !!passage && now.getTime() - Date.parse(passage) > 26 * 36e5;
+  const attente = enCours.filter(p => ['valide', 'change'].includes(etatParution(p, now))), muet = attente.length > 0 && !!passage && now.getTime() - Date.parse(passage) > 26 * 36e5;
   const pretes = (l: typeof lignes) => l.flatMap(x => (x.prevu?.proposition.tiktok && !tropJuste(`${x.prevu.date}T${x.prevu.heure}`, now) ? [x.prevu] : []));
   const ouvrirProposition = (p: Proposition) => { const q = prevus.find(x => x.proposition.id === p.id) ?? prevus[0]; setOuverte({ proposition: p, date: q?.date ?? today, heure: q?.heure, son: sons[p.id] }); };
   return (
@@ -52,7 +53,7 @@ export default function ReseauxPanel({ jour }: { jour?: string }) {
           <p className={`w-full text-xs ${MUTED}`}>Je prépare la vidéo, le texte, la date et l'heure. Rien ne part sans ton accord. Ce que tu valides part tout seul.</p>
         </div>
         <CarteQuota liste={evenements(posts.items, prevus, now)} max={quota} today={today} regler={regler} />
-        <EssaiTikTok essai={essai} posts={posts.items} today={today} regler={regler} />
+        <EssaiTikTok essai={essai} limite={quota != null} proposees={prevus.filter(p => p.proposition.tiktok).length} posts={posts.items} today={today} regler={regler} />
         <TestSon actif={testSon} posts={posts.items} now={now} regler={regler} />
         {muet && <p role="alert" className="rounded-[20px] bg-[#FF3B30]/[0.1] px-4 py-3 text-sm font-medium text-[#A80016]">Le passage automatique n'a pas eu lieu depuis plus d'un jour. Dis-le à Claude, et publie à la main en attendant.</p>}
         {[...semaines].map(([s, l]) => { const courtes = pretes(l); return (

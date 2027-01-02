@@ -8,7 +8,7 @@ import { ecartJours } from '../../../lib/factures';
 import { evenements, lundi, plus, semaine, sorti } from '../../../lib/reseaux/calendrier';
 import { programmer, programmerCourtes, propositionsDuLot } from '../../../lib/reseaux/programme';
 import { etatParution } from '../../../lib/reseaux/parution';
-import { quota } from '../../../lib/reseaux/quota';
+import { placesRestantes, quota } from '../../../lib/reseaux/quota';
 import { JaugeQuota } from '../../Reseaux/Quota';
 import { LigneSemaine } from '../../Reseaux/Calendrier';
 import ReseauxPanel from '../../Reseaux/ReseauxPanel';
@@ -17,7 +17,7 @@ import { Carte, type Ouverture } from './Carte';
 
 export default function Reseaux({ posts, today, o }: { posts: ReturnType<typeof usePosts>; today: string; o: Ouverture }) {
   const { items } = posts, { lots } = useMedias(), { rythme, ecartees, essai, quota: max } = useReglagesReseaux(), [jour, setJour] = useState<string>();
-  const now = new Date(), usuels = programmer({ today, rythme, nb: rythme * 6, posts: items, lots: lots.flatMap(propositionsDuLot), ecartees }), prevus = [...usuels, ...programmerCourtes({ today, essai, posts: items, prevus: usuels, ecartees })], liste = evenements(items, prevus, now), debut = lundi(today);
+  const now = new Date(), usuels = programmer({ today, rythme, nb: rythme * 10, posts: items, lots: lots.flatMap(propositionsDuLot), ecartees }), prevus = [...usuels, ...programmerCourtes({ today, essai, posts: items, prevus: usuels, ecartees, reste: placesRestantes(evenements(items, usuels, now), max) })], liste = evenements(items, prevus, now), debut = lundi(today);
   const faits = liste.filter(e => sorti(e.etat) && e.date <= today), jours = faits.length ? ecartJours(faits[faits.length - 1].date, today) : 0, suite = liste.find(e => e.date >= today && !sorti(e.etat)), soucis = items.filter(p => ['erreur', 'rate'].includes(etatParution(p, now))).length;
   const ouvrir = (d: string) => { setJour(d); o.ouvrir('reseaux'); }, suivi: Ouverture = { ...o, ouvrir: id => { if (!id) setJour(undefined); o.ouvrir(id); } };
   return (
