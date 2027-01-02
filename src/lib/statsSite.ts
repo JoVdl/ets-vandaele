@@ -37,5 +37,12 @@ export function visitesDuJour(l: Visite[], jour: string) {
   const m = new Map<string, Visite[]>(); for (const v of l) if (v.source !== 'équipe' && cle(v.t) === jour) m.set(v.sid, [...(m.get(v.sid) ?? []), v]);
   return [...m.values()].map(x => { x.sort((a, b) => a.t.getTime() - b.t.getTime()); return { cle: x[0].sid, t: x[0].t, source: nomSource(x[0].source), mobile: x[0].device === 'mobile', pages: x.map(v => nomPage(v.path)), secondes: x.reduce((a, v) => a + (v.duration ?? 0), 0) }; }).sort((a, b) => b.t.getTime() - a.t.getTime());
 }
+const COURT: Record<string, string> = { direct: 'En direct', interne: 'En direct', 'moteur de recherche': 'Recherche web', 'réseau social': 'Réseaux sociaux', 'autre site': 'Autre site', campagne: 'Campagne' };
+// The latest visits, newest first, in a few words each. outil: the visitor opened the estimation tool
+export function dernieresVisites(l: Visite[], nb: number, now: Date) {
+  const m = new Map<string, Visite[]>(); for (const v of l) if (v.source !== 'équipe') m.set(v.sid, [...(m.get(v.sid) ?? []), v]);
+  const jour = (d: Date) => { const n = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / JOUR); return n <= 0 ? '' : n === 1 ? 'Hier ' : `${format(d, 'd/MM')} `; };
+  return [...m.values()].map(x => [...x].sort((a, b) => a.t.getTime() - b.t.getTime())).sort((a, b) => b[0].t.getTime() - a[0].t.getTime()).slice(0, nb).map(x => { const pages = x.map(v => nomPage(v.path)).filter((y, i, t) => y !== t[i - 1]), s = x[0].source; return { cle: x[0].sid, quand: `${jour(x[0].t)}${format(x[0].t, 'HH:mm')}`, source: s ? COURT[s] ?? s : 'Inconnue', pages, outil: pages.includes(PAGES.estimation) }; });
+}
 export const ETAPES_OUTIL = ['Zone', 'Problèmes', 'Travaux', 'Détails', 'Coordonnées', 'Terminé'];
 export const entonnoir = (s: SessionOutil[]) => ETAPES_OUTIL.map((nom, i) => ({ nom, n: i === 5 ? s.filter(x => x.completed).length : s.filter(x => x.completed || (x.last_panel ?? 1) >= i + 1).length }));

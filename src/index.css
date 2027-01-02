@@ -149,34 +149,22 @@ html[data-ui="light"]:not(.dark) .text-slate-400 { color: #5F6E82; }
 html[data-ui="light"]:not(.dark) .text-slate-300 { color: #7D8A9C; }
 html[data-ui="light"]:not(.dark) .text-amber-500 { color: #A35A00; }
 
-/* Website tile: stacked, or side by side when wide; the aerial photo takes the height that is free */
+/* Website tile: customers then audience, side by side as soon as there is room; the photo takes the free height */
 .site-tuile { container-type: size; }
 .site-corps { flex-direction: column; }
-.site-une { flex-shrink: 0; }
-.site-photo { flex-shrink: 0; height: clamp(64px, 32cqh, 200px); }
-@container (max-height: 215px) and (max-width: 339px) { .site-photo { display: none; } }
-@container ((min-width: 460px) and (min-height: 236px)) or (min-width: 600px) {
+.site-gauche { display: contents; }
+.site-droite { flex-shrink: 0; order: 1; max-height: 176px; }
+.site-photo { height: clamp(58px, 22cqh, 150px); }
+.site-plus { display: none; }
+.site-suite { order: 2; }
+@container (min-width: 400px) {
   .site-corps { flex-direction: row; }
-  .site-une { flex: 1.15 1 0; min-width: 0; max-height: 100%; align-self: flex-start; }
-  .site-photo { height: clamp(40px, 100cqh - 176px, 260px); }
+  .site-suite { margin-top: 4px; }
+  .site-gauche { display: block; flex: 1.25 1 0; height: 100%; }
+  .site-droite { flex: 1 1 0; height: 100%; max-height: none; }
+  .site-photo { height: clamp(58px, 100cqh - 120px, 84px); }
 }
-/* Wide but low: the photo stands on the left of the card, and the next customer fits below */
-@container (min-width: 340px) and (max-width: 599px) and (max-height: 235px) {
-  .site-corps { gap: 6px; }
-  .site-vue { padding-left: 34%; }
-  .site-vue .site-photo { position: absolute; left: 0; top: 0; bottom: 0; width: 34%; height: auto; }
-  .site-texte { padding-top: 8px; }
-  .site-gestes { padding-top: 6px; padding-bottom: 9px; }
-  .site-vignette { width: 36px; height: 36px; }
-}
-/* Lower still: the next customers stand side by side on one line */
-@container (min-width: 340px) and (max-width: 599px) and (max-height: 212px) {
-  .site-gestes { padding-top: 4px; padding-bottom: 7px; }
-  .site-gestes > * { padding-top: 5px; padding-bottom: 5px; }
-  .site-texte { padding-top: 6px; }
-  .site-suite { display: flex; gap: 10px; }
-  .site-suite > li { flex: 1 1 0; min-width: 0; }
-  .site-suite > li:nth-child(n + 4), .site-phrase { display: none; }
-  .site-suite button { padding: 0; gap: 7px; }
-  .site-vignette { width: 32px; height: 32px; border-radius: 9px; }
-}
+@container (min-width: 400px) and (min-height: 300px) { .site-photo { height: clamp(84px, 36cqh, 210px); } }
+@container (min-width: 400px) and (max-height: 245px) { .site-suite { display: none; } }
+@container (min-width: 400px) and (min-height: 246px) { .site-autres { display: none; } }
+@container (min-width: 400px) and (min-height: 260px) { .site-plus { display: flex; } }

@@ -36,7 +36,7 @@ export type LayoutMode = 'libre' | 'pousser';
 
 // Phone: full-width tiles, the most useful first
 const PHONE: [string, number, number][] = [
-  ['actions', 24, 13], ['cap', 24, 9], ['robot', 24, 13], ['agenda', 24, 9], ['chantiers', 24, 9], ['meteo', 24, 7], ['compta', 24, 9], ['devis', 24, 10], ['site', 24, 11],
+  ['actions', 24, 13], ['cap', 24, 9], ['robot', 24, 13], ['agenda', 24, 9], ['chantiers', 24, 9], ['meteo', 24, 7], ['compta', 24, 9], ['devis', 24, 10], ['site', 24, 17],
   ['mails', 24, 9], ['notes', 24, 8], ['marches', 24, 9], ['live', 24, 6], ['materiel', 24, 7], ['reseaux', 24, 10],
 ];
 // Upright tablet: two columns, each filled from top to bottom

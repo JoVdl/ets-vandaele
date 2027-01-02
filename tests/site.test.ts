@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { aFaire, contient, distanceKm, estMienne, estPub, lireDemande, nomDe, parClient, repereNom, normaliser, reperes, statutDe } from '../src/lib/demandesSite';
 import { preparerFiche } from '../src/lib/ficheSite';
-import { entonnoir, statsSite, visitesDuJour, type Visite } from '../src/lib/statsSite';
+import { entonnoir, statsSite, dernieresVisites, visitesDuJour, type Visite } from '../src/lib/statsSite';
 
 const now = new Date(2027, 0, 10, 12), v = (j: number, h: number, sid: string, x: Partial<Visite> = {}): Visite => ({ t: new Date(2027, 0, j, h), sid, path: '/', duration: 30, source: 'direct', device: 'mobile', referrer: '', ...x });
 describe('statistiques du site', () => {
@@ -12,6 +12,7 @@ describe('statistiques du site', () => {
     expect(s.parPage[0]).toMatchObject({ nom: 'Accueil', n: 3 }); expect(s.entrees).toEqual([{ nom: 'Accueil', n: 1 }]); expect(s.sites).toEqual([{ nom: 'google.com', n: 1 }]);
     expect(statsSite([], 7, now)).toMatchObject({ visiteurs: 0, secondes: 0 });
   });
+  it('les dernières visites, la plus récente en premier, sans l\'équipe', () => { const v = (sid: string, t: string, path: string, source: string): Visite => ({ sid, t: new Date(t), path, source }), d = dernieresVisites([v('a', '2030-03-19T10:00:00', '/', 'direct'), v('b', '2030-03-20T08:05:00', '/estimation.html', 'interne'), v('b', '2030-03-20T08:00:00', '/', 'moteur de recherche'), v('b', '2030-03-20T08:02:00', '/', 'interne'), v('c', '2030-03-20T09:00:00', '/', 'équipe'), v('d', '2030-03-12T09:00:00', '/', 'x')], 9, new Date('2030-03-20T12:00:00')); expect(d.map(x => [x.cle, x.quand, x.source, x.outil])).toEqual([['b', '08:00', 'Recherche web', true], ['a', 'Hier 10:00', 'En direct', false], ['d', '12/03 09:00', 'x', false]]); expect(d[0].pages).toEqual(['Accueil', 'Outil d\'estimation']); });
   it('détaille un jour, visite par visite', () => { const d = visitesDuJour(l, '2027-01-09'); expect(d).toHaveLength(1); expect(d[0]).toMatchObject({ pages: ['Accueil', 'Outil d\'estimation'], secondes: 120, mobile: true }); });
   it('suit l\'outil d\'estimation étape par étape', () => { expect(entonnoir([{ last_panel: 1 }, { last_panel: 3 }, { completed: true, last_panel: 5 }]).map(e => e.n)).toEqual([3, 2, 2, 1, 1, 1]); });
 });

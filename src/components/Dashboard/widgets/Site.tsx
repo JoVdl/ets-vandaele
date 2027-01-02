@@ -12,20 +12,23 @@ import Apercu from '../../Site/Apercu';
 import ConnexionSite from '../../Site/ConnexionSite';
 import DemandesSite from '../../Site/DemandesSite';
 import StatsSite from '../../Site/StatsSite';
+import { useStats } from '../../Site/useStats';
+import { dernieresVisites, statsSite } from '../../../lib/statsSite';
 import Segmented from '../../ui/Segmented';
-import { attempt, Button, eur, MUTED, Pill } from '../../ui/kit';
+import { attempt, Button, eur, MUTED, num, Pill } from '../../ui/kit';
 import { Carte, Vide, type Ouverture } from './Carte';
 
 type Vue = 'demandes' | 'stats';
 interface Client { c: Contact; d: Demande; e: Etat }
 const ATTEND = ['rappel', 'repondre', 'relancer'], prix = (d: Demande) => { const e = estimationClient(d); return e && `${Math.round(e.min).toLocaleString('fr-FR')} à ${eur(Math.round(e.max))}`; };
-// The website in one place. The tile answers one question: who is waiting for an answer, and for what work
+// The website in one place. The tile shows who is waiting for an answer, then who came to the site
 export default function Site({ o }: { o: Ouverture }) {
   const site = useSite(), { compte, demandes, err, moiAussi } = site, devis = useCreerDevis(), { items: suivis } = useSuivis(), { items: envois } = useEnvois(), [vue, setVue] = useState<Vue>('demandes'), [ouvert, setOuvert] = useState<{ id: string; ecrire: boolean } | null>(null), [now] = useState(() => new Date());
   const actives = (demandes ?? []).filter(d => !archivee(d)), mails = actives.map(d => lireDemande(d).mail.toLowerCase()).filter(Boolean), act = useActivite(mails);
   const tous: Client[] = parClient(actives).map(g => { const l = lireDemande(g.d), c = contactDe({ nom: l.nom, mail: l.mail, tel: l.tel, demandes: [g.d, ...g.autres] }, devis.items, suivis); return { c, d: g.d, e: etatDe(c, now, act, envois) }; }).sort((a, b) => ORDRE.indexOf(a.e.etape) - ORDRE.indexOf(b.e.etape) || (b.e.recu ?? '').localeCompare(a.e.recu ?? ''));
   const attend = tous.filter(x => ATTEND.includes(x.e.etape)), cours = tous.filter(x => ['visite', 'devis', 'attente'].includes(x.e.etape)), [une, ...suite] = attend, sel = tous.find(x => x.d.id === ouvert?.id);
   const ouvrir = (x: Client, ecrire = false) => { setOuvert({ id: x.d.id, ecrire }); if (statutDe(x.d) === 'nouveau') import('../../../lib/siteVitrine').then(m => m.changerDemande(x.d.id, { statut: 'a_traiter' })).catch(() => undefined); };
+  const voir = (v: Vue) => { setVue(v); o.ouvrir('site'); };
   const detail = compte === undefined ? <p className={`text-sm ${err ? 'text-[#A80016]' : MUTED}`}>{err || 'Connexion au site…'}</p> : !compte ? <ConnexionSite /> : (
     <div className="space-y-4">
       <Segmented<Vue> light value={vue} onChange={setVue} options={[{ value: 'demandes', label: 'Demandes' }, { value: 'stats', label: 'Statistiques' }]} />
@@ -39,10 +42,11 @@ export default function Site({ o }: { o: Ouverture }) {
           <div className="site-tuile h-full flex flex-col">
             {moiAussi && <div className="rounded-2xl bg-white/60 px-3 py-2 mb-2.5 flex-shrink-0 text-[13px] flex flex-wrap items-center gap-x-2 gap-y-1"><p className="flex-1 min-w-[130px]"><b>{moiAussi.nom}</b>, {moiAussi.fois} demandes. C'est toi ?</p>{([['Oui', true], ['Non', false]] as const).map(([t, oui]) => <button key={t} type="button" onClick={() => attempt(() => site.nomEstMoi(moiAussi.cle, oui), oui ? 'Ces demandes sont masquées' : 'Ces demandes restent affichées')} className={`rounded-full px-3 py-1.5 font-semibold ${oui ? 'bg-[#0B5A68] text-white' : 'bg-black/[0.07]'}`}>{t}</button>)}</div>}
             <div className="site-corps flex-1 min-h-0 flex gap-2.5">
-            {une ? <Vedette x={une} onOuvrir={() => ouvrir(une)} onEcrire={() => ouvrir(une, true)} /> : <div className="site-une rounded-[18px] bg-white/60 px-3.5 py-3 flex items-center gap-3"><span className="w-9 h-9 flex-shrink-0 rounded-full bg-[#14602A] text-white flex items-center justify-center"><Check size={18} /></span><p className="text-sm font-semibold">{tous.length ? 'Tout le monde a sa réponse' : 'Aucune demande pour le moment'}</p></div>}
-            <div className="flex-1 min-w-0 min-h-0">
+            <div className="site-gauche min-w-0">
+            {une ? <Vedette x={une} autres={suite.length} onAutres={() => voir('demandes')} onOuvrir={() => ouvrir(une)} onEcrire={() => ouvrir(une, true)} /> : <div className="site-une rounded-[18px] bg-white/60 px-3.5 py-3 flex items-center gap-3"><span className="w-9 h-9 flex-shrink-0 rounded-full bg-[#14602A] text-white flex items-center justify-center"><Check size={18} /></span><p className="text-sm font-semibold">{tous.length ? 'Tout le monde a sa réponse' : 'Aucune demande pour le moment'}</p></div>}
               <ul className="site-suite">{(une ? suite : cours).slice(0, 8).map(x => <Rang key={x.d.id} x={x} onOuvrir={() => ouvrir(x)} />)}</ul>
             </div>
+            <Audience uid={compte.uid} demandes={site.clients} onOuvrir={() => voir('stats')} />
           </div></div>)}
       </Carte>
       {sel && <FilClient key={sel.d.id} c={sel.c} devis={devis} ecrire={ouvert?.ecrire} onClose={() => setOuvert(null)} />}
@@ -50,19 +54,37 @@ export default function Site({ o }: { o: Ouverture }) {
   );
 }
 
-// The next customer to answer: the place seen from the air, the work and the two useful gestures
-function Vedette({ x, onOuvrir, onEcrire }: { x: Client; onOuvrir: () => void; onEcrire: () => void }) {
+// The next customer to answer: the place seen from the air, the work and the useful gestures
+function Vedette({ x, autres, onOuvrir, onEcrire, onAutres }: { x: Client; autres: number; onOuvrir: () => void; onEcrire: () => void; onAutres: () => void }) {
   const l = lireDemande(x.d), carte = l.lat != null && l.lng != null, p = prix(x.d), quoi = l.travaux.join(', ') || l.message;
+  const nom = <span className="flex items-center gap-2"><b className="flex-1 min-w-0 truncate text-[15px] tracking-tight">{l.nom}</b><Pill tone={ETAPES[x.e.etape].ton}>{ETAPES[x.e.etape].nom}</Pill></span>;
   return (
-    <article className={`site-une ${carte ? 'site-vue' : ''} relative rounded-[18px] overflow-hidden bg-white/75 flex flex-col`}>
-      <button type="button" onClick={onOuvrir} className="flex-1 min-h-0 w-full text-left flex flex-col">
-        {carte && <span className="site-photo relative block w-full overflow-hidden bg-[#DDE9E4]"><Apercu d={x.d} lat={l.lat!} lng={l.lng!} /></span>}
-        <span className="site-texte block w-full px-3.5 pt-2.5"><span className="flex items-center gap-2"><b className="flex-1 min-w-0 truncate text-[15px] tracking-tight">{l.nom}</b><Pill tone={ETAPES[x.e.etape].ton}>{ETAPES[x.e.etape].nom}</Pill></span>
-          <span className={`block text-[13px] leading-snug mt-0.5 ${carte ? 'truncate' : 'line-clamp-3'}`}>{quoi}</span>
-          <span className={`block text-xs truncate mt-0.5 ${MUTED}`}>{[l.lieu, x.e.phrase].filter(Boolean).join(' · ')}</span>{p && <b className="block text-[17px] tracking-tight tabular-nums mt-1">{p}</b>}</span>
+    <article className="flex-shrink-0 rounded-[18px] overflow-hidden bg-white/75">
+      <button type="button" onClick={onOuvrir} className="block w-full text-left">
+        {carte && <span className="site-photo relative block w-full overflow-hidden bg-[#DDE9E4]"><span className="absolute inset-x-0 top-0 bottom-5"><Apercu d={x.d} lat={l.lat!} lng={l.lng!} /></span><span className="absolute inset-x-0 bottom-0 px-3 pb-1.5 pt-7 text-white bg-gradient-to-t from-black/85 to-transparent">{nom}</span></span>}
+        <span className="block px-3 pt-2">{!carte && nom}
+          <span className={`block text-[13px] leading-snug ${carte ? 'truncate' : 'line-clamp-3 mt-0.5'}`}>{quoi}</span>
+          <span className={`block text-xs truncate ${MUTED}`}>{[l.lieu, x.e.phrase].filter(Boolean).join(' · ')}</span>{p && <b className="block text-base leading-snug tracking-tight tabular-nums">{p}</b>}</span>
       </button>
-      <div className="site-gestes flex items-center gap-2 px-3.5 pt-2 pb-3"><button type="button" onClick={onEcrire} className="inline-flex items-center gap-1.5 rounded-full bg-[#0B5A68] text-white text-[13px] font-semibold px-4 py-2 active:scale-95 transition"><Reply size={15} />{x.e.etape === 'relancer' ? 'Relancer' : 'Répondre'}</button>{l.tel && <a href={`tel:${l.tel.replace(/[^\d+]/g, '')}`} aria-label={`Appeler ${l.nom}`} title={l.tel} className="w-9 h-9 rounded-full bg-black/[0.07] flex items-center justify-center"><Phone size={16} /></a>}</div>
+      <div className="flex items-center gap-1.5 px-3 pt-1.5 pb-2.5"><button type="button" onClick={onEcrire} className="inline-flex items-center gap-1.5 rounded-full bg-[#0B5A68] text-white text-[13px] font-semibold px-3.5 h-8 active:scale-95 transition"><Reply size={15} />{x.e.etape === 'relancer' ? 'Relancer' : 'Répondre'}</button>{l.tel && <a href={`tel:${l.tel.replace(/[^\d+]/g, '')}`} aria-label={`Appeler ${l.nom}`} title={l.tel} className="w-8 h-8 flex-shrink-0 rounded-full bg-black/[0.07] flex items-center justify-center"><Phone size={15} /></a>}
+        {autres > 0 && <button type="button" onClick={onAutres} aria-label={`Voir les ${autres} autres clients en attente`} title={`${autres} autres en attente`} className="site-autres ml-auto h-8 px-2.5 rounded-full bg-[#FFDAD7] text-[#8F0012] text-[13px] font-semibold tabular-nums">+{autres}</button>}</div>
     </article>
+  );
+}
+
+// Who came to the site this week, and the latest visits
+function Audience({ uid, demandes, onOuvrir }: { uid: string; demandes: Demande[] | null; onOuvrir: () => void }) {
+  const { lu, err } = useStats(uid, 7, false), s = lu && statsSite(lu.visites, 7, lu.le, true), max = Math.max(1, ...(s?.jours.map(j => j.visiteurs) ?? [])), semaine = lu ? lu.visites.filter(v => v.t.getTime() >= lu.le.getTime() - 7 * 864e5) : [], visites = lu ? dernieresVisites(lu.visites, 12, lu.le) : [];
+  const recues = lu ? (demandes ?? []).filter(d => d.date && d.date.getTime() >= lu.le.getTime() - 7 * 864e5).length : 0, outil = lu ? dernieresVisites(semaine, 1e5, lu.le).filter(v => v.outil).length : 0;
+  return (
+    <button type="button" onClick={onOuvrir} aria-label="Ouvrir les statistiques du site" className="site-droite min-w-0 text-left rounded-[18px] bg-white/50 px-3 py-2 overflow-hidden">
+      {!s ? <span className={`text-[13px] ${MUTED}`}>{err || 'Lecture des visites…'}</span> : <>
+        <span className="flex items-end gap-2"><span className="flex-shrink-0"><b className="block text-[22px] leading-none tracking-tight tabular-nums">{num(s.visiteurs)}</b><span className="block text-xs leading-tight mt-1">visiteurs, 7 jours</span><span className={`block text-xs leading-tight ${MUTED}`}>{s.avant ? `${num(s.avant)} avant` : ''}</span></span>
+          <span aria-hidden className="flex-1 flex items-end justify-end gap-[3px] h-11">{s.jours.map((j, i) => <i key={j.jour} className={`flex-1 max-w-[12px] rounded-t-[3px] ${i === 6 ? 'bg-[#0B5A68]' : 'bg-[#0B7285]/45'}`} style={{ height: `${Math.max(5, j.visiteurs / max * 100)}%` }} />)}</span></span>
+        <span className="site-plus gap-1.5 mt-2.5 text-center">{([[s.visites, 'visites'], [outil, 'sur l\'outil'], [recues, recues > 1 ? 'demandes' : 'demande']] as const).map(([n, t]) => <span key={t} className="flex-1 rounded-xl bg-white/60 py-1.5"><b className="block text-[15px] leading-tight tabular-nums">{num(n)}</b><span className={`block text-[11px] ${MUTED}`}>{t}</span></span>)}</span>
+        <span className="block text-xs font-bold mt-2 pt-1.5 border-t border-black/[0.08]">Dernières visites</span>
+        {visites.length ? visites.map(v => <span key={v.cle} className="block text-xs leading-[1.3] mt-1"><span className="block truncate"><b className="font-semibold tabular-nums">{v.quand}</b> {v.source}</span><span className={`block truncate ${v.outil ? 'text-[#0B5A68] font-semibold' : MUTED}`}>{v.pages.join(' › ')}</span></span>) : <span className={`block text-xs ${MUTED}`}>Aucune depuis 14 jours.</span>}</>}
+    </button>
   );
 }
 
