@@ -1,5 +1,6 @@
 // Bank statements read on the device: any French bank export (CSV, Excel, OFX, QIF, CAMT.053).
 // Operations are sorted by kind of expense and matched with the invoices. Nothing is sent anywhere but the sealed vault.
+import type { Facture } from '../types';
 import type { LigneFacture } from './factures';
 import { ecartJours } from './factures';
 import { cleClient, nomClient } from './clients';
@@ -154,7 +155,7 @@ export const nomsConnus = (ops: Op[]) => { const m = new Map<string, string>(); 
 
 // ── Payments received and invoices ──
 export interface Rapprochement { op: Op; lignes: LigneFacture[]; sur: boolean; pourquoi: string }
-const mots = (l: LigneFacture) => [...new Set(cleClient(`${nomClient(l.chantier) ?? ''} ${l.chantier.nom}`).split(' '))].filter(m => m.length > 3 && !/^(curage|broyage|lac|etang|travaux|chantier|mairie|commune|faucardage|berges|pour|avec|entretien)$/.test(m));
+export const mots = (l: Pick<LigneFacture, 'chantier'> & { facture?: Facture }) => [...new Set(cleClient(`${nomClient(l.chantier) ?? ''} ${l.chantier.nom} ${l.facture?.henrri?.client ?? ''}`).split(' '))].filter(m => m.length > 3 && !/^(curage|broyage|lac|etang|travaux|chantier|mairie|commune|faucardage|berges|pour|avec|entretien)$/.test(m));
 const cite = (o: Op, l: LigneFacture) => { const t = ` ${cleClient(`${o.l} ${/probable|confirmer/i.test(o.n ?? '') ? '' : o.n ?? ''}`)} `; // a guessed name proves nothing
   const no = l.facture.numero && cleClient(l.facture.numero); return (!!no && no.length > 2 && t.replace(/ /g, '').includes(no.replace(/ /g, ''))) || mots(l).some(m => t.includes(` ${m} `)) || (!!l.chantier.client && t.includes(` ${cleClient(l.chantier.client)} `)); };
 export function rapprocher(ops: Op[], lignes: LigneFacture[]): Rapprochement[] {

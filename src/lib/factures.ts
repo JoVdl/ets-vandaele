@@ -64,7 +64,7 @@ export function chantiersAFacturer(chantiers: Chantier[], today: string, factura
     const etat = getEffectiveEtat(c);
     if (etat !== 'termine' && !(etat === 'en_cours' && c.dateFin < today)) continue;
     const detail = c.facturation?.factures ?? [];
-    if (!detail.length && c.factureFaite) continue;
+    if ((!detail.length && c.factureFaite) || c.facturation?.soldee) continue;
     const r = resteDe(c, today, facturableDe(c));
     if (r.reste > 1) out.push(r);
   }

@@ -1,5 +1,5 @@
 // Bridge to Henrri (quotes and invoices). It only ever creates DRAFT quotes and reads the list of quotes: nothing is
-// finalised, sent or invoiced from here. The API keys are checked, then kept in "acces/henrri", which the database
+// finalised, sent or invoiced from here. Invoices and customers are read only. The API keys are checked, then kept in "acces/henrri", which the database
 // rules close to everyone; they are never sent back to the browser.
 import { onRequest } from 'firebase-functions/v2/https';
 import * as admin from 'firebase-admin';
@@ -24,7 +24,7 @@ async function entrer(c: Pick<Cles, 'id' | 'secret' | 'env'>): Promise<string | 
   return t;
 }
 
-const QUOI: [RegExp, string][] = [[/^\/customers/, 'clients'], [/^\/items|^\/itemcategories/, 'articles'], [/^\/units/, 'unités'], [/^\/documents/, 'devis']];
+const QUOI: [RegExp, string][] = [[/^\/customers/, 'clients'], [/^\/items|^\/itemcategories/, 'articles'], [/^\/units/, 'unités'], [/^\/documents/, 'devis et factures']];
 async function appeler<T>(c: Cles, methode: string, chemin: string, corps?: unknown): Promise<T> {
   const t = await entrer(c); if (!t) throw new Refus(409, 'Henrri refuse la clé : elle a peut-être expiré (6 mois). Crée une nouvelle clé.');
   const r = await fetch(`${BASES[c.env]}${chemin}`, { method: methode, headers: { Authorization: `Bearer ${t}`, ...(corps ? { 'Content-Type': 'application/json' } : {}) }, body: corps ? JSON.stringify(corps) : undefined, signal: AbortSignal.timeout(25000) });
@@ -94,6 +94,23 @@ async function lister(c: Cles) {
   return out.filter(x => !x.isDeleted).map(x => ({ id: x.id, numero: x.identity ?? null, titre: x.title ?? null, client: x.customer?.name ?? null, date: x.date?.slice(0, 10) ?? null, ht: x.priceBeforeTax ?? 0, ttc: x.priceAfterTax ?? 0, finalise: !!x.finalized, accepte: !!x.validated, modifie: x.lastModificationDate ?? null }));
 }
 
+// Everything read page by page, 100 at a time
+async function toutes<T>(c: Cles, chemin: string, pages: number): Promise<T[]> {
+  const out: T[] = []; for (let p = 1; p <= pages; p++) { const x = await appeler<Page<T>>(c, 'GET', `${chemin}&limit=100&page=${p}`); out.push(...(x.elements ?? [])); if (!x.meta?.hasNext) break; }
+  return out;
+}
+// Issued invoices only: a draft has not been sent to anyone
+export async function factures(c: Cles) {
+  type Doc = { id: number; identity?: string; title?: string; date?: string; finalized?: boolean; isDeleted?: boolean; paid?: boolean; priceBeforeTax?: number; priceAfterTax?: number; customerId?: number; customer?: { id?: number; name?: string; tradeName?: string }; documentType?: { documentKind?: string } };
+  const l = await toutes<Doc>(c, '/documents?documentTypes=invoice&documentTypes=progressInvoice&documentTypes=depositInvoice&finalized=true&sortBy=id&sortOrder=descending', 10);
+  return l.filter(x => !x.isDeleted && x.finalized !== false).map(x => ({ id: x.id, numero: x.identity ?? null, titre: x.title ?? null, clientId: x.customerId ?? x.customer?.id ?? null, client: x.customer?.name || x.customer?.tradeName || null, date: x.date?.slice(0, 10) ?? null, ht: x.priceBeforeTax ?? 0, ttc: x.priceAfterTax ?? 0, payee: x.paid === true, acompte: x.documentType?.documentKind === 'depositInvoice' }));
+}
+// Names only: nothing else about a customer is needed to find an invoice
+export async function clients(c: Cles) {
+  type Client = { id: number; name?: string; tradeName?: string; isDeleted?: boolean };
+  return (await toutes<Client>(c, '/customers?sortBy=name', 10)).filter(x => !x.isDeleted).map(x => ({ id: x.id, nom: x.name || x.tradeName || '' })).filter(x => x.nom);
+}
+
 // One quote with its lines, so that what was changed in Henrri comes back into the app. Reads only.
 export async function lire(c: Cles, id: number) {
   type Doc = { identity?: string; title?: string; subtitle?: string; date?: string; finalized?: boolean; validated?: boolean; isDeleted?: boolean; priceBeforeTax?: number; priceAfterTax?: number; lastModificationDate?: string; customer?: { name?: string } };
@@ -134,6 +151,8 @@ export const henrri = onRequest({ region: 'europe-west1', cors: ORIGINES, timeou
     const c = (await doc().get()).data() as Cles | undefined;
     if (action === 'etat' || !c) { if (!c && action !== 'etat') throw new Refus(409, 'Henrri n\'est pas encore relié'); res.json(c ? { relie: true, env: c.env, le: c.le } : { relie: false }); return; }
     if (action === 'liste') { res.json({ devis: await lister(c), env: c.env }); return; }
+    if (action === 'factures') { res.json({ factures: await factures(c) }); return; }
+    if (action === 'clients') { res.json({ clients: await clients(c) }); return; }
     if (action === 'lire') { const n = Number((req.body as Record<string, unknown>).doc); if (!Number.isInteger(n) || n <= 0) throw new Refus(400, 'Devis inconnu'); res.json(await lire(c, n)); return; }
     if (action === 'envoyer') { res.json(await envoyer(c, verifierEnvoi(devis))); return; }
     throw new Refus(400, 'Demande inconnue');
