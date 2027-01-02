@@ -21,12 +21,13 @@ import { Carte, Vide, type Ouverture } from './Carte';
 type Vue = 'demandes' | 'stats';
 interface Client { c: Contact; d: Demande; e: Etat }
 const ATTEND = ['rappel', 'repondre', 'relancer'], prix = (d: Demande) => { const e = estimationClient(d); return e && `${Math.round(e.min).toLocaleString('fr-FR')} à ${eur(Math.round(e.max))}`; };
+const MOT = { oui: 'Veut être recontacté', non: 'Juste une estimation', inconnu: 'Recontact inconnu' };
 // The website in one place. The tile shows who is waiting for an answer, then who came to the site
 export default function Site({ o }: { o: Ouverture }) {
   const site = useSite(), { compte, demandes, err, moiAussi } = site, devis = useCreerDevis(), { items: suivis } = useSuivis(), { items: envois } = useEnvois(), [vue, setVue] = useState<Vue>('demandes'), [ouvert, setOuvert] = useState<{ id: string; ecrire: boolean } | null>(null), [now] = useState(() => new Date());
   const actives = (demandes ?? []).filter(d => !archivee(d)), mails = actives.map(d => lireDemande(d).mail.toLowerCase()).filter(Boolean), act = useActivite(mails);
   const tous: Client[] = parClient(actives).map(g => { const l = lireDemande(g.d), c = contactDe({ nom: l.nom, mail: l.mail, tel: l.tel, demandes: [g.d, ...g.autres] }, devis.items, suivis); return { c, d: g.d, e: etatDe(c, now, act, envois) }; }).sort((a, b) => ORDRE.indexOf(a.e.etape) - ORDRE.indexOf(b.e.etape) || (b.e.recu ?? '').localeCompare(a.e.recu ?? ''));
-  const attend = tous.filter(x => ATTEND.includes(x.e.etape)), cours = tous.filter(x => ['visite', 'devis', 'attente'].includes(x.e.etape)), [une, ...suite] = attend, sel = tous.find(x => x.d.id === ouvert?.id);
+  const attend = tous.filter(x => ATTEND.includes(x.e.etape)), cours = tous.filter(x => ['estimation', 'visite', 'devis', 'attente'].includes(x.e.etape)), [une, ...suite] = attend, sel = tous.find(x => x.d.id === ouvert?.id);
   const ouvrir = (x: Client, ecrire = false) => { setOuvert({ id: x.d.id, ecrire }); if (statutDe(x.d) === 'nouveau') import('../../../lib/siteVitrine').then(m => m.changerDemande(x.d.id, { statut: 'a_traiter' })).catch(() => undefined); };
   const voir = (v: Vue) => { setVue(v); o.ouvrir('site'); };
   const detail = compte === undefined ? <p className={`text-sm ${err ? 'text-[#A80016]' : MUTED}`}>{err || 'Connexion au site…'}</p> : !compte ? <ConnexionSite /> : (
@@ -44,7 +45,7 @@ export default function Site({ o }: { o: Ouverture }) {
             <div className="site-corps flex-1 min-h-0 flex gap-2.5">
             <div className="site-gauche min-w-0">
             {une ? <Vedette x={une} autres={suite.length} onAutres={() => voir('demandes')} onOuvrir={() => ouvrir(une)} onEcrire={() => ouvrir(une, true)} /> : <div className="site-une rounded-[18px] bg-white/60 px-3.5 py-3 flex items-center gap-3"><span className="w-9 h-9 flex-shrink-0 rounded-full bg-[#14602A] text-white flex items-center justify-center"><Check size={18} /></span><p className="text-sm font-semibold">{tous.length ? 'Tout le monde a sa réponse' : 'Aucune demande pour le moment'}</p></div>}
-              <ul className="site-suite">{(une ? suite : cours).slice(0, 8).map(x => <Rang key={x.d.id} x={x} onOuvrir={() => ouvrir(x)} />)}</ul>
+              <ul className="site-suite">{(une ? [...suite, ...cours.filter(x => x.e.etape === 'estimation')] : cours).slice(0, 8).map(x => <Rang key={x.d.id} x={x} onOuvrir={() => ouvrir(x)} />)}</ul>
             </div>
             <Audience uid={compte.uid} demandes={site.clients} onOuvrir={() => voir('stats')} />
           </div></div>)}
@@ -64,7 +65,7 @@ function Vedette({ x, autres, onOuvrir, onEcrire, onAutres }: { x: Client; autre
         {carte && <span className="site-photo relative block w-full overflow-hidden bg-[#DDE9E4]"><span className="absolute inset-x-0 top-0 bottom-5"><Apercu d={x.d} lat={l.lat!} lng={l.lng!} /></span><span className="absolute inset-x-0 bottom-0 px-3 pb-1.5 pt-7 text-white bg-gradient-to-t from-black/85 to-transparent">{nom}</span></span>}
         <span className="block px-3 pt-2">{!carte && nom}
           <span className={`block text-[13px] leading-snug ${carte ? 'truncate' : 'line-clamp-3 mt-0.5'}`}>{quoi}</span>
-          <span className={`block text-xs truncate ${MUTED}`}>{[l.lieu, x.e.phrase].filter(Boolean).join(' · ')}</span>{p && <b className="block text-base leading-snug tracking-tight tabular-nums">{p}</b>}</span>
+          <span className={`block text-xs truncate ${MUTED}`}>{l.recontact && <b className={l.recontact === 'oui' ? 'text-[#A34A00]' : 'text-[#1C1C1E]'}>{MOT[l.recontact]} · </b>}{[l.lieu, x.e.phrase].filter(Boolean).join(' · ')}</span>{p && <b className="block text-base leading-snug tracking-tight tabular-nums">{p}</b>}</span>
       </button>
       <div className="flex items-center gap-1.5 px-3 pt-1.5 pb-2.5"><button type="button" onClick={onEcrire} className="inline-flex items-center gap-1.5 rounded-full bg-[#0B5A68] text-white text-[13px] font-semibold px-3.5 h-8 active:scale-95 transition"><Reply size={15} />{x.e.etape === 'relancer' ? 'Relancer' : 'Répondre'}</button>{l.tel && <a href={`tel:${l.tel.replace(/[^\d+]/g, '')}`} aria-label={`Appeler ${l.nom}`} title={l.tel} className="w-8 h-8 flex-shrink-0 rounded-full bg-black/[0.07] flex items-center justify-center"><Phone size={15} /></a>}
         {autres > 0 && <button type="button" onClick={onAutres} aria-label={`Voir les ${autres} autres clients en attente`} title={`${autres} autres en attente`} className="site-autres ml-auto h-8 px-2.5 rounded-full bg-[#FFDAD7] text-[#8F0012] text-[13px] font-semibold tabular-nums">+{autres}</button>}</div>
@@ -93,7 +94,7 @@ function Rang({ x, onOuvrir }: { x: Client; onOuvrir: () => void }) {
   return (
     <li><button type="button" onClick={onOuvrir} className="w-full text-left flex items-center gap-2.5 py-1.5">
       <span className="site-vignette relative w-11 h-11 flex-shrink-0 rounded-xl overflow-hidden bg-white/70 flex items-center justify-center text-[13px] font-bold text-[#0B5A68]">{l.lat != null && l.lng != null ? <span className="absolute left-1/2 top-1/2 w-0 h-0 scale-[.3]"><Apercu d={x.d} lat={l.lat} lng={l.lng} /></span> : l.nom.replace(/^(M\.|Mme|Mr)\s+/i, '').slice(0, 1).toUpperCase()}</span>
-      <span className="flex-1 min-w-0"><b className="block text-[13px] leading-tight truncate">{l.nom}</b><span className="block text-xs truncate">{p ?? l.resume}</span><span className={`site-phrase block text-xs truncate ${MUTED}`}>{x.e.phrase}</span></span>
+      <span className="flex-1 min-w-0"><b className="block text-[13px] leading-tight truncate">{l.nom}</b><span className="block text-xs truncate">{p ?? l.resume}</span><span className={`site-phrase block text-xs truncate ${MUTED}`}>{l.recontact && x.e.etape !== 'estimation' && <b className={l.recontact === 'oui' ? 'text-[#A34A00]' : ''}>{MOT[l.recontact]} · </b>}{x.e.phrase}</span></span>
     </button></li>
   );
 }

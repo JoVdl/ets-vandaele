@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Archive, ArrowRight, Calculator, ChevronDown, MapPin, Megaphone, MessagesSquare, Phone, PhoneCall, User } from 'lucide-react';
+import { Archive, ArrowRight, Calculator, ChevronDown, MapPin, Megaphone, MessagesSquare, Phone, User } from 'lucide-react';
 import { format, formatDistanceToNowStrict } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import type { CreerDevis } from '../../hooks/useCreerDevis';
@@ -11,6 +11,7 @@ import { estimationClient } from '../../lib/estimationDevis';
 import type { Demande } from '../../lib/siteVitrine';
 import { attempt, Button, eur, MUTED, num, Pill } from '../ui/kit';
 import Apercu from './Apercu';
+import Recontact from './Recontact';
 
 const TON: Record<Statut, string> = { nouveau: 'bg-[#0A4FC0] text-white', a_traiter: 'bg-[#FFE3B8] text-[#7A4000]', contacte: 'bg-[#D3E4FF] text-[#0A4FC0]', devis_envoye: 'bg-[#E4DBFF] text-[#4B2FA8]', chantier_gagne: 'bg-[#CDF2D3] text-[#14602A]', sans_suite: 'bg-black/[0.07] text-[#3B4943]' };
 const ROND = 'w-10 h-10 flex-shrink-0 rounded-full bg-black/[0.06] hover:bg-black/[0.11] flex items-center justify-center transition', e0 = (n: number) => eur(Math.round(n));
@@ -34,7 +35,7 @@ export default function CarteDemande({ d, autres, site, devis, ouverte, fiche, p
           {l.travaux.length > 0 && <p className="font-semibold text-sm mt-3">{l.travaux.join(', ')}</p>}
           {(mesures.length > 0 || l.lieu) && <p className={`text-[13px] mt-0.5 ${MUTED}`}>{[...mesures, l.lieu].filter(Boolean).join(' · ')}</p>}
           {l.message && <p className={`text-sm leading-relaxed mt-2.5 whitespace-pre-wrap break-words ${ouverte ? '' : 'line-clamp-2'}`}>{l.message}</p>}
-          {(l.delai || l.rappel || fait || site.mienne(d)) && <div className="flex flex-wrap gap-1.5 mt-2.5">{l.rappel && <Pill tone="orange"><PhoneCall size={11} className="mr-1" />Veut être rappelé</Pill>}{l.delai && <Pill>{DELAIS[l.delai] ?? l.delai}</Pill>}{fait && <Pill tone="green">Devis fait</Pill>}{site.mienne(d) && <Pill>De moi</Pill>}</div>}
+          {(l.delai || l.recontact || fait || site.mienne(d)) && <div className="flex flex-wrap gap-1.5 mt-2.5">{!pub && <Recontact d={d} demander />}{l.delai && <Pill>{DELAIS[l.delai] ?? l.delai}</Pill>}{fait && <Pill tone="green">Devis fait</Pill>}{site.mienne(d) && <Pill>De moi</Pill>}</div>}
           {!pub && etat && <p className="text-[13px] mt-2.5 flex flex-wrap items-center gap-2"><Pill tone={ETAPES[etat.etape].ton}>{ETAPES[etat.etape].nom}</Pill>{etat.phrase}</p>}
           {ouverte && !fiche && l.faits.length > 0 && <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm mt-3">{l.faits.map(([k, v]) => <div key={k} className="contents"><dt className={MUTED}>{k}</dt><dd className="font-medium break-words min-w-0">{v}</dd></div>)}</dl>}
           <div className="flex flex-wrap items-center gap-2 mt-3.5">

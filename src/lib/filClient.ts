@@ -29,9 +29,9 @@ export function contacts(demandes: Demande[], devis: Chiffrage[], suivis: Suivi[
   return out;
 }
 
-export type Etape = 'rappel' | 'repondre' | 'relancer' | 'visite' | 'attente' | 'devis' | 'gagne' | 'perdu';
-export const ETAPES: Record<Etape, { nom: string; ton: 'red' | 'orange' | 'blue' | 'green' | 'gray' }> = { rappel: { nom: 'À faire', ton: 'red' }, repondre: { nom: 'À répondre', ton: 'red' }, relancer: { nom: 'À relancer', ton: 'orange' }, visite: { nom: 'Rendez-vous prévu', ton: 'blue' }, devis: { nom: 'Devis envoyé', ton: 'blue' }, attente: { nom: 'En attente du client', ton: 'gray' }, gagne: { nom: 'Gagné', ton: 'green' }, perdu: { nom: 'Sans suite', ton: 'gray' } };
-export const ORDRE: Etape[] = ['rappel', 'repondre', 'relancer', 'visite', 'devis', 'attente', 'gagne', 'perdu'];
+export type Etape = 'rappel' | 'repondre' | 'relancer' | 'estimation' | 'visite' | 'attente' | 'devis' | 'gagne' | 'perdu';
+export const ETAPES: Record<Etape, { nom: string; ton: 'red' | 'orange' | 'blue' | 'green' | 'gray' }> = { rappel: { nom: 'À faire', ton: 'red' }, repondre: { nom: 'À répondre', ton: 'red' }, relancer: { nom: 'À relancer', ton: 'orange' }, estimation: { nom: 'Juste une estimation', ton: 'gray' }, visite: { nom: 'Rendez-vous prévu', ton: 'blue' }, devis: { nom: 'Devis envoyé', ton: 'blue' }, attente: { nom: 'En attente du client', ton: 'gray' }, gagne: { nom: 'Gagné', ton: 'green' }, perdu: { nom: 'Sans suite', ton: 'gray' } };
+export const ORDRE: Etape[] = ['rappel', 'repondre', 'relancer', 'estimation', 'visite', 'devis', 'attente', 'gagne', 'perdu'];
 export interface Etat { etape: Etape; phrase: string; jours?: number; recu?: string; envoye?: string }
 const max = (l: (string | undefined)[]) => l.filter((x): x is string => !!x).sort().at(-1), ecart = (d: string, now: Date) => Math.max(0, Math.floor((now.getTime() - Date.parse(d)) / 864e5)), dj = (n: number) => (n === 0 ? 'aujourd\'hui' : n === 1 ? 'depuis hier' : `depuis ${n} jours`), fr = (d: string) => d.slice(0, 10).split('-').reverse().join('/');
 export function etatDe(c: Contact, now: Date, act: Activite = {}, envois: Envoi[] = [], mails: Echange[] = []): Etat {
@@ -43,6 +43,8 @@ export function etatDe(c: Contact, now: Date, act: Activite = {}, envois: Envoi[
   if (s?.prochaine) { if (s.prochaine.le <= jour) return { etape: 'rappel', phrase: `${s.prochaine.quoi}${s.prochaine.le < jour ? `, prévu le ${fr(s.prochaine.le)}` : ', aujourd\'hui'}`, ...x }; if (!recu || (envoye && envoye >= recu)) return { etape: 'visite', phrase: `${s.prochaine.quoi}, le ${fr(s.prochaine.le)}`, ...x }; }
   // Marked as contacted on the site, by a way the app cannot see
   if (!envoye && ['contacte', 'devis_envoye'].includes(st[0])) return { etape: st[0] === 'devis_envoye' ? 'devis' : 'attente', phrase: 'Contacté, sans mail retrouvé', ...x };
+  // Everyone who used the tool said no to being contacted, and nobody has written since
+  if (!envoye && !c.devis.length && c.demandes.length && c.demandes.every(d => lireDemande(d).recontact === 'non') && recu === max(c.demandes.map(d => d.date?.toISOString()))) { const j = recu ? ecart(recu, now) : 0; return { etape: 'estimation', phrase: `Pas de rappel demandé, ${dj(j)}`, jours: j, ...x }; }
   if (recu && (!envoye || recu > envoye)) { const j = ecart(recu, now); return { etape: 'repondre', phrase: `${envoye ? 'Il a répondu' : j ? 'Sans réponse' : 'Reçue'} ${dj(j)}`, jours: j, ...x }; }
   const j = envoye ? ecart(envoye, now) : undefined; if (envoyes.length) return { etape: (j ?? 0) >= 10 ? 'relancer' : 'devis', phrase: `Devis sans réponse ${dj(j ?? 0)}`, jours: j, ...x };
   return { etape: (j ?? 0) >= 7 ? 'relancer' : 'attente', phrase: j === undefined ? 'Aucun échange' : `Dernier message de ta part ${j === 0 ? 'aujourd\'hui' : j === 1 ? 'hier' : `il y a ${j} jours`}`, jours: j, ...x };
