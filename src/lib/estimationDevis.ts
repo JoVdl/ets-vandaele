@@ -27,16 +27,17 @@ export function estimationDe(c: Chiffrage): Estimation | undefined {
 // What weighs in the price of the site, for the patron. vase: where the customer sends the mud
 export interface Part { nom: string; min: number; max: number; note?: string }
 export function partsDuPrix(d: Demande, e: Estimation): Part[] {
-  const g: Record<string, LigneSite[]> = {}; for (const l of e.lignes) { const n = /^déplacement|km de route/i.test(l.label) ? 'Kilomètres' : /^mobilisation/i.test(l.label) ? 'Mobilisation du matériel' : /^(transport|évacuation|valorisation|dépôt)/i.test(l.label) ? 'Transport et évacuation' : 'Travaux'; (g[n] ??= []).push(l); }
+  const g: Record<string, LigneSite[]> = {}; for (const l of e.lignes) { const n = /^déplacement|km de route/i.test(l.label) ? 'Kilomètres' : /^hébergement/i.test(l.label) ? 'Hôtel et repas' : /^mobilisation/i.test(l.label) ? 'Mobilisation du matériel' : /^(transport|évacuation|valorisation|dépôt)/i.test(l.label) ? 'Transport et évacuation' : 'Travaux'; (g[n] ??= []).push(l); }
   const c = (d.donnees.details as { curage?: { destination_vase?: string } } | undefined)?.curage, km = g['Kilomètres']?.[0]?.label.match(/≈\s*([\d\s\u00a0\u202f]+)km/)?.[1].trim(), t = g['Transport et évacuation'], m3 = (l?: LigneSite[]) => l?.some(x => x.special === 'devis');
   // Requests received before the site told the transport apart: it was inside the line of the dredging
   const fondu = !t && g.Travaux?.some(l => /méthode choisie/i.test(l.label)) && (c?.destination_vase === 'valorisation' || c?.destination_vase === 'evacuation');
   const note: Record<string, string | undefined> = {
-    Travaux: fondu ? (c?.destination_vase === 'valorisation' ? 'Transport de la vase compris, mais dans le prix haut seulement : c\'est lui qui écarte la fourchette' : 'Transport et évacuation de la vase compris') : undefined,
+    Travaux: g.Travaux?.some(l => /bassin avec une pelle louée/i.test(l.label)) ? 'Bassin creusé avec une pelle louée sur place compris, côté aspiration' : fondu ? (c?.destination_vase === 'valorisation' ? 'Transport de la vase compris, mais dans le prix haut seulement : c\'est lui qui écarte la fourchette' : 'Transport et évacuation de la vase compris') : undefined,
     'Kilomètres': km ? `Environ ${km} km de route, un aller-retour` : undefined,
+    'Hôtel et repas': g['Hôtel et repas']?.length === 1 ? g['Hôtel et repas'][0].label.match(/≈\s*([^)]+)\)/)?.[1] : undefined,
     'Transport et évacuation': m3(t) ? 'Gros volume : à chiffrer après visite' : t && somme(t).min === 0 && somme(t).max > 0 ? 'Compté dans le prix haut seulement : c\'est lui qui écarte la fourchette' : undefined,
   };
-  return ['Travaux', 'Transport et évacuation', 'Kilomètres', 'Mobilisation du matériel'].filter(n => g[n]).map(n => ({ nom: n, ...somme(g[n]), note: note[n] }));
+  return ['Travaux', 'Transport et évacuation', 'Kilomètres', 'Hôtel et repas', 'Mobilisation du matériel'].filter(n => g[n]).map(n => ({ nom: n, ...somme(g[n]), note: note[n] }));
 }
 
 export type Place = 'dessous' | 'dedans' | 'dessus';
@@ -48,6 +49,6 @@ export function comparer(c: Chiffrage, e: Estimation): Comparaison | undefined {
 }
 // Work by work: what the site had said, what the quote asks. Same side of the VAT for both
 export function parGroupe(c: Chiffrage, e: Estimation) {
-  const k = e.ttc ? 1 + c.tvaPct / 100 : 1, nom = (l: LigneSite) => (/déplacement|km de route/i.test(l.label) ? 'Déplacement' : GROUPES[l.groupe] ?? (l.groupe === 'autre' ? 'Travaux' : l.groupe)), noms = [...new Set([...e.lignes.map(nom), ...(c.postes ?? []).map(p => p.groupe)])];
+  const k = e.ttc ? 1 + c.tvaPct / 100 : 1, nom = (l: LigneSite) => (/^hébergement|déplacement|km de route/i.test(l.label) ? 'Déplacement' : GROUPES[l.groupe] ?? (l.groupe === 'autre' ? 'Travaux' : l.groupe)), noms = [...new Set([...e.lignes.map(nom), ...(c.postes ?? []).map(p => p.groupe)])];
   return noms.map(n => { const l = e.lignes.filter(x => nom(x) === n), p = (c.postes ?? []).filter(x => x.groupe === n); return { nom: n, ...somme(l), lignes: l, aFixer: l.some(x => x.special === 'devis'), devis: p.length ? p.reduce((a, x) => a + totalPoste(x), 0) * k : undefined }; });
 }

@@ -54,7 +54,7 @@ export function chiffrer(R: Releve, prix: PrixInternes, niveau = 0.5, maintenant
     // A few cents per m³ would drift once rounded: sold as one lump sum, the volume stays in the wording
     if (unite === 'm³' && b < 3) { libelle += `, ${fr(Math.round(q))} m³`; a *= q; b *= q; q = 1; unite = 'forfait'; }
     if (l.special === 'devis') verif.push(`${libelle} : prix à fixer`);
-    postes.push({ id: `p${i}`, groupe: /déplacement/i.test(l.label) ? 'Déplacement' : GROUPES[l.groupe] ?? 'Travaux', libelle, unite, quantite: r2(q), puHT: r2(a + (b - a) * niveau), puMin: r2(a), puMax: r2(b), jours, details: det });
+    postes.push({ id: `p${i}`, groupe: /^hébergement|déplacement/i.test(l.label) ? 'Déplacement' : GROUPES[l.groupe] ?? 'Travaux', libelle, unite, quantite: r2(q), puHT: r2(a + (b - a) * niveau), puMin: r2(a), puMax: r2(b), jours, details: det });
   });
   postes.sort((a, b) => Number(b.groupe === 'Déplacement') - Number(a.groupe === 'Déplacement'));
   if (prix.coutHeure == null && postes.some(p => p.details.some(x => x.genre === 'main'))) verif.push('Coût d\'une heure de travail à indiquer une fois, plus bas, pour connaître la marge');
