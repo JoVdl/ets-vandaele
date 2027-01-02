@@ -7,7 +7,7 @@ import type { SiteSuivi } from '../../hooks/useSite';
 import { DELAIS, archivee, distanceKm, lireDemande, STATUTS, statutDe, type Statut } from '../../lib/demandesSite';
 import { versVisite } from '../../lib/devisAuto';
 import { ETAPES, type Etat } from '../../lib/filClient';
-import { estimationClient } from '../../lib/estimationDevis';
+import { estimationClient, partsDuPrix } from '../../lib/estimationDevis';
 import type { Demande } from '../../lib/siteVitrine';
 import { attempt, Button, eur, MUTED, num, Pill } from '../ui/kit';
 import Apercu from './Apercu';
@@ -40,6 +40,8 @@ export default function CarteDemande({ d, autres, site, devis, ouverte, fiche, p
           {!pub && etat?.delai && <div className="mt-2.5"><Compte48 recue={etat.delai} /></div>}
           {!pub && etat && !etat.delai && <p className="text-[13px] mt-2.5 flex flex-wrap items-center gap-2"><Pill tone={ETAPES[etat.etape].ton}>{ETAPES[etat.etape].nom}</Pill>{etat.phrase}</p>}
           {ouverte && !fiche && l.faits.length > 0 && <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm mt-3">{l.faits.map(([k, v]) => <div key={k} className="contents"><dt className={MUTED}>{k}</dt><dd className="font-medium break-words min-w-0">{v}</dd></div>)}</dl>}
+          {e && !pub && partsDuPrix(d, e).length > 1 && <details className="mt-2.5 group"><summary className="inline-flex items-center gap-1 cursor-pointer list-none text-[13px] font-semibold text-[#0A5BD6] py-1">Ce qui fait ce prix<ChevronDown size={14} className="transition-transform group-open:rotate-180" /></summary>
+            <ul className="mt-1.5 rounded-2xl bg-black/[0.035] px-3 py-1 divide-y divide-black/[0.07]">{partsDuPrix(d, e).map(p => <li key={p.nom} className="py-2 text-[13px]"><div className="flex items-baseline justify-between gap-3"><span className="font-medium">{p.nom}</span><b className="tabular-nums whitespace-nowrap">{p.max > 0 ? `${e0(p.min)} à ${e0(p.max)}` : p.note ? 'Sur devis' : 'Inclus'}</b></div>{p.note && <p className={`text-xs mt-0.5 ${MUTED}`}>{p.note}</p>}</li>)}</ul></details>}
           <div className="flex flex-wrap items-center gap-2 mt-3.5">
             {e && <p className="mr-auto pr-2"><span className={`block text-[11px] ${MUTED}`}>Prix vu par le client</span><b className="text-[17px] tabular-nums tracking-tight">{e0(e.min)} à {e0(e.max)}</b> <span className={`text-xs ${MUTED}`}>{e.ttc ? 'TTC' : 'HT'}</span></p>}
             {l.tel && !pub && <a className={ROND} href={`tel:${l.tel.replace(/[^\d+]/g, '')}`} aria-label={`Appeler ${l.nom}`} title={l.tel}><Phone size={17} /></a>}

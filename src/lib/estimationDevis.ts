@@ -24,6 +24,21 @@ export function estimationDe(c: Chiffrage): Estimation | undefined {
   const lignes = p.map(x => ({ groupe: x.groupe, label: x.libelle, min: x.quantite * x.puMin!, max: x.quantite * x.puMax! })); return { source: 'outil', ...somme(lignes), ttc: false, lignes };
 }
 
+// What weighs in the price of the site, for the patron. vase: where the customer sends the mud
+export interface Part { nom: string; min: number; max: number; note?: string }
+export function partsDuPrix(d: Demande, e: Estimation): Part[] {
+  const g: Record<string, LigneSite[]> = {}; for (const l of e.lignes) { const n = /^déplacement|km de route/i.test(l.label) ? 'Kilomètres' : /^mobilisation/i.test(l.label) ? 'Mobilisation du matériel' : /^(transport|évacuation|valorisation|dépôt)/i.test(l.label) ? 'Transport et évacuation' : 'Travaux'; (g[n] ??= []).push(l); }
+  const c = (d.donnees.details as { curage?: { destination_vase?: string } } | undefined)?.curage, km = g['Kilomètres']?.[0]?.label.match(/≈\s*([\d\s\u00a0\u202f]+)km/)?.[1].trim(), t = g['Transport et évacuation'], m3 = (l?: LigneSite[]) => l?.some(x => x.special === 'devis');
+  // Requests received before the site told the transport apart: it was inside the line of the dredging
+  const fondu = !t && g.Travaux?.some(l => /méthode choisie/i.test(l.label)) && (c?.destination_vase === 'valorisation' || c?.destination_vase === 'evacuation');
+  const note: Record<string, string | undefined> = {
+    Travaux: fondu ? (c?.destination_vase === 'valorisation' ? 'Transport de la vase compris, mais dans le prix haut seulement : c\'est lui qui écarte la fourchette' : 'Transport et évacuation de la vase compris') : undefined,
+    'Kilomètres': km ? `Environ ${km} km de route, un aller-retour` : undefined,
+    'Transport et évacuation': m3(t) ? 'Gros volume : à chiffrer après visite' : t && somme(t).min === 0 && somme(t).max > 0 ? 'Compté dans le prix haut seulement : c\'est lui qui écarte la fourchette' : undefined,
+  };
+  return ['Travaux', 'Transport et évacuation', 'Kilomètres', 'Mobilisation du matériel'].filter(n => g[n]).map(n => ({ nom: n, ...somme(g[n]), note: note[n] }));
+}
+
 export type Place = 'dessous' | 'dedans' | 'dessus';
 export interface Comparaison { total: number; place: Place; ecart: number; ecartPct: number } // ecart: distance to the nearest end of the range
 export function comparer(c: Chiffrage, e: Estimation): Comparaison | undefined {

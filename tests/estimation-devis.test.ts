@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { texteDevis, type Chiffrage } from '../src/lib/chiffrage';
 import { pageDossier } from '../src/lib/dossierClient';
-import { avecPrixDuJour, comparer, estimationClient, estimationDe, parGroupe, type Estimation } from '../src/lib/estimationDevis';
+import { avecPrixDuJour, comparer, estimationClient, estimationDe, parGroupe, partsDuPrix, type Estimation } from '../src/lib/estimationDevis';
 import { pourHenrri } from '../src/lib/henrri';
 
 const poste = (groupe: string, puHT: number, x: object = {}) => ({ id: groupe, groupe, libelle: groupe, unite: 'forfait', quantite: 1, puHT, jours: 1, details: [], ...x });
@@ -10,6 +10,13 @@ const demande = { id: 'd', date: new Date('2027-01-01T10:00:00Z'), donnees: { ty
 const e = estimationClient(demande)!;
 describe('estimation à côté du devis', () => {
   it('garde le prix vu par le client, en TTC pour un particulier', () => { expect(e).toMatchObject({ source: 'client', min: 12000, max: 24000, ttc: true }); expect(estimationClient({ id: 'x', donnees: { type: 'contact' } })).toBeUndefined(); expect(estimationClient({ ...demande, donnees: { ...demande.donnees, type_client: 'collectivite' } })!.ttc).toBe(false); });
+  it('explique au patron ce qui fait le prix', () => {
+    const d = (lignes: [string, string][], destination_vase: string) => ({ id: 'p', donnees: { type: 'estimation', type_client: 'particulier', details: { curage: { destination_vase } }, estimation_lines: lignes.map(([label, val]) => ({ group: 'curage', label, val })) } });
+    const avant = d([['Mobilisation du matériel', '100 € – 200 €'], ['Déplacement depuis Tortefontaine (≈ 1 200 km de route, aller-retour)', '1 000 € – 2 000 €'], ['Curage de l\'étang (~900 m³, méthode choisie par nos soins)', '3 000 € – 30 000 €']], 'valorisation'), a = partsDuPrix(avant, estimationClient(avant)!);
+    expect(a.map(x => [x.nom, x.min, x.max])).toEqual([['Travaux', 3000, 30000], ['Kilomètres', 1000, 2000], ['Mobilisation du matériel', 100, 200]]); expect(a[0].note).toContain('prix haut seulement'); expect(a[1].note).toBe('Environ 1 200 km de route, un aller-retour');
+    const apres = d([['Curage de l\'étang (~900 m³, méthode choisie par nos soins ; prix bas : aspiration, prix haut : pelle)', '3 000 € – 8 000 €'], ['Transport de la vase hors du site (~900 m³ ; compté dans le prix haut seulement)', '0 € – 22 000 €']], 'valorisation'), b = partsDuPrix(apres, estimationClient(apres)!);
+    expect(b.map(x => [x.nom, x.min, x.max])).toEqual([['Travaux', 3000, 8000], ['Transport et évacuation', 0, 22000]]); expect(b[0].note).toBeUndefined(); expect(b[1].note).toContain('écarte la fourchette');
+  });
   it('dit si le devis est dans la fourchette, et de combien il en sort', () => {
     expect(comparer(devis([poste('Curage par aspiration', 15000)]), e)).toMatchObject({ total: 18000, place: 'dedans', ecart: 0 });
     expect(comparer(devis([poste('Curage par aspiration', 25000)]), e)).toMatchObject({ total: 30000, place: 'dessus', ecart: 6000, ecartPct: 25 });
