@@ -148,3 +148,15 @@ html, body, #root {
 html[data-ui="light"]:not(.dark) .text-slate-400 { color: #5F6E82; }
 html[data-ui="light"]:not(.dark) .text-slate-300 { color: #7D8A9C; }
 html[data-ui="light"]:not(.dark) .text-amber-500 { color: #A35A00; }
+
+/* Website tile: stacked, or side by side when wide; the aerial photo takes the height that is free */
+.site-tuile { container-type: size; }
+.site-corps { flex-direction: column; }
+.site-une { flex-shrink: 0; }
+.site-photo { flex-shrink: 0; height: clamp(64px, 32cqh, 200px); }
+@container (max-height: 215px) and (max-width: 459px) { .site-photo { display: none; } }
+@container (min-width: 460px) {
+  .site-corps { flex-direction: row; }
+  .site-une { flex: 1.15 1 0; min-width: 0; max-height: 100%; align-self: flex-start; }
+  .site-photo { height: clamp(40px, 100cqh - 176px, 260px); }
+}

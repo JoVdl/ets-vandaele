@@ -43,7 +43,7 @@ export function etatDe(c: Contact, now: Date, act: Activite = {}, envois: Envoi[
   if (s?.prochaine) { if (s.prochaine.le <= jour) return { etape: 'rappel', phrase: `${s.prochaine.quoi}${s.prochaine.le < jour ? `, prévu le ${fr(s.prochaine.le)}` : ', aujourd\'hui'}`, ...x }; if (!recu || (envoye && envoye >= recu)) return { etape: 'visite', phrase: `${s.prochaine.quoi}, le ${fr(s.prochaine.le)}`, ...x }; }
   // Marked as contacted on the site, by a way the app cannot see
   if (!envoye && ['contacte', 'devis_envoye'].includes(st[0])) return { etape: st[0] === 'devis_envoye' ? 'devis' : 'attente', phrase: 'Contacté, sans mail retrouvé', ...x };
-  if (recu && (!envoye || recu > envoye)) { const j = ecart(recu, now); return { etape: 'repondre', phrase: `${envoye ? 'Il a répondu' : 'Sans réponse'} ${dj(j)}`, jours: j, ...x }; }
+  if (recu && (!envoye || recu > envoye)) { const j = ecart(recu, now); return { etape: 'repondre', phrase: `${envoye ? 'Il a répondu' : j ? 'Sans réponse' : 'Reçue'} ${dj(j)}`, jours: j, ...x }; }
   const j = envoye ? ecart(envoye, now) : undefined; if (envoyes.length) return { etape: (j ?? 0) >= 10 ? 'relancer' : 'devis', phrase: `Devis sans réponse ${dj(j ?? 0)}`, jours: j, ...x };
   return { etape: (j ?? 0) >= 7 ? 'relancer' : 'attente', phrase: j === undefined ? 'Aucun échange' : `Dernier message de ta part ${j === 0 ? 'aujourd\'hui' : j === 1 ? 'hier' : `il y a ${j} jours`}`, jours: j, ...x };
 }
