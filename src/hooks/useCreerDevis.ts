@@ -4,6 +4,7 @@ import { usePlan } from './usePlan';
 import { attempt } from '../components/ui/kit';
 import type { Chiffrage } from '../lib/chiffrage';
 import { chiffrer, PRIX_VIDE, type PrixInternes } from '../lib/chiffrageAuto';
+import { avecPrixDuJour, estimationClient } from '../lib/estimationDevis';
 import { releveDemande, type Releve } from '../lib/outilSite';
 import type { Demande } from '../lib/siteVitrine';
 
@@ -14,7 +15,8 @@ export function useCreerDevis() {
   const prix: PrixInternes = useMemo(() => { const p = plan?.prix ?? PRIX_VIDE; return { ...p, coutHeure: p.coutHeure ?? last?.coutHeure }; }, [plan, last]);
   const garder = async (c: () => Promise<Omit<Chiffrage, 'id'>>, ok: string) => { if (busy) return false; setBusy(true); let id = ''; const r = await attempt(async () => { id = await add(await c()); }, ok); setBusy(false); if (r) location.hash = `devis/${id}`; return r; };
   const creer = (r: Releve | (() => Promise<Releve>), plus: Partial<Chiffrage> = {}) => garder(async () => ({ ...chiffrer(typeof r === 'function' ? await r() : r, prix), ...plus }), 'Devis chiffré, à relire');
-  const depuisDemande = (d: Demande) => creer(() => releveDemande(d.donnees), { demandeId: d.id });
+  // Calculated again with the prices of today; the range the customer saw stays beside it
+  const depuisDemande = (d: Demande) => garder(async () => { const c = chiffrer(await releveDemande(d.donnees), prix); return { ...c, demandeId: d.id, estimation: avecPrixDuJour(estimationClient(d), c.estimation) }; }, 'Devis chiffré, à relire');
   const reprendre = (c: Omit<Chiffrage, 'id'>) => garder(async () => c, 'Devis repris, à relire');
   return { items, prix, busy, creer, depuisDemande, reprendre };
 }

@@ -2,6 +2,7 @@
 // and a unit price, and what it costs underneath (labour, fuel, materials) is worked out from the real purchase prices.
 import type { ChantierType } from '../types';
 import type { Chiffrage, LignePoste, Poste } from './chiffrage';
+import { estimationOutil, GROUPES } from './estimationDevis';
 import type { Forme, LigneSite, Pt, Releve } from './outilSite';
 
 export interface PrixAchat { prix: number; source?: string; indicatif?: true }
@@ -11,7 +12,6 @@ export const PRIX_VIDE: PrixInternes = { personnes: 1, materiaux: {} };
 export interface Croquis { formes: Forme[]; entree?: Pt; vaseCm?: number; volumeM3?: number; bassinM3?: number; tubes?: number; berge?: { type: string; longueurM: number; hauteurM?: number }; vegetaux?: 'faucardage' | 'roseaux' | 'forestier'; surfaceM2?: number }
 
 const r2 = (n: number) => Math.round(n * 100) / 100, fr = (n: number) => n.toLocaleString('fr-FR').replace(/\u202f/g, ' ');
-const GROUPES: Record<string, string> = { hydro: 'Curage par aspiration', curage: 'Curage mécanique', faucardage: 'Faucardage', berges: 'Défense de berges', forestier: 'Broyage forestier', roseaux: 'Broyage de roseaux', diagnostic: 'Diagnostic' };
 export const BERGE: Record<string, string> = { enrochement: 'Enrochement de berge, fourniture et pose', palplanche: 'Palplanches bois, fourniture et pose', gabion: 'Gabions, fourniture et pose', vegetal: 'Génie végétal (fascines de saule), fourniture et pose', retalutage: 'Reprofilage de la berge à la pelle', conseil: 'Protection de berge, technique à définir' };
 // Usual quantities for one metre of bank about one metre high. The willow figures come from a real supplier offer.
 const FOURNITURES: Record<string, [string, string, string, number][]> = {
@@ -70,7 +70,7 @@ export function chiffrer(R: Releve, prix: PrixInternes, niveau = 0.5, maintenant
   return {
     nom: [noms.join(' et ') || 'Travaux', R.client.nom ?? R.adresse?.split(',')[0]].filter(Boolean).join(', '), client: R.client.nom, email: R.client.email, tel: R.client.tel, siret: R.client.siret, facturationA: R.client.facturation, profil: R.profil, adresse: R.adresse, lat: R.lat, lng: R.lng,
     type: t0 === 'broyage-roseaux' && d['broyage-roseaux']?.avec_ramassage ? 'broyage_chenillette_avec' : TYPE[t0 ?? ''] ?? 'curage_aspiration', statut: 'brouillon', creeLe: maintenant, majLe: maintenant, methode: 'temps', heuresVendues: R.heuresJour, heuresReelles: 9, lignes: [], tvaPct: 20, facturation: 'forfait', imprevusPct: 0,
-    personnes: prix.personnes, coutHeure: prix.coutHeure, prixLitre: prix.gasoilL, surfaceM2: R.surfaceM2 || undefined, postes, aVerifier: [...new Set(verif)], croquis: JSON.parse(JSON.stringify(croquis)), note: [R.note, volume && curage ? `Vase à extraire : ${fr(volume)} m³` : ''].filter(Boolean).join('\n') || undefined,
+    personnes: prix.personnes, coutHeure: prix.coutHeure, prixLitre: prix.gasoilL, surfaceM2: R.surfaceM2 || undefined, postes, aVerifier: [...new Set(verif)], croquis: JSON.parse(JSON.stringify(croquis)), note: [R.note, volume && curage ? `Vase à extraire : ${fr(volume)} m³` : ''].filter(Boolean).join('\n') || undefined, estimation: estimationOutil(R, maintenant),
   };
 }
 // Low, middle or high end of the price range of the site

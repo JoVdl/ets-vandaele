@@ -23,7 +23,7 @@ export function useSite() {
   const moi = useMemo(() => reglage.moi ?? [normaliser(compte?.email ?? '')].filter(Boolean), [reglage.moi, compte]), masquer = reglage.masquer ?? true;
   const clients = useMemo(() => toutes?.filter(d => !estMienne(d, moi)) ?? null, [toutes, moi]), garder = (x: Reglage) => setDoc(doc(db, 'config', 'site'), x, { merge: true });
   return {
-    compte, err, moi, masquer, clients, demandes: masquer ? clients : toutes, miennes: (toutes?.length ?? 0) - (clients?.length ?? 0), mienne: (d: Demande) => estMienne(d, moi),
+    compte, err, moi, masquer, toutes, clients, demandes: masquer ? clients : toutes, miennes: (toutes?.length ?? 0) - (clients?.length ?? 0), mienne: (d: Demande) => estMienne(d, moi),
     regler: (m: boolean) => garder({ masquer: m }), changerMoi: (l: string[]) => garder({ moi: [...new Set(l.map(normaliser).filter(Boolean))] }),
     // Every other request with the same mail or phone follows
     marquer: (d: Demande, oui: boolean) => garder({ moi: oui ? [...new Set([...moi, ...reperes(d)])] : moi.filter(r => r !== `id:${d.id.toLowerCase()}` && !reperes(d).includes(r)) }),

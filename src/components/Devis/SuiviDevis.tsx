@@ -4,6 +4,7 @@ import { useChiffrages, useClients, useToday } from '../../hooks/useMetier';
 import { useHenrri } from '../../hooks/useHenrri';
 import type { Chiffrage } from '../../lib/chiffrage';
 import { cleClient } from '../../lib/clients';
+import { comparer, estimationDe } from '../../lib/estimationDevis';
 import { mailto } from '../../lib/print';
 import { ETAPES, relanceDevis, suivreDevis, type Etape, type SuiviDevis as Ligne } from '../../lib/suiviDevis';
 import { attempt, Button, ConfirmButton, Empty, eur, Field, FIELD, MUTED, Pill, Section, Sheet } from '../ui/kit';
@@ -38,7 +39,8 @@ export default function SuiviDevis({ d, debut }: { d: D; debut?: Etape }) {
 function Rang({ s, d }: { s: Ligne; d: D }) {
   const c = s.c, r = relanceDevis(s), relancer = <a href={mailto(d.mail(s), r.objet, r.corps)} onClick={() => { if (c) d.maj(c, { relances: [...(c.relances ?? []), d.today] }, 'Relance notée'); }} className="inline-flex items-center gap-1.5 rounded-full bg-[#0A6CFF] text-white px-3.5 py-2 text-[13px] font-semibold"><Mail size={14} />Relancer</a>;
   const quand = s.etape === 'attente' || s.etape === 'relancer' ? s.jours === undefined ? 'date d\'envoi inconnue' : `${c?.relances?.length ? 'relancé' : 'envoyé'} ${s.jours ? `il y a ${s.jours} j` : 'aujourd\'hui'}` : s.date.split('-').reverse().join('/');
-  const tete = <><span className="flex-1 min-w-0"><b className="block text-[15px] truncate">{s.nom}</b><span className={`block text-xs truncate ${MUTED}`}>{[s.client, c?.numero ?? s.h?.numero, quand].filter(Boolean).join(' · ')}</span></span>{!c && <Pill>Henrri</Pill>}{c?.henrri && s.etape === 'finir' && <Pill tone={TON.attente}>Brouillon Henrri</Pill>}<b className="tabular-nums whitespace-nowrap">{eur(Math.round(s.ttc))}</b></>;
+  const e = c && estimationDe(c), k = e && comparer(c, e);
+  const tete = <><span className="flex-1 min-w-0"><b className="block text-[15px] truncate">{s.nom}</b><span className={`block text-xs truncate ${MUTED}`}>{[s.client, c?.numero ?? s.h?.numero, quand].filter(Boolean).join(' · ')}</span>{e && k && <span className="block text-xs tabular-nums">Estimation {eur(Math.round(e.min))} à {eur(Math.round(e.max))} {e.ttc ? 'TTC' : 'HT'} : <span className={k.place === 'dedans' ? 'text-[#14602A] font-semibold' : 'text-[#8A4300] font-semibold'}>{k.place === 'dedans' ? 'dans la fourchette' : `${Math.round(k.ecartPct)} % ${k.place === 'dessus' ? 'au-dessus' : 'en dessous'}`}</span></span>}</span>{!c && <Pill>Henrri</Pill>}{c?.henrri && s.etape === 'finir' && <Pill tone={TON.attente}>Brouillon Henrri</Pill>}<b className="tabular-nums whitespace-nowrap">{eur(Math.round(s.ttc))}</b></>;
   return (
     <li className="px-4 py-3">{c ? <a href={`#devis/${c.id}`} className="flex items-center gap-3">{tete}<ChevronRight size={16} className="text-[#7B8580]" /></a> : <a href={HENRRI_WEB} target="_blank" rel="noreferrer" className="flex items-center gap-3">{tete}<ExternalLink size={15} className="text-[#7B8580]" /></a>}
       {(s.etape === 'relancer' || (c && (s.etape === 'finir' || s.etape === 'attente'))) && <div className="flex flex-wrap gap-2 mt-2.5">{s.etape === 'relancer' && relancer}{c && s.etape === 'finir' && <Button icon={Send} onClick={() => d.maj(c, { statut: 'envoye', envoyeLe: d.today }, 'Marqué envoyé')}>Je l'ai envoyé</Button>}{c && s.etape !== 'finir' && <><Button icon={Check} onClick={() => d.maj(c, { statut: 'accepte' }, 'Devis accepté')}>Accepté</Button><Button icon={X} onClick={() => d.maj(c, { statut: 'refuse' }, 'Devis refusé')}>Refusé</Button></>}</div>}

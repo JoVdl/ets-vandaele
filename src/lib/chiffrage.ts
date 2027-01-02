@@ -1,4 +1,5 @@
 import type { Croquis } from './chiffrageAuto';
+import type { Estimation } from './estimationDevis';
 
 // Quote estimate that keeps its reasoning: quantity → output per day → days sold → hours, days on site, price and margin
 export type Methode = 'volume' | 'surface' | 'lineaire' | 'temps';
@@ -32,6 +33,7 @@ export interface Chiffrage {
   croquis?: Croquis;            // what the drawings are made from
   presentation?: Presentation;  // client file: words, parts left out, pictures
   demandeId?: string;           // request received through the website
+  estimation?: Estimation;      // price range of the site, for the patron only
   henrri?: { id: number; le: string }; // draft created there
   relances?: string[];          // yyyy-MM-dd
   // quantity

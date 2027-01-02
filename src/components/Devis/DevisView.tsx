@@ -10,6 +10,7 @@ import { addWorkingDays } from '../../lib/workingDays';
 import { esc, openPrint } from '../../lib/print';
 import type { Chantier, ChantierType } from '../../types';
 import PostesEditor from './PostesEditor';
+import EstimationDevis from './EstimationDevis';
 import Presentation from './Presentation';
 import { auNiveau } from '../../lib/chiffrageAuto';
 import { ouvrirDossier } from '../../lib/dossierClient';
@@ -283,6 +284,7 @@ function Editeur({ initial, today, onSave, onCopy, onDelete }: { initial: Chiffr
               </div>
             )}
           </div>
+          <EstimationDevis c={c} set={set} />
           <div className="ui-card rounded-[18px] p-4 text-sm">
             <p className="font-semibold">{c.henrri ? 'Brouillon créé dans Henrri' : 'Envoyer dans Henrri'}</p>
             <p className={`mt-1 ${MUTED}`}>{c.henrri ? `Le ${c.henrri.le.slice(0, 10).split('-').reverse().join('/')}. Relis-le et finalise-le là-bas : le numéro et l'accord reviendront ici tout seuls.` : h.etat?.relie === false ? 'Relie ton compte une seule fois, puis chaque devis part en un appui.' : 'Le client, les lignes et les prix sont créés en brouillon. Rien n\'est envoyé au client.'}</p>
