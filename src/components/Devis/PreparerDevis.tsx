@@ -3,18 +3,18 @@ import { Calculator, ClipboardPen, Globe, LogOut, MapPin, MapPinned, Mic, Refres
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import type { User } from 'firebase/auth';
-import { useChiffrages } from '../../hooks/useMetier';
-import { usePlan } from '../../hooks/usePlan';
+import { useCreerDevis } from '../../hooks/useCreerDevis';
 import { ACCES, BERGES, BROUILLON, SAISIE, COUPE, depuisSimulateur, lireVisite, PROFILS, TRAVAUX, VASE, VISITE_VIDE, type Travail, type Visite } from '../../lib/devisAuto';
 import { calculer, totalPoste, type Chiffrage } from '../../lib/chiffrage';
-import { chiffrer, PRIX_VIDE, type PrixInternes } from '../../lib/chiffrageAuto';
-import { etatVisite, moteur, releveDemande, versReleve, type Releve } from '../../lib/outilSite';
+import { chiffrer, type PrixInternes } from '../../lib/chiffrageAuto';
+import { etatVisite, moteur, versReleve, type Releve } from '../../lib/outilSite';
 import { geocode } from '../../lib/geocoder';
 import type { Demande } from '../../lib/siteVitrine';
+import ConnexionSite from '../Site/ConnexionSite';
 import OutilSite from './OutilSite';
 import Reprise from './Reprise';
 import Segmented from '../ui/Segmented';
-import { attempt, Button, Empty, eur, Field, FIELD, MUTED, num, NumInput, Page, Pill, Section, toastError } from '../ui/kit';
+import { Button, Empty, eur, Field, FIELD, MUTED, num, NumInput, Page, Pill, Section, toastError } from '../ui/kit';
 
 const site = () => import('../../lib/siteVitrine'); // loaded only when a quote is prepared
 const opts = <T extends string>(o: Record<T, string>) => (Object.keys(o) as T[]).map(value => ({ value, label: o[value] }));
@@ -23,21 +23,13 @@ const TITRES: Record<Source, [string, string]> = { nouveau: ['Nouveau devis', 'M
 
 // Three ways in, one result: the tool of the site, notes of a visit, or a request a customer sent from the site
 export default function PreparerDevis({ source }: { source: Source }) {
-  const { items, add } = useChiffrages(), { plan } = usePlan(), [busy, setBusy] = useState(false);
-  const last = useMemo(() => [...items].sort((a, b) => b.majLe.localeCompare(a.majLe)).find(x => x.coutHeure), [items]);
-  const prix: PrixInternes = useMemo(() => { const p = plan?.prix ?? PRIX_VIDE; return { ...p, coutHeure: p.coutHeure ?? last?.coutHeure }; }, [plan, last]);
-  const creer = async (r: Releve | (() => Promise<Releve>), plus: Partial<Chiffrage> = {}) => {
-    if (busy) return false; setBusy(true); let id = '';
-    const ok = await attempt(async () => { id = await add({ ...chiffrer(typeof r === 'function' ? await r() : r, prix), ...plus }); }, 'Devis chiffré, à relire'); setBusy(false);
-    if (ok) location.hash = `devis/${id}`; return ok;
-  };
-  const reprendre = async (c: Omit<Chiffrage, 'id'>) => { if (busy) return false; setBusy(true); let id = ''; const ok = await attempt(async () => { id = await add(c); }, 'Devis repris, à relire'); setBusy(false); if (ok) location.hash = `devis/${id}`; return ok; };
+  const { items, prix, busy, creer, depuisDemande, reprendre } = useCreerDevis();
   return (
     <Page wide title={TITRES[source][0]} subtitle={TITRES[source][1]} icon={source === 'site' ? Globe : source === 'visite' ? ClipboardPen : MapPinned} tone="orange" retour="#devis"
       toolbar={<Segmented light value={source} onChange={v => { location.hash = `devis/${v}`; }} options={[{ value: 'nouveau', label: 'Mesurer' }, { value: 'visite', label: 'Mes notes' }, { value: 'site', label: 'Demandes' }, { value: 'reprise', label: 'Déjà fait' }]} />}>
       {source === 'nouveau' ? <OutilSite busy={busy} onReleve={r => creer(r)} />
         : source === 'reprise' ? <Reprise busy={busy} heures={{ personnes: prix.personnes, ...(prix.coutHeure != null ? { coutHeure: prix.coutHeure } : {}) }} onCreer={reprendre} />
-        : source === 'site' ? <Demandes busy={busy} faits={items} onChoisir={d => creer(() => releveDemande(d.donnees), { demandeId: d.id })} />
+        : source === 'site' ? <Demandes busy={busy} faits={items} onChoisir={depuisDemande} />
           : <Formulaire prix={prix} busy={busy} onCreer={creer} />}
     </Page>
   );
@@ -48,8 +40,6 @@ function Demandes({ onChoisir, busy: creation, faits }: { onChoisir: (d: Demande
   const [compte, setCompte] = useState<User | null | undefined>(undefined);
   const [liste, setListe] = useState<Demande[] | null>(null);
   const [err, setErr] = useState('');
-  const [mail, setMail] = useState('');
-  const [mdp, setMdp] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let stop: (() => void) | undefined, fini = false;
@@ -63,28 +53,15 @@ function Demandes({ onChoisir, busy: creation, faits }: { onChoisir: (d: Demande
     finally { setBusy(false); }
   };
   useEffect(() => { if (compte) charger(); }, [compte]); // eslint-disable-line react-hooks/set-state-in-effect
-  const entrer = async (e: React.FormEvent) => {
-    e.preventDefault(); setBusy(true); setErr('');
-    try { await (await site()).connecter(mail, mdp); setMdp(''); }
-    catch (x) { setErr(/network/.test((x as { code?: string }).code ?? '') ? 'Connexion impossible. Vérifie le réseau.' : 'Adresse ou mot de passe refusé.'); }
-    finally { setBusy(false); }
-  };
   if (err && compte === undefined) return <Section><p className="text-sm text-[#A80016]">{err}</p></Section>;
   if (compte === undefined) return <Section><p className={`text-sm ${MUTED}`}>Connexion au site…</p></Section>;
-  if (!compte) return (
-    <Section title="Compte administrateur du site"><form onSubmit={entrer} className="max-w-md space-y-3">
-      <p className={`text-sm ${MUTED}`}>C'est le compte que tu utilises pour l'administration de curagevandaele.fr. À saisir une seule fois sur cet appareil ; le mot de passe n'est pas conservé ici.</p>
-      <Field label="Adresse mail"><input type="email" autoComplete="username" className={FIELD} value={mail} onChange={e => setMail(e.target.value)} /></Field>
-      <Field label="Mot de passe"><input type="password" autoComplete="current-password" className={FIELD} value={mdp} onChange={e => setMdp(e.target.value)} /></Field>
-      {err && <p className="text-sm text-[#A80016]">{err}</p>}
-      <Button type="submit" kind="primary" disabled={busy || !mail || !mdp}>Se connecter</Button>
-    </form></Section>);
+  if (!compte) return <ConnexionSite />;
   return (
     <Section flush title={liste ? `${liste.length} dernières demandes` : 'Demandes'} action={<span className="flex gap-1"><Button kind="soft" className="!px-3" aria-label="Actualiser" onClick={charger} disabled={busy}><RefreshCw size={15} className={busy ? 'animate-spin' : ''} /></Button><Button kind="soft" className="!px-3" icon={LogOut} aria-label="Se déconnecter du site" onClick={async () => { await (await site()).deconnecter(); setListe(null); }} /></span>}>
       {err ? <p className="p-5 text-sm text-[#A80016]">{err}</p> : !liste ? <p className={`p-5 text-sm ${MUTED}`}>Chargement…</p> : liste.length === 0 ? <Empty icon={Globe} title="Aucune demande" /> : (
         <ul className="divide-y divide-black/[0.07]">{liste.map(d => { const v = depuisSimulateur(d.donnees), fait = faits.find(x => x.demandeId === d.id); return (
           <li key={d.id}><button disabled={creation || (!fait && !v.travaux.length)} onClick={() => { if (fait) location.hash = `devis/${fait.id}`; else { setChoisie(d.id); onChoisir(d); } }} className="w-full text-left flex items-center gap-3 px-4 py-3 hover:bg-white/60">
-            <span className="flex-1 min-w-0"><span className="block font-semibold text-[15px] truncate">{v.client || 'Sans nom'}</span><span className={`block text-xs truncate ${MUTED}`}>{[v.travaux.map(t => TRAVAUX[t]).join(', ') || 'Contact ou diagnostic, à voir dans les mails', v.adresse, v.surfaceM2 && `${num(v.surfaceM2)} m²`].filter(Boolean).join(' · ')}</span></span>
+            <span className="flex-1 min-w-0"><span className="block font-semibold text-[15px] truncate">{v.client || 'Sans nom'}</span><span className={`block text-xs truncate ${MUTED}`}>{[v.travaux.map(t => TRAVAUX[t]).join(', ') || 'Simple contact, à lire dans « Mon site »', v.adresse, v.surfaceM2 && `${num(v.surfaceM2)} m²`].filter(Boolean).join(' · ')}</span></span>
             {creation && choisie === d.id ? <Pill tone="orange">Calcul…</Pill> : fait ? <Pill tone="green">Devis fait</Pill> : d.donnees.statut === 'nouveau' && <Pill tone="blue">Nouveau</Pill>}<span className={`text-xs ${MUTED}`}>{d.date && format(d.date, 'd MMM', { locale: fr })}</span></button></li>); })}</ul>)}
     </Section>
   );

@@ -27,6 +27,7 @@ const DEFAULT_LAYOUT: Layout[] = [
   { i: 'reseaux', x: 19, y: 24, w: 5, h: 8, minW: 4, minH: 4 },
   { i: 'devis', x: 0, y: 32, w: 11, h: 9, minW: 6, minH: 5 },
   { i: 'robot', x: 11, y: 32, w: 13, h: 9, minW: 6, minH: 5 },
+  { i: 'site', x: 0, y: 41, w: 11, h: 10, minW: 4, minH: 4 },
 ];
 
 // Bump when the grid resolution changes so older saved arrangements do not override the new defaults
@@ -35,14 +36,14 @@ export type LayoutMode = 'libre' | 'pousser';
 
 // Phone: full-width tiles, the most useful first
 const PHONE: [string, number, number][] = [
-  ['actions', 24, 13], ['cap', 24, 9], ['robot', 24, 13], ['agenda', 24, 9], ['chantiers', 24, 9], ['meteo', 24, 7], ['compta', 24, 9], ['devis', 24, 10],
+  ['actions', 24, 13], ['cap', 24, 9], ['robot', 24, 13], ['agenda', 24, 9], ['chantiers', 24, 9], ['meteo', 24, 7], ['compta', 24, 9], ['devis', 24, 10], ['site', 24, 11],
   ['mails', 24, 9], ['notes', 24, 8], ['marches', 24, 9], ['live', 24, 6], ['materiel', 24, 7], ['reseaux', 24, 10],
 ];
 // Upright tablet: two columns, each filled from top to bottom
 const TABLET: [string, number, number, number][] = [
   ['actions', 0, 0, 16], ['cap', 12, 0, 9], ['agenda', 12, 9, 10], ['notes', 0, 16, 9], ['chantiers', 12, 19, 10], ['mails', 0, 25, 10],
   ['compta', 12, 29, 9], ['meteo', 0, 35, 8], ['marches', 12, 38, 9], ['materiel', 0, 43, 8], ['live', 12, 47, 7], ['reseaux', 0, 51, 10],
-  ['robot', 12, 54, 13], ['devis', 0, 61, 11],
+  ['robot', 12, 54, 13], ['devis', 0, 61, 11], ['site', 12, 67, 11],
 ];
 export const TABLET_LAYOUT: Layout[] = TABLET.map(([i, x, y, h]) => ({ i, x, y, w: 12, h }));
 export const PHONE_LAYOUT: Layout[] = (() => {

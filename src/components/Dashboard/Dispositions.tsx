@@ -5,7 +5,7 @@ import { DISPOSITIONS, memeDisposition } from './modeles';
 
 const TUILES: Record<string, [nom: string, fond: string]> = {
   actions: ['À traiter', '#E3C6F7'], notes: ['Notes', '#FBE8A0'], cap: ['Cap', '#B9DEC9'], chantiers: ['Chantiers', '#FFD9A8'], mails: ['Mails', '#BCE6F0'], agenda: ['Agenda', '#FFCFC8'], compta: ['Factures', '#D3CEFA'],
-  meteo: ['Météo', '#C4DAFB'], live: ['En direct', '#C2EFCB'], marches: ['Offres', '#FFC9BE'], materiel: ['Matériel', '#D5DAD8'], reseaux: ['Réseaux', '#FFC4D5'], devis: ['Devis', '#FFD9A8'], robot: ['Robot', '#BCE6F0'],
+  meteo: ['Météo', '#C4DAFB'], live: ['En direct', '#C2EFCB'], marches: ['Offres', '#FFC9BE'], materiel: ['Matériel', '#D5DAD8'], reseaux: ['Réseaux', '#FFC4D5'], devis: ['Devis', '#FFD9A8'], site: ['Mon site', '#BCE6F0'], robot: ['Robot', '#BCE6F0'],
 };
 // Small plan of an arrangement; the line marks the bottom of the first screen
 function Plan({ layout }: { layout: Layout[] }) {

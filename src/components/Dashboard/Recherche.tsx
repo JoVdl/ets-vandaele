@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Calculator, CalendarPlus, CircleAlert, DatabaseBackup, HardHat, Mail, Plus, ReceiptEuro, Search, StickyNote, Users, Wrench, type LucideIcon } from 'lucide-react';
+import { Calculator, CalendarPlus, CircleAlert, DatabaseBackup, Globe, HardHat, Mail, Plus, ReceiptEuro, Search, StickyNote, Users, Wrench, type LucideIcon } from 'lucide-react';
 import type { Chantier } from '../../types';
 import type { Materiel } from '../../types/materiel';
 import type { Client } from '../../lib/clients';
@@ -27,6 +27,7 @@ export default function Recherche({ chantiers, clients, materiel, chiffrages, ma
     const ok = (t: string) => { const x = cleClient(t); return mots.every(m => x.includes(m)); };
     const outils: Resultat[] = [
       ...APPS.map(a => ({ id: a.href, titre: a.label, detail: 'Ouvrir', icon: a.icon, tone: a.tone, href: a.href, mots: a.mots })),
+      { id: 'site', titre: 'Mon site', detail: 'Demandes reçues et visites', icon: Globe, tone: 'teal' as Tone, mots: 'site internet demandes formulaire estimation statistiques stats visiteurs', action: () => onWidget('site') },
       { id: 'rdv', titre: 'Ajouter un rendez-vous', detail: 'Dans ton agenda', icon: CalendarPlus, tone: 'red' as Tone, mots: 'agenda calendrier rdv nouveau', action: () => onWidget('agenda') },
       { id: 'simu', titre: 'Simuler l\'année', detail: 'Jours, prix, chantiers', icon: Calculator, tone: 'brand' as Tone, href: '#plan/chiffres', mots: 'plan chiffres scenario tresorerie objectif' },
       { id: 'dev', titre: 'Devis après une visite', detail: 'Notes ou dictée', icon: Plus, tone: 'orange' as Tone, href: '#devis/visite', mots: 'chiffrer nouveau visite notes' },
