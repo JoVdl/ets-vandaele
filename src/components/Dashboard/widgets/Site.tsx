@@ -16,13 +16,13 @@ import { Carte, Vide, type Ouverture } from './Carte';
 type Vue = 'demandes' | 'stats';
 // The website in one place: who writes, and who comes
 export default function Site({ o }: { o: Ouverture }) {
-  const { compte, demandes, err } = useSite(), { lu } = useStats(compte?.uid, 7, false), [vue, setVue] = useState<Vue>('demandes'), [depart, setDepart] = useState<string>();
+  const site = useSite(), { compte, demandes, err } = site, { lu } = useStats(compte?.uid, 7, false), [vue, setVue] = useState<Vue>('demandes'), [depart, setDepart] = useState<string>();
   const nouvelles = demandes?.filter(d => !archivee(d) && statutDe(d) === 'nouveau').length ?? 0, faire = demandes?.filter(aFaire) ?? [], s = lu && statsSite(lu.visites, 7, lu.le, true), max = Math.max(1, ...(s?.jours.map(j => j.visiteurs) ?? [])), suite = (faire.length ? faire : demandes?.filter(d => !archivee(d)) ?? []).slice(0, 6);
   const voir = (v: Vue, id?: string) => { setVue(v); setDepart(id); o.ouvrir('site'); }, suivi: Ouverture = { ...o, ouvrir: id => { if (!id) setDepart(undefined); o.ouvrir(id); } };
   const detail = compte === undefined ? <p className={`text-sm ${err ? 'text-[#A80016]' : MUTED}`}>{err || 'Connexion au site…'}</p> : !compte ? <ConnexionSite /> : (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><Segmented<Vue> light value={vue} onChange={setVue} options={[{ value: 'demandes', label: 'Demandes' }, { value: 'stats', label: 'Statistiques' }]} /><Button onClick={() => import('../../../lib/siteVitrine').then(m => m.deconnecter())}>Se déconnecter du site</Button></div>
-      {vue === 'demandes' ? <DemandesSite key={`${demandes ? 1 : 0}${depart ?? ''}`} demandes={demandes} err={err} depart={depart} /> : <StatsSite uid={compte.uid} demandes={demandes} />}
+      {vue === 'demandes' ? <DemandesSite key={`${demandes ? 1 : 0}${depart ?? ''}`} site={site} depart={depart} /> : <StatsSite uid={compte.uid} demandes={site.clients} />}
     </div>);
   return (
     <Carte id="site" title="Mon site" icon={Globe} tone="teal" o={suivi} large count={nouvelles} detail={detail}>

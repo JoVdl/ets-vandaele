@@ -1,7 +1,7 @@
 // Link with curagevandaele.fr: the requests of its forms and its audience (reserved to the admin account).
 // The password goes straight to the login service of the site: it is neither kept nor sent anywhere else.
 import { initializeApp } from 'firebase/app';
-import { collection, doc, getDocs, getFirestore, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocs, getFirestore, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
 
 import type { SessionOutil, Visite } from './statsSite';
@@ -14,15 +14,12 @@ export interface Demande { id: string; date?: Date; donnees: Record<string, unkn
 export const suivreCompte = (f: (u: User | null) => void) => onAuthStateChanged(auth, f);
 export const connecter = (mail: string, mdp: string) => signInWithEmailAndPassword(auth, mail.trim(), mdp);
 export const deconnecter = () => signOut(auth);
-export async function lireDemandes(): Promise<Demande[]> {
-  const s = await getDocs(query(collection(base, 'demandes'), orderBy('created_at', 'desc'), limit(40)));
-  return s.docs.map(d => { const x = d.data(); return { id: d.id, date: x.created_at?.toDate?.(), donnees: x }; });
-}
 // New requests appear on their own
 export const suivreDemandes = (f: (l: Demande[]) => void, erreur: (code: string) => void) => onSnapshot(query(collection(base, 'demandes'), orderBy('created_at', 'desc'), limit(300)),
   s => f(s.docs.map(d => { const x = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, date: x.created_at?.toDate?.(), donnees: x }; })), e => erreur(e.code));
-// Same two fields as the administration of the site, which stays in step
-export const changerDemande = (id: string, x: { statut?: string; archived?: boolean }) => updateDoc(doc(base, 'demandes', id), { ...x, updated_at: serverTimestamp() });
+export const supprimerDemande = (id: string) => deleteDoc(doc(base, 'demandes', id));
+// Same fields as the administration of the site, which stays in step
+export const changerDemande = (id: string, x: Record<string, unknown>) => updateDoc(doc(base, 'demandes', id), { ...x, updated_at: serverTimestamp() });
 const MAX = 10000;
 export async function lireVisites(depuis: Date): Promise<Visite[]> {
   const s = await getDocs(query(collection(base, 'visites'), where('ts', '>=', depuis), orderBy('ts'), limit(MAX)));

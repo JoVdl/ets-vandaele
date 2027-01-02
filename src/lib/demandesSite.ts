@@ -16,3 +16,10 @@ export function lireDemande(d: Demande) {
   return { nom: personne || org || 'Sans nom', origine: estimation ? 'Outil d\'estimation' : x.source === 'diagnostic' ? 'Demande de diagnostic' : 'Formulaire de contact', message: mot(x.message) || mot(x.infos_sup), tel, mail, faits, resume: mot(x.message) || [travaux.join(', '), surface, lieu].filter(Boolean).join(', '),
     carte: lat != null && lng != null ? `https://www.google.com/maps?q=${lat},${lng}` : lieu ? `https://www.google.com/maps?q=${encodeURIComponent(lieu)}` : '', chiffrable: v.travaux.length > 0 };
 }
+
+// ── Requests the patron sent himself, to try the tool or to measure a pond ──
+// A reference is a mail, the last nine digits of a phone, or the request itself when it has neither
+const chiffres = (t: string) => t.replace(/\D/g, '').slice(-9);
+export const normaliser = (t: string) => { const x = t.trim().toLowerCase(); return x.includes('@') || x.startsWith('id:') ? x : chiffres(x).length === 9 ? chiffres(x) : ''; };
+export const reperes = (d: Demande): string[] => { const l = [mot(d.donnees.email), mot(d.donnees.telephone)].map(normaliser).filter(Boolean); return l.length ? l : [`id:${d.id.toLowerCase()}`]; };
+export const estMienne = (d: Demande, moi: string[]) => moi.includes(`id:${d.id.toLowerCase()}`) || reperes(d).some(r => moi.includes(r));

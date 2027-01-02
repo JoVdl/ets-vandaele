@@ -131,7 +131,7 @@ export function Empty({ icon: Icon, title, children, action }: { icon?: LucideIc
 
 // Panel over the screen: centred on a computer, bottom sheet on a phone. Escape or a tap outside closes it.
 export function Sheet({ title, icon, tone = 'blue', onClose, children, footer, actions, size = 'md' }: {
-  title: string; icon?: LucideIcon; tone?: Tone; onClose: () => void; children: ReactNode; footer?: ReactNode; actions?: ReactNode; size?: 'md' | 'lg';
+  title: string; icon?: LucideIcon; tone?: Tone; onClose: () => void; children: ReactNode; footer?: ReactNode; actions?: ReactNode; size?: 'md' | 'lg' | 'full';
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
@@ -140,14 +140,14 @@ export function Sheet({ title, icon, tone = 'blue', onClose, children, footer, a
   }, [onClose]);
   return createPortal(
     <div className="ui ui-backdrop fixed inset-0 z-[700] bg-black/30 backdrop-blur-md flex items-end sm:items-center justify-center sm:p-6" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label={title} data-ton={tone} className={`ui-sheet overflow-hidden w-full ${size === 'lg' ? 'sm:max-w-4xl' : 'sm:max-w-2xl'} max-h-[92vh] flex flex-col rounded-t-[28px] sm:rounded-[28px] bg-[#F6F9F7] shadow-2xl`}>
+      <div role="dialog" aria-modal="true" aria-label={title} data-ton={tone} className={`ui-sheet overflow-hidden w-full ${size === 'full' ? 'sm:max-w-6xl h-[94dvh]' : `max-h-[92vh] ${size === 'lg' ? 'sm:max-w-4xl' : 'sm:max-w-2xl'}`} flex flex-col rounded-t-[28px] sm:rounded-[28px] bg-[#F6F9F7] shadow-2xl`}>
         <header className="flex items-center gap-3 px-5 pt-5 pb-3.5 flex-shrink-0">
           {icon && <Badge icon={icon} tone={tone} size={36} />}
           <h2 className="text-xl font-bold tracking-tight flex-1 min-w-0 truncate">{title}</h2>
           {actions}
           <button onClick={onClose} aria-label="Fermer" className="w-9 h-9 rounded-full bg-black/[0.07] flex items-center justify-center text-[#4A5751] flex-shrink-0"><X size={17} /></button>
         </header>
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 pt-3 pb-6">{children}</div>
+        <div className={size === 'full' ? 'flex-1 min-h-0 overflow-hidden' : 'flex-1 min-h-0 overflow-y-auto px-5 pt-3 pb-6'}>{children}</div>
         {footer && <footer className="flex-shrink-0 flex flex-wrap items-center gap-2 px-5 pt-3 pb-[max(18px,env(safe-area-inset-bottom))] border-t border-black/[0.07]">{footer}</footer>}
       </div>
     </div>, document.body);

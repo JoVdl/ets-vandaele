@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { aFaire, lireDemande, statutDe } from '../src/lib/demandesSite';
+import { aFaire, estMienne, lireDemande, normaliser, reperes, statutDe } from '../src/lib/demandesSite';
+import { preparerFiche } from '../src/lib/ficheSite';
 import { entonnoir, statsSite, visitesDuJour, type Visite } from '../src/lib/statsSite';
 
 const now = new Date(2027, 0, 10, 12), v = (j: number, h: number, sid: string, x: Partial<Visite> = {}): Visite => ({ t: new Date(2027, 0, j, h), sid, path: '/', duration: 30, source: 'direct', device: 'mobile', referrer: '', ...x });
@@ -21,4 +22,17 @@ describe('demandes du site', () => {
     expect(l).toMatchObject({ nom: 'Jean Exemple', origine: 'Outil d\'estimation', chiffrable: true, carte: 'https://www.google.com/maps?q=50.3,2' }); expect(l.faits.map(f => f[0])).toEqual(expect.arrayContaining(['Travaux', 'Lieu', 'Surface', 'Épaisseur de vase', 'Veut être rappelé']));
     expect(lireDemande({ id: 'c', donnees: {} }).nom).toBe('Sans nom'); expect(statutDe({ id: 'c', donnees: { statut: 'inconnu' } })).toBe('nouveau'); expect(aFaire({ id: 'd', donnees: { archived: true } })).toBe(false);
   });
+});
+describe('demandes envoyées par le patron', () => {
+  const de = (id: string, donnees: object) => ({ id, donnees: donnees as Record<string, unknown> });
+  it('reconnaît un mail ou un téléphone, quelle que soit l\'écriture', () => {
+    const moi = [normaliser(' Moi@Exemple.fr '), normaliser('06 00 00 00 09')]; expect(moi).toEqual(['moi@exemple.fr', '600000009']); expect(normaliser('06 12')).toBe('');
+    expect(estMienne(de('a', { email: 'MOI@exemple.fr' }), moi)).toBe(true); expect(estMienne(de('b', { email: 'x@exemple.fr', telephone: '+33600000009' }), moi)).toBe(true); expect(estMienne(de('c', { email: 'client@exemple.fr', telephone: '0611111111' }), moi)).toBe(false);
+  });
+  it('sans coordonnées, seule la demande marquée est concernée', () => { const d = de('AbC', {}); expect(reperes(d)).toEqual(['id:abc']); expect(estMienne(d, reperes(d))).toBe(true); expect(estMienne(de('autre', {}), reperes(d))).toBe(false); });
+});
+describe('fiche du site dans l\'application', () => {
+  const html = '<html><head><title>x</title></head><body><div id="detail-pane"></div><script src="js/env-zones.js?v=1"></script><script src="js/admin.js?v=3"></script><script src="js/simulateur.js?v=1"></script></body></html>';
+  it('place la protection avant les scripts du site et retire ceux qui ne servent pas', () => { const p = preparerFiche(html); expect(p.indexOf('__fiche')).toBeLessThan(p.indexOf('js/env-zones.js')); expect(p).toContain('<base href="/site-vandaele/">'); expect(p).not.toContain('simulateur.js'); });
+  it('refuse une page qu\'elle ne reconnaît pas', () => { expect(() => preparerFiche('<html><head></head></html>')).toThrow(); });
 });

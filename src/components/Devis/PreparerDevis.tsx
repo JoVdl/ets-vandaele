@@ -1,70 +1,41 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Calculator, ClipboardPen, Globe, LogOut, MapPin, MapPinned, Mic, RefreshCw, TriangleAlert } from 'lucide-react';
-import { format } from 'date-fns';
-import { fr } from 'date-fns/locale';
-import type { User } from 'firebase/auth';
+import { Calculator, ClipboardPen, Globe, MapPin, MapPinned, Mic, TriangleAlert } from 'lucide-react';
 import { useCreerDevis } from '../../hooks/useCreerDevis';
-import { ACCES, BERGES, BROUILLON, SAISIE, COUPE, depuisSimulateur, lireVisite, PROFILS, TRAVAUX, VASE, VISITE_VIDE, type Travail, type Visite } from '../../lib/devisAuto';
-import { calculer, totalPoste, type Chiffrage } from '../../lib/chiffrage';
+import { ACCES, BERGES, BROUILLON, SAISIE, COUPE, lireVisite, PROFILS, TRAVAUX, VASE, VISITE_VIDE, type Travail, type Visite } from '../../lib/devisAuto';
+import { calculer, totalPoste } from '../../lib/chiffrage';
 import { chiffrer, type PrixInternes } from '../../lib/chiffrageAuto';
 import { etatVisite, moteur, versReleve, type Releve } from '../../lib/outilSite';
 import { geocode } from '../../lib/geocoder';
-import type { Demande } from '../../lib/siteVitrine';
+import { useSite } from '../../hooks/useSite';
 import ConnexionSite from '../Site/ConnexionSite';
+import DemandesSite from '../Site/DemandesSite';
 import OutilSite from './OutilSite';
 import Reprise from './Reprise';
 import Segmented from '../ui/Segmented';
-import { Button, Empty, eur, Field, FIELD, MUTED, num, NumInput, Page, Pill, Section, toastError } from '../ui/kit';
+import { Button, eur, Field, FIELD, MUTED, num, NumInput, Page, Section, toastError } from '../ui/kit';
 
-const site = () => import('../../lib/siteVitrine'); // loaded only when a quote is prepared
 const opts = <T extends string>(o: Record<T, string>) => (Object.keys(o) as T[]).map(value => ({ value, label: o[value] }));
 export type Source = 'nouveau' | 'visite' | 'site' | 'reprise';
 const TITRES: Record<Source, [string, string]> = { nouveau: ['Nouveau devis', 'Mesure avec l\'outil de ton site, le devis se fait tout seul'], visite: ['Devis depuis tes notes', 'Dicte, le site calcule'], site: ['Demandes du site', 'Touche une demande, son devis est chiffré'], reprise: ['Reprendre un devis', 'Colle-le, rien à retaper'] };
 
 // Three ways in, one result: the tool of the site, notes of a visit, or a request a customer sent from the site
 export default function PreparerDevis({ source }: { source: Source }) {
-  const { items, prix, busy, creer, depuisDemande, reprendre } = useCreerDevis();
+  const { prix, busy, creer, reprendre } = useCreerDevis();
   return (
     <Page wide title={TITRES[source][0]} subtitle={TITRES[source][1]} icon={source === 'site' ? Globe : source === 'visite' ? ClipboardPen : MapPinned} tone="orange" retour="#devis"
       toolbar={<Segmented light value={source} onChange={v => { location.hash = `devis/${v}`; }} options={[{ value: 'nouveau', label: 'Mesurer' }, { value: 'visite', label: 'Mes notes' }, { value: 'site', label: 'Demandes' }, { value: 'reprise', label: 'Déjà fait' }]} />}>
       {source === 'nouveau' ? <OutilSite busy={busy} onReleve={r => creer(r)} />
         : source === 'reprise' ? <Reprise busy={busy} heures={{ personnes: prix.personnes, ...(prix.coutHeure != null ? { coutHeure: prix.coutHeure } : {}) }} onCreer={reprendre} />
-        : source === 'site' ? <Demandes busy={busy} faits={items} onChoisir={depuisDemande} />
+        : source === 'site' ? <Demandes />
           : <Formulaire prix={prix} busy={busy} onCreer={creer} />}
     </Page>
   );
 }
 
-function Demandes({ onChoisir, busy: creation, faits }: { onChoisir: (d: Demande) => void; busy: boolean; faits: Chiffrage[] }) {
-  const [choisie, setChoisie] = useState('');
-  const [compte, setCompte] = useState<User | null | undefined>(undefined);
-  const [liste, setListe] = useState<Demande[] | null>(null);
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    let stop: (() => void) | undefined, fini = false;
-    site().then(m => { if (!fini) stop = m.suivreCompte(setCompte); }).catch(() => setErr('Site injoignable. Vérifie la connexion.'));
-    return () => { fini = true; stop?.(); };
-  }, []);
-  const charger = async () => {
-    setBusy(true); setErr('');
-    try { setListe(await (await site()).lireDemandes()); }
-    catch (e) { setErr((e as { code?: string }).code === 'permission-denied' ? 'Ce compte n\'a pas le droit de lire les demandes.' : 'Lecture impossible. Vérifie la connexion.'); }
-    finally { setBusy(false); }
-  };
-  useEffect(() => { if (compte) charger(); }, [compte]); // eslint-disable-line react-hooks/set-state-in-effect
-  if (err && compte === undefined) return <Section><p className="text-sm text-[#A80016]">{err}</p></Section>;
-  if (compte === undefined) return <Section><p className={`text-sm ${MUTED}`}>Connexion au site…</p></Section>;
-  if (!compte) return <ConnexionSite />;
-  return (
-    <Section flush title={liste ? `${liste.length} dernières demandes` : 'Demandes'} action={<span className="flex gap-1"><Button kind="soft" className="!px-3" aria-label="Actualiser" onClick={charger} disabled={busy}><RefreshCw size={15} className={busy ? 'animate-spin' : ''} /></Button><Button kind="soft" className="!px-3" icon={LogOut} aria-label="Se déconnecter du site" onClick={async () => { await (await site()).deconnecter(); setListe(null); }} /></span>}>
-      {err ? <p className="p-5 text-sm text-[#A80016]">{err}</p> : !liste ? <p className={`p-5 text-sm ${MUTED}`}>Chargement…</p> : liste.length === 0 ? <Empty icon={Globe} title="Aucune demande" /> : (
-        <ul className="divide-y divide-black/[0.07]">{liste.map(d => { const v = depuisSimulateur(d.donnees), fait = faits.find(x => x.demandeId === d.id); return (
-          <li key={d.id}><button disabled={creation || (!fait && !v.travaux.length)} onClick={() => { if (fait) location.hash = `devis/${fait.id}`; else { setChoisie(d.id); onChoisir(d); } }} className="w-full text-left flex items-center gap-3 px-4 py-3 hover:bg-white/60">
-            <span className="flex-1 min-w-0"><span className="block font-semibold text-[15px] truncate">{v.client || 'Sans nom'}</span><span className={`block text-xs truncate ${MUTED}`}>{[v.travaux.map(t => TRAVAUX[t]).join(', ') || 'Simple contact, à lire dans « Mon site »', v.adresse, v.surfaceM2 && `${num(v.surfaceM2)} m²`].filter(Boolean).join(' · ')}</span></span>
-            {creation && choisie === d.id ? <Pill tone="orange">Calcul…</Pill> : fait ? <Pill tone="green">Devis fait</Pill> : d.donnees.statut === 'nouveau' && <Pill tone="blue">Nouveau</Pill>}<span className={`text-xs ${MUTED}`}>{d.date && format(d.date, 'd MMM', { locale: fr })}</span></button></li>); })}</ul>)}
-    </Section>
-  );
+function Demandes() {
+  const s = useSite();
+  if (s.compte === undefined) return <Section><p className={`text-sm ${s.err ? 'text-[#A80016]' : MUTED}`}>{s.err || 'Connexion au site…'}</p></Section>;
+  return s.compte ? <DemandesSite key={s.demandes ? 1 : 0} site={s} /> : <ConnexionSite />;
 }
 
 function Formulaire({ prix, busy, onCreer }: { prix: PrixInternes; busy: boolean; onCreer: (r: Releve) => Promise<boolean> }) {
