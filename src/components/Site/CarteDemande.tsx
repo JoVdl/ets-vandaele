@@ -11,6 +11,7 @@ import { estimationClient } from '../../lib/estimationDevis';
 import type { Demande } from '../../lib/siteVitrine';
 import { attempt, Button, eur, MUTED, num, Pill } from '../ui/kit';
 import Apercu from './Apercu';
+import Compte48 from './Compte48';
 import Recontact from './Recontact';
 
 const TON: Record<Statut, string> = { nouveau: 'bg-[#0A4FC0] text-white', a_traiter: 'bg-[#FFE3B8] text-[#7A4000]', contacte: 'bg-[#D3E4FF] text-[#0A4FC0]', devis_envoye: 'bg-[#E4DBFF] text-[#4B2FA8]', chantier_gagne: 'bg-[#CDF2D3] text-[#14602A]', sans_suite: 'bg-black/[0.07] text-[#3B4943]' };
@@ -36,7 +37,8 @@ export default function CarteDemande({ d, autres, site, devis, ouverte, fiche, p
           {(mesures.length > 0 || l.lieu) && <p className={`text-[13px] mt-0.5 ${MUTED}`}>{[...mesures, l.lieu].filter(Boolean).join(' · ')}</p>}
           {l.message && <p className={`text-sm leading-relaxed mt-2.5 whitespace-pre-wrap break-words ${ouverte ? '' : 'line-clamp-2'}`}>{l.message}</p>}
           {(l.delai || l.recontact || fait || site.mienne(d)) && <div className="flex flex-wrap gap-1.5 mt-2.5">{!pub && <Recontact d={d} demander />}{l.delai && <Pill>{DELAIS[l.delai] ?? l.delai}</Pill>}{fait && <Pill tone="green">Devis fait</Pill>}{site.mienne(d) && <Pill>De moi</Pill>}</div>}
-          {!pub && etat && <p className="text-[13px] mt-2.5 flex flex-wrap items-center gap-2"><Pill tone={ETAPES[etat.etape].ton}>{ETAPES[etat.etape].nom}</Pill>{etat.phrase}</p>}
+          {!pub && etat?.delai && <div className="mt-2.5"><Compte48 recue={etat.delai} /></div>}
+          {!pub && etat && !etat.delai && <p className="text-[13px] mt-2.5 flex flex-wrap items-center gap-2"><Pill tone={ETAPES[etat.etape].ton}>{ETAPES[etat.etape].nom}</Pill>{etat.phrase}</p>}
           {ouverte && !fiche && l.faits.length > 0 && <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm mt-3">{l.faits.map(([k, v]) => <div key={k} className="contents"><dt className={MUTED}>{k}</dt><dd className="font-medium break-words min-w-0">{v}</dd></div>)}</dl>}
           <div className="flex flex-wrap items-center gap-2 mt-3.5">
             {e && <p className="mr-auto pr-2"><span className={`block text-[11px] ${MUTED}`}>Prix vu par le client</span><b className="text-[17px] tabular-nums tracking-tight">{e0(e.min)} à {e0(e.max)}</b> <span className={`text-xs ${MUTED}`}>{e.ttc ? 'TTC' : 'HT'}</span></p>}

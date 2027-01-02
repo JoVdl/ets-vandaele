@@ -9,6 +9,7 @@ import { contactDe, ETAPES, etatDe, ORDRE, type Contact, type Etat } from '../..
 import type { Demande } from '../../../lib/siteVitrine';
 import FilClient from '../../Echanges/FilClient';
 import Apercu from '../../Site/Apercu';
+import Compte48 from '../../Site/Compte48';
 import ConnexionSite from '../../Site/ConnexionSite';
 import DemandesSite from '../../Site/DemandesSite';
 import StatsSite from '../../Site/StatsSite';
@@ -58,7 +59,7 @@ export default function Site({ o }: { o: Ouverture }) {
 // The next customer to answer: the place seen from the air, the work and the useful gestures
 function Vedette({ x, autres, onOuvrir, onEcrire, onAutres }: { x: Client; autres: number; onOuvrir: () => void; onEcrire: () => void; onAutres: () => void }) {
   const l = lireDemande(x.d), carte = l.lat != null && l.lng != null, p = prix(x.d), quoi = l.travaux.join(', ') || l.message;
-  const nom = <span className="flex items-center gap-2"><b className="flex-1 min-w-0 truncate text-[15px] tracking-tight">{l.nom}</b><Pill tone={ETAPES[x.e.etape].ton}>{ETAPES[x.e.etape].nom}</Pill></span>;
+  const nom = <span className="flex items-center gap-2"><b className="flex-1 min-w-0 truncate text-[15px] tracking-tight">{l.nom}</b>{x.e.delai ? <Compte48 mini recue={x.e.delai} /> : <Pill tone={ETAPES[x.e.etape].ton}>{ETAPES[x.e.etape].nom}</Pill>}</span>;
   return (
     <article className="flex-shrink-0 rounded-[18px] overflow-hidden bg-white/75">
       <button type="button" onClick={onOuvrir} className="block w-full text-left">
@@ -95,6 +96,7 @@ function Rang({ x, onOuvrir }: { x: Client; onOuvrir: () => void }) {
     <li><button type="button" onClick={onOuvrir} className="w-full text-left flex items-center gap-2.5 py-1.5">
       <span className="site-vignette relative w-11 h-11 flex-shrink-0 rounded-xl overflow-hidden bg-white/70 flex items-center justify-center text-[13px] font-bold text-[#0B5A68]">{l.lat != null && l.lng != null ? <span className="absolute left-1/2 top-1/2 w-0 h-0 scale-[.3]"><Apercu d={x.d} lat={l.lat} lng={l.lng} /></span> : l.nom.replace(/^(M\.|Mme|Mr)\s+/i, '').slice(0, 1).toUpperCase()}</span>
       <span className="flex-1 min-w-0"><b className="block text-[13px] leading-tight truncate">{l.nom}</b><span className="block text-xs truncate">{p ?? l.resume}</span><span className={`site-phrase block text-xs truncate ${MUTED}`}>{l.recontact && x.e.etape !== 'estimation' && <b className={l.recontact === 'oui' ? 'text-[#A34A00]' : ''}>{MOT[l.recontact]} · </b>}{x.e.phrase}</span></span>
+      {x.e.delai && <Compte48 mini recue={x.e.delai} />}
     </button></li>
   );
 }

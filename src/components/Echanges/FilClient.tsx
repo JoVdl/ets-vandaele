@@ -10,6 +10,7 @@ import { estimationClient } from '../../lib/estimationDevis';
 import { ETAPES, etatDe, fil, type Contact, type Genre, type Ligne, type Suivi } from '../../lib/filClient';
 import { proposer } from '../../lib/reponseClient';
 import Apercu from '../Site/Apercu';
+import Compte48 from '../Site/Compte48';
 import Recontact from '../Site/Recontact';
 import FicheSite from '../Site/FicheSite';
 import Segmented from '../ui/Segmented';
@@ -36,6 +37,7 @@ export default function FilClient({ c, devis, ecrire = false, onClose }: { c: Co
   const infos = (
     <div className="space-y-5">
       {d && l?.recontact && <Recontact d={d} demander />}
+      {etat.delai && <Compte48 recue={etat.delai} />}
       <section><h3 className={T}>Coordonnées</h3><div className="space-y-2 text-sm">{k.tel && <a href={`tel:${k.tel.replace(/[^\d+]/g, '')}`} className="flex items-center gap-2 font-semibold"><Phone size={15} />{k.tel}</a>}{k.mail ? <p className="flex items-center gap-2 break-all"><Mail size={15} className="flex-shrink-0" />{k.mail}</p> : <form className="flex gap-2" onSubmit={async x => { x.preventDefault(); const m = normaliser(adresse); if (!m.includes('@')) { toastError('Cette adresse n\'est pas complète.'); return; } if (await attempt(() => garder({ reperes: [...k.reperes, m] }), 'Mail ajouté')) setAdresse(''); }}><input type="email" value={adresse} onChange={x => setAdresse(x.target.value)} placeholder="Mail du client" aria-label="Mail du client" className={FIELD} /><Button type="submit" disabled={!adresse.includes('@')}>OK</Button></form>}{l?.lieu && <p className={MUTED}>{l.lieu}</p>}</div></section>
       <section><h3 className={T}>Prochaine étape</h3>{s?.prochaine ? <div className="rounded-2xl bg-[#D3E4FF]/60 p-3 text-sm"><p className="font-semibold">{s.prochaine.quoi}</p><p>{format(parseISO(s.prochaine.le), 'EEEE d MMMM', { locale: fr })}</p><Button className="mt-2" icon={Check} onClick={() => attempt(() => garder({ prochaine: undefined, evenements: [...(s.evenements ?? []), { id: crypto.randomUUID(), le: new Date().toISOString(), genre: /visite|voir|rendez/i.test(s.prochaine!.quoi) ? 'visite' : /appel/i.test(s.prochaine!.quoi) ? 'appel' : 'note', texte: `${s.prochaine!.quoi} : fait` }] }), 'Fait')}>C'est fait</Button></div>
         : <form className="space-y-2" onSubmit={async x => { x.preventDefault(); if (await attempt(() => garder({ prochaine: { le, quoi: quoi.trim() } }), 'Prévu')) { setQuoi(''); setLe(''); } }}><input list="etapes-client" value={quoi} onChange={x => setQuoi(x.target.value)} placeholder="Visite, appel, envoi du devis…" aria-label="Prochaine étape" className={FIELD} /><datalist id="etapes-client">{['Visite sur place', 'Appeler', 'Envoyer le devis', 'Relancer'].map(x => <option key={x} value={x} />)}</datalist><div className="flex gap-2"><input type="date" aria-label="Date" value={le} onChange={x => setLe(x.target.value)} className={FIELD} /><Button type="submit" icon={CalendarClock} disabled={!quoi.trim() || !le}>Prévoir</Button></div></form>}</section>
@@ -49,7 +51,7 @@ export default function FilClient({ c, devis, ecrire = false, onClose }: { c: Co
     <Sheet size="full" title={k.nom} icon={MessagesSquare} tone="teal" onClose={onClose}>
       {fiche && <FicheSite d={fiche} devis={devis} onClose={fermerFiche} onIllisible={() => { fermerFiche(); toastError('La fiche du site ne s\'ouvre pas. Vérifie la connexion.'); }} />}
       <div className="h-full flex flex-col">
-        <div className="flex-shrink-0 flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3 border-b border-black/[0.07]"><Pill tone={ETAPES[etat.etape].ton}>{ETAPES[etat.etape].nom}</Pill>{d && l?.recontact && etat.etape !== 'estimation' && <Recontact d={d} />}<p className="text-sm flex-1 min-w-[150px]">{enCours ? 'Lecture des mails…' : etat.phrase}</p><span className="lg:hidden"><Segmented light value={vue} onChange={setVue} options={[{ value: 'fil', label: 'Échanges' }, { value: 'fiche', label: 'Fiche' }]} /></span></div>
+        <div className="flex-shrink-0 flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3 border-b border-black/[0.07]"><Pill tone={ETAPES[etat.etape].ton}>{ETAPES[etat.etape].nom}</Pill>{d && l?.recontact && etat.etape !== 'estimation' && <Recontact d={d} />}{etat.delai && <span className="lg:hidden"><Compte48 mini recue={etat.delai} /></span>}<p className="text-sm flex-1 min-w-[150px]">{enCours ? 'Lecture des mails…' : etat.phrase}</p><span className="lg:hidden"><Segmented light value={vue} onChange={setVue} options={[{ value: 'fil', label: 'Échanges' }, { value: 'fiche', label: 'Fiche' }]} /></span></div>
         <div className="flex-1 min-h-0 flex">
           <div className={`flex-1 min-w-0 flex-col ${vue === 'fil' ? 'flex' : 'hidden lg:flex'}`}>
             <div ref={bas} className={`flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-4 ${redige ? 'hidden sm:block' : ''}`}>
