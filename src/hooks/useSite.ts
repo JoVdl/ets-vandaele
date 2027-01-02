@@ -2,22 +2,24 @@ import { useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { estMienne, estPub, nomDe, normaliser, repereNom, reperes } from '../lib/demandesSite';
+import { avecReponses, estMienne, estPub, nomDe, normaliser, repereNom, reperes } from '../lib/demandesSite';
 import type { Demande } from '../lib/siteVitrine';
 
 const site = () => import('../lib/siteVitrine'); // loaded only where it is shown
 interface Reglage { moi?: string[]; masquer?: boolean; pasMoi?: string[]; pub?: string[]; pasPub?: string[] }
 // Account of the website on this device, its requests while it is open, and which ones the patron sent himself
 export function useSite() {
-  const [compte, setCompte] = useState<User | null | undefined>(undefined), [toutes, setToutes] = useState<Demande[] | null>(null), [err, setErr] = useState(''), [reglage, setReglage] = useState<Reglage>({});
+  const [compte, setCompte] = useState<User | null | undefined>(undefined), [lues, setToutes] = useState<Demande[] | null>(null), [reponses, setReponses] = useState<Map<string, boolean>>(new Map()), [err, setErr] = useState(''), [reglage, setReglage] = useState<Reglage>({});
   useEffect(() => {
-    let fini = false, stop: (() => void) | undefined, stopListe: (() => void) | undefined;
+    let fini = false, stop: (() => void) | undefined, stopListe: (() => void) | undefined, stopReponses: (() => void) | undefined;
     site().then(m => { if (fini) return; stop = m.suivreCompte(u => {
-      stopListe?.(); stopListe = undefined; setCompte(u); setErr(''); if (!u) { setToutes(null); return; }
+      stopListe?.(); stopReponses?.(); stopListe = stopReponses = undefined; setCompte(u); setErr(''); if (!u) { setToutes(null); return; }
+      stopReponses = m.suivreReponses(setReponses);
       stopListe = m.suivreDemandes(setToutes, c => setErr(c === 'permission-denied' ? 'Ce compte n\'a pas le droit de lire les demandes.' : 'Lecture impossible. Vérifie la connexion.'));
     }); }).catch(() => { if (!fini) setErr('Site injoignable. Vérifie la connexion.'); });
-    return () => { fini = true; stop?.(); stopListe?.(); };
+    return () => { fini = true; stop?.(); stopListe?.(); stopReponses?.(); };
   }, []);
+  const toutes = useMemo(() => lues && avecReponses(lues, reponses), [lues, reponses]);
   // Kept in the app, for every device. Until it is changed, only the address of the site account counts as his
   useEffect(() => onSnapshot(doc(db, 'config', 'site'), s => setReglage((s.data() as Reglage | undefined) ?? {}), () => undefined), []);
   const moi = useMemo(() => reglage.moi ?? [normaliser(compte?.email ?? '')].filter(Boolean), [reglage.moi, compte]), masquer = reglage.masquer ?? true;

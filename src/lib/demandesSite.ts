@@ -9,6 +9,8 @@ export const archivee = (d: Demande) => d.donnees.archived === true;
 export const aFaire = (d: Demande) => !archivee(d) && ['nouveau', 'a_traiter'].includes(statutDe(d));
 const mot = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 export const DELAIS: Record<string, string> = { urgent: 'Urgent', '3mois': 'Dans 3 mois', '6mois': 'Dans 6 mois', '1an': 'Dans l\'année', indefini: 'Délai non défini' };
+// The answer given at the end of the estimation joins its request, unless the patron already noted it
+export const avecReponses = (l: Demande[], m: Map<string, boolean>): Demande[] => l.map(d => (d.donnees.type === 'estimation' && typeof d.donnees.recontact !== 'boolean' && m.has(d.id) ? { ...d, donnees: { ...d.donnees, recontact: m.get(d.id) } } : d));
 export function lireDemande(d: Demande) {
   const x = d.donnees, v = depuisSimulateur(x), estimation = x.type === 'estimation';
   const personne = [mot(x.prenom), mot(x.nom)].filter(Boolean).join(' '), org = mot(x.organisation), surface = v.surfaceM2 ? `${v.surfaceM2.toLocaleString('fr-FR')} m²` : '';

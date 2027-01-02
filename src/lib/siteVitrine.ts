@@ -17,6 +17,9 @@ export const deconnecter = () => signOut(auth);
 // New requests appear on their own
 export const suivreDemandes = (f: (l: Demande[]) => void, erreur: (code: string) => void) => onSnapshot(query(collection(base, 'demandes'), orderBy('created_at', 'desc'), limit(300)),
   s => f(s.docs.map(d => { const x = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, date: x.created_at?.toDate?.(), donnees: x }; })), e => erreur(e.code));
+// "Do you wish to be contacted?": visitors cannot change a request once sent, so the answer is kept with their session
+export const suivreReponses = (f: (m: Map<string, boolean>) => void) => onSnapshot(query(collection(base, 'abandons'), where('recontact', 'in', [true, false]), limit(2000)),
+  s => f(new Map(s.docs.map(d => [String(d.data().demande_id), d.data().recontact === true]))), () => undefined);
 export const supprimerDemande = (id: string) => deleteDoc(doc(base, 'demandes', id));
 // Same fields as the administration of the site, which stays in step
 export const changerDemande = (id: string, x: Record<string, unknown>) => updateDoc(doc(base, 'demandes', id), { ...x, updated_at: serverTimestamp() });

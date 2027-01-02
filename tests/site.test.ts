@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aFaire, contient, distanceKm, estMienne, estPub, lireDemande, nomDe, parClient, repereNom, normaliser, reperes, statutDe } from '../src/lib/demandesSite';
+import { avecReponses, aFaire, contient, distanceKm, estMienne, estPub, lireDemande, nomDe, parClient, repereNom, normaliser, reperes, statutDe } from '../src/lib/demandesSite';
 import { preparerFiche } from '../src/lib/ficheSite';
 import { entonnoir, statsSite, dernieresVisites, visitesDuJour, type Visite } from '../src/lib/statsSite';
 
@@ -18,6 +18,7 @@ describe('statistiques du site', () => {
 });
 describe('demandes du site', () => {
   it('lit un message du formulaire', () => { const d = { id: 'a', donnees: { type: 'contact', nom: 'Mme Exemple', email: 'a@exemple.fr', telephone: '06 00 00 00 00', message: 'Bonjour', statut: 'nouveau' } }, l = lireDemande(d); expect(l).toMatchObject({ nom: 'Mme Exemple', origine: 'Formulaire de contact', message: 'Bonjour', resume: 'Bonjour', carte: '', chiffrable: false }); expect(l.faits).toEqual([]); expect(aFaire(d)).toBe(true); });
+  it('remet la réponse du client sur sa demande', () => { const x = (id: string, recontact: unknown, type = 'estimation') => ({ id, donnees: { type, recontact } }), m = new Map([['a', true], ['b', false], ['c', true], ['f', true]]); expect(avecReponses([x('a', null), x('b', undefined), x('c', false), x('d', null), x('f', undefined, 'contact')], m).map(d => d.donnees.recontact)).toEqual([true, false, false, null, undefined]); });
   it('lit une estimation, et survit à une demande incomplète', () => {
     const l = lireDemande({ id: 'b', donnees: { type: 'estimation', prenom: 'Jean', nom: 'Exemple', travaux: ['hydrocurage'], surface_ha: .25, adresse: 'Hesdin', lat: 50.3, lng: 2, recontact: true, details: { hydrocurage: { epaisseur_cm: 60 } } } });
     expect(l).toMatchObject({ nom: 'Jean Exemple', origine: 'Outil d\'estimation', chiffrable: true, carte: 'https://www.google.com/maps?q=50.3,2' }); expect(l.faits.map(f => f[0])).toEqual(expect.arrayContaining(['Travaux', 'Lieu', 'Surface', 'Épaisseur de vase', 'Veut être recontacté']));
