@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Check, Globe, Phone, Reply } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Check, ChevronLeft, ChevronRight, Globe, Phone, Reply } from 'lucide-react';
 import { useActivite, useEnvois, useSuivis } from '../../../hooks/useCourrier';
 import { useCreerDevis } from '../../../hooks/useCreerDevis';
 import { useSite } from '../../../hooks/useSite';
@@ -28,7 +28,7 @@ export default function Site({ o }: { o: Ouverture }) {
   const site = useSite(), { compte, demandes, err, moiAussi } = site, devis = useCreerDevis(), { items: suivis } = useSuivis(), { items: envois } = useEnvois(), [vue, setVue] = useState<Vue>('demandes'), [ouvert, setOuvert] = useState<{ id: string; ecrire: boolean } | null>(null), [now] = useState(() => new Date());
   const actives = (demandes ?? []).filter(d => !archivee(d)), mails = actives.map(d => lireDemande(d).mail.toLowerCase()).filter(Boolean), act = useActivite(mails);
   const tous: Client[] = parClient(actives).map(g => { const l = lireDemande(g.d), c = contactDe({ nom: l.nom, mail: l.mail, tel: l.tel, demandes: [g.d, ...g.autres] }, devis.items, suivis); return { c, d: g.d, e: etatDe(c, now, act, envois) }; }).sort((a, b) => ORDRE.indexOf(a.e.etape) - ORDRE.indexOf(b.e.etape) || (b.e.recu ?? '').localeCompare(a.e.recu ?? ''));
-  const attend = tous.filter(x => ATTEND.includes(x.e.etape)), cours = tous.filter(x => ['estimation', 'visite', 'devis', 'attente'].includes(x.e.etape)), [une, ...suite] = attend, sel = tous.find(x => x.d.id === ouvert?.id);
+  const attend = tous.filter(x => ATTEND.includes(x.e.etape)), sel = tous.find(x => x.d.id === ouvert?.id);
   const ouvrir = (x: Client, ecrire = false) => { setOuvert({ id: x.d.id, ecrire }); if (statutDe(x.d) === 'nouveau') import('../../../lib/siteVitrine').then(m => m.changerDemande(x.d.id, { statut: 'a_traiter' })).catch(() => undefined); };
   const voir = (v: Vue) => { setVue(v); o.ouvrir('site'); };
   const detail = compte === undefined ? <p className={`text-sm ${err ? 'text-[#A80016]' : MUTED}`}>{err || 'Connexion au site…'}</p> : !compte ? <ConnexionSite /> : (
@@ -45,8 +45,9 @@ export default function Site({ o }: { o: Ouverture }) {
             {moiAussi && <div className="rounded-2xl bg-white/60 px-3 py-2 mb-2.5 flex-shrink-0 text-[13px] flex flex-wrap items-center gap-x-2 gap-y-1"><p className="flex-1 min-w-[130px]"><b>{moiAussi.nom}</b>, {moiAussi.fois} demandes. C'est toi ?</p>{([['Oui', true], ['Non', false]] as const).map(([t, oui]) => <button key={t} type="button" onClick={() => attempt(() => site.nomEstMoi(moiAussi.cle, oui), oui ? 'Ces demandes sont masquées' : 'Ces demandes restent affichées')} className={`rounded-full px-3 py-1.5 font-semibold ${oui ? 'bg-[#0B5A68] text-white' : 'bg-black/[0.07]'}`}>{t}</button>)}</div>}
             <div className="site-corps flex-1 min-h-0 flex gap-2.5">
             <div className="site-gauche min-w-0">
-            {une ? <Vedette x={une} autres={suite.length} onAutres={() => voir('demandes')} onOuvrir={() => ouvrir(une)} onEcrire={() => ouvrir(une, true)} /> : <div className="site-une rounded-[18px] bg-white/60 px-3.5 py-3 flex items-center gap-3"><span className="w-9 h-9 flex-shrink-0 rounded-full bg-[#14602A] text-white flex items-center justify-center"><Check size={18} /></span><p className="text-sm font-semibold">{tous.length ? 'Tout le monde a sa réponse' : 'Aucune demande pour le moment'}</p></div>}
-              <ul className="site-suite">{(une ? [...suite, ...cours.filter(x => x.e.etape === 'estimation')] : cours).slice(0, 8).map(x => <Rang key={x.d.id} x={x} onOuvrir={() => ouvrir(x)} />)}</ul>
+            {!attend.length && <p className="flex-shrink-0 flex items-center gap-2 text-[13px] font-semibold mb-1.5"><span className="w-5 h-5 flex-shrink-0 rounded-full bg-[#14602A] text-white flex items-center justify-center"><Check size={13} /></span>{tous.length ? 'Tout le monde a sa réponse' : 'Aucune demande pour le moment'}</p>}
+            {tous.length > 0 && <Defile l={tous} onOuvrir={ouvrir} onListe={() => voir('demandes')} />}
+              <ul className="site-suite">{tous.slice(1).map(x => <Rang key={x.d.id} x={x} onOuvrir={() => ouvrir(x)} />)}</ul>
             </div>
             <Audience uid={compte.uid} demandes={site.clients} onOuvrir={() => voir('stats')} />
           </div></div>)}
@@ -56,20 +57,32 @@ export default function Site({ o }: { o: Ouverture }) {
   );
 }
 
-// The next customer to answer: the place seen from the air, the work and the useful gestures
-function Vedette({ x, autres, onOuvrir, onEcrire, onAutres }: { x: Client; autres: number; onOuvrir: () => void; onEcrire: () => void; onAutres: () => void }) {
+// Every customer, one card at a time: those who wait first, then the others. Slides under the finger or with the arrows.
+function Defile({ l, onOuvrir, onListe }: { l: Client[]; onOuvrir: (x: Client, ecrire?: boolean) => void; onListe: () => void }) {
+  const rail = useRef<HTMLDivElement>(null), [vu, setVu] = useState(0), i = Math.min(vu, l.length - 1);
+  const aller = (n: number) => { const r = rail.current; if (r) r.scrollTo({ left: n * r.clientWidth, behavior: 'smooth' }); };
+  return (
+    <div ref={rail} data-actif role="group" aria-label="Demandes et estimations" onScroll={e => { const r = e.currentTarget; if (r.clientWidth) setVu(Math.round(r.scrollLeft / r.clientWidth)); }} className="site-rail flex-shrink-0 flex overflow-x-auto rounded-[18px]">
+      {l.map((x, n) => <div key={x.d.id} inert={n !== i} className="site-carte w-full flex-shrink-0 flex"><Vedette x={x} n={n} total={l.length} image={Math.abs(n - i) < 2} aller={aller} onListe={onListe} onOuvrir={() => onOuvrir(x)} onEcrire={() => onOuvrir(x, true)} /></div>)}
+    </div>
+  );
+}
+
+// One customer: the place seen from the air, the work and the useful gestures
+function Vedette({ x, n, total, image, aller, onOuvrir, onEcrire, onListe }: { x: Client; n: number; total: number; image: boolean; aller: (n: number) => void; onOuvrir: () => void; onEcrire: () => void; onListe: () => void }) {
+  const fleche = 'w-8 h-8 flex-shrink-0 rounded-full bg-black/[0.07] flex items-center justify-center active:scale-95 transition disabled:opacity-30';
   const l = lireDemande(x.d), carte = l.lat != null && l.lng != null, p = prix(x.d), quoi = l.travaux.join(', ') || l.message;
   const nom = <span className="flex items-center gap-2"><b className="flex-1 min-w-0 truncate text-[15px] tracking-tight">{l.nom}</b>{x.e.delai ? <Compte48 mini recue={x.e.delai} /> : <Pill tone={ETAPES[x.e.etape].ton}>{ETAPES[x.e.etape].nom}</Pill>}</span>;
   return (
-    <article className="flex-shrink-0 rounded-[18px] overflow-hidden bg-white/75">
-      <button type="button" onClick={onOuvrir} className="block w-full text-left">
-        {carte && <span className="site-photo relative block w-full overflow-hidden bg-[#DDE9E4]"><span className="absolute inset-x-0 top-0 bottom-5"><Apercu d={x.d} lat={l.lat!} lng={l.lng!} /></span><span className="absolute inset-x-0 bottom-0 px-3 pb-1.5 pt-7 text-white bg-gradient-to-t from-black/85 to-transparent">{nom}</span></span>}
-        <span className="block px-3 pt-2">{!carte && nom}
+    <article className="w-full min-w-0 flex flex-col overflow-hidden bg-white/75">
+      <button type="button" onClick={onOuvrir} className="w-full text-left flex-1 flex flex-col">
+        {carte && <span className="site-photo relative block w-full overflow-hidden bg-[#DDE9E4]"><span className="absolute inset-x-0 top-0 bottom-5">{image && <Apercu d={x.d} lat={l.lat!} lng={l.lng!} />}</span><span className="absolute inset-x-0 bottom-0 px-3 pb-1.5 pt-7 text-white bg-gradient-to-t from-black/85 to-transparent">{nom}</span></span>}
+        <span className="block w-full px-3 pt-2">{!carte && nom}
           <span className={`block text-[13px] leading-snug ${carte ? 'truncate' : 'line-clamp-3 mt-0.5'}`}>{quoi}</span>
           <span className={`block text-xs truncate ${MUTED}`}>{l.recontact && <b className={l.recontact === 'oui' ? 'text-[#A34A00]' : 'text-[#1C1C1E]'}>{MOT[l.recontact]} · </b>}{[l.lieu, x.e.phrase].filter(Boolean).join(' · ')}</span>{p && <b className="block text-base leading-snug tracking-tight tabular-nums">{p}</b>}</span>
       </button>
-      <div className="flex items-center gap-1.5 px-3 pt-1.5 pb-2.5"><button type="button" onClick={onEcrire} className="inline-flex items-center gap-1.5 rounded-full bg-[#0B5A68] text-white text-[13px] font-semibold px-3.5 h-8 active:scale-95 transition"><Reply size={15} />{x.e.etape === 'relancer' ? 'Relancer' : 'Répondre'}</button>{l.tel && <a href={`tel:${l.tel.replace(/[^\d+]/g, '')}`} aria-label={`Appeler ${l.nom}`} title={l.tel} className="w-8 h-8 flex-shrink-0 rounded-full bg-black/[0.07] flex items-center justify-center"><Phone size={15} /></a>}
-        {autres > 0 && <button type="button" onClick={onAutres} aria-label={`Voir les ${autres} autres clients en attente`} title={`${autres} autres en attente`} className="site-autres ml-auto h-8 px-2.5 rounded-full bg-[#FFDAD7] text-[#8F0012] text-[13px] font-semibold tabular-nums">+{autres}</button>}</div>
+      <div className="flex items-center gap-1.5 px-3 pt-1.5 pb-2.5"><button type="button" onClick={onEcrire} aria-label={`Écrire à ${l.nom}`} className="inline-flex items-center gap-1.5 rounded-full bg-[#0B5A68] text-white text-[13px] font-semibold px-3.5 h-8 active:scale-95 transition"><Reply size={15} className="site-icone" /><span className="site-mot">{x.e.etape === 'relancer' ? 'Relancer' : ATTEND.includes(x.e.etape) ? 'Répondre' : 'Écrire'}</span></button>{l.tel && <a href={`tel:${l.tel.replace(/[^\d+]/g, '')}`} aria-label={`Appeler ${l.nom}`} title={l.tel} className="w-8 h-8 flex-shrink-0 rounded-full bg-black/[0.07] flex items-center justify-center"><Phone size={15} /></a>}
+        {total > 1 && <span className="ml-auto flex items-center"><button type="button" aria-label="Précédent" disabled={!n} onClick={() => aller(n - 1)} className={fleche}><ChevronLeft size={17} /></button><button type="button" onClick={onListe} aria-label={`${n + 1} sur ${total}, voir la liste`} className="h-8 px-1.5 text-[13px] font-semibold tabular-nums whitespace-nowrap">{n + 1}/{total}</button><button type="button" aria-label="Suivant" disabled={n === total - 1} onClick={() => aller(n + 1)} className={fleche}><ChevronRight size={17} /></button></span>}</div>
     </article>
   );
 }
