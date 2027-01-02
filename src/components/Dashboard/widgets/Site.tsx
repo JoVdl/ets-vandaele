@@ -41,7 +41,7 @@ export default function Site({ o }: { o: Ouverture }) {
             <div className="site-corps flex-1 min-h-0 flex gap-2.5">
             {une ? <Vedette x={une} onOuvrir={() => ouvrir(une)} onEcrire={() => ouvrir(une, true)} /> : <div className="site-une rounded-[18px] bg-white/60 px-3.5 py-3 flex items-center gap-3"><span className="w-9 h-9 flex-shrink-0 rounded-full bg-[#14602A] text-white flex items-center justify-center"><Check size={18} /></span><p className="text-sm font-semibold">{tous.length ? 'Tout le monde a sa réponse' : 'Aucune demande pour le moment'}</p></div>}
             <div className="flex-1 min-w-0 min-h-0">
-              <ul>{(une ? suite : cours).slice(0, 8).map(x => <Rang key={x.d.id} x={x} onOuvrir={() => ouvrir(x)} />)}</ul>
+              <ul className="site-suite">{(une ? suite : cours).slice(0, 8).map(x => <Rang key={x.d.id} x={x} onOuvrir={() => ouvrir(x)} />)}</ul>
             </div>
           </div></div>)}
       </Carte>
@@ -54,14 +54,14 @@ export default function Site({ o }: { o: Ouverture }) {
 function Vedette({ x, onOuvrir, onEcrire }: { x: Client; onOuvrir: () => void; onEcrire: () => void }) {
   const l = lireDemande(x.d), carte = l.lat != null && l.lng != null, p = prix(x.d), quoi = l.travaux.join(', ') || l.message;
   return (
-    <article className="site-une rounded-[18px] overflow-hidden bg-white/75 flex flex-col">
+    <article className={`site-une ${carte ? 'site-vue' : ''} relative rounded-[18px] overflow-hidden bg-white/75 flex flex-col`}>
       <button type="button" onClick={onOuvrir} className="flex-1 min-h-0 w-full text-left flex flex-col">
         {carte && <span className="site-photo relative block w-full overflow-hidden bg-[#DDE9E4]"><Apercu d={x.d} lat={l.lat!} lng={l.lng!} /></span>}
-        <span className="block w-full px-3.5 pt-2.5"><span className="flex items-center gap-2"><b className="flex-1 min-w-0 truncate text-[15px] tracking-tight">{l.nom}</b><Pill tone={ETAPES[x.e.etape].ton}>{ETAPES[x.e.etape].nom}</Pill></span>
+        <span className="site-texte block w-full px-3.5 pt-2.5"><span className="flex items-center gap-2"><b className="flex-1 min-w-0 truncate text-[15px] tracking-tight">{l.nom}</b><Pill tone={ETAPES[x.e.etape].ton}>{ETAPES[x.e.etape].nom}</Pill></span>
           <span className={`block text-[13px] leading-snug mt-0.5 ${carte ? 'truncate' : 'line-clamp-3'}`}>{quoi}</span>
           <span className={`block text-xs truncate mt-0.5 ${MUTED}`}>{[l.lieu, x.e.phrase].filter(Boolean).join(' · ')}</span>{p && <b className="block text-[17px] tracking-tight tabular-nums mt-1">{p}</b>}</span>
       </button>
-      <div className="flex items-center gap-2 px-3.5 pt-2 pb-3"><button type="button" onClick={onEcrire} className="inline-flex items-center gap-1.5 rounded-full bg-[#0B5A68] text-white text-[13px] font-semibold px-4 py-2 active:scale-95 transition"><Reply size={15} />{x.e.etape === 'relancer' ? 'Relancer' : 'Répondre'}</button>{l.tel && <a href={`tel:${l.tel.replace(/[^\d+]/g, '')}`} aria-label={`Appeler ${l.nom}`} title={l.tel} className="w-9 h-9 rounded-full bg-black/[0.07] flex items-center justify-center"><Phone size={16} /></a>}</div>
+      <div className="site-gestes flex items-center gap-2 px-3.5 pt-2 pb-3"><button type="button" onClick={onEcrire} className="inline-flex items-center gap-1.5 rounded-full bg-[#0B5A68] text-white text-[13px] font-semibold px-4 py-2 active:scale-95 transition"><Reply size={15} />{x.e.etape === 'relancer' ? 'Relancer' : 'Répondre'}</button>{l.tel && <a href={`tel:${l.tel.replace(/[^\d+]/g, '')}`} aria-label={`Appeler ${l.nom}`} title={l.tel} className="w-9 h-9 rounded-full bg-black/[0.07] flex items-center justify-center"><Phone size={16} /></a>}</div>
     </article>
   );
 }
@@ -70,8 +70,8 @@ function Rang({ x, onOuvrir }: { x: Client; onOuvrir: () => void }) {
   const l = lireDemande(x.d), p = prix(x.d);
   return (
     <li><button type="button" onClick={onOuvrir} className="w-full text-left flex items-center gap-2.5 py-1.5">
-      <span className="relative w-11 h-11 flex-shrink-0 rounded-xl overflow-hidden bg-white/70 flex items-center justify-center text-[13px] font-bold text-[#0B5A68]">{l.lat != null && l.lng != null ? <span className="absolute left-1/2 top-1/2 w-0 h-0 scale-[.3]"><Apercu d={x.d} lat={l.lat} lng={l.lng} /></span> : l.nom.replace(/^(M\.|Mme|Mr)\s+/i, '').slice(0, 1).toUpperCase()}</span>
-      <span className="flex-1 min-w-0"><b className="block text-[13px] leading-tight truncate">{l.nom}</b><span className="block text-xs truncate">{p ?? l.resume}</span><span className={`block text-xs truncate ${MUTED}`}>{x.e.phrase}</span></span>
+      <span className="site-vignette relative w-11 h-11 flex-shrink-0 rounded-xl overflow-hidden bg-white/70 flex items-center justify-center text-[13px] font-bold text-[#0B5A68]">{l.lat != null && l.lng != null ? <span className="absolute left-1/2 top-1/2 w-0 h-0 scale-[.3]"><Apercu d={x.d} lat={l.lat} lng={l.lng} /></span> : l.nom.replace(/^(M\.|Mme|Mr)\s+/i, '').slice(0, 1).toUpperCase()}</span>
+      <span className="flex-1 min-w-0"><b className="block text-[13px] leading-tight truncate">{l.nom}</b><span className="block text-xs truncate">{p ?? l.resume}</span><span className={`site-phrase block text-xs truncate ${MUTED}`}>{x.e.phrase}</span></span>
     </button></li>
   );
 }
