@@ -5,7 +5,7 @@ import { auth } from './connexion';
 
 const URL_HENRRI = import.meta.env.VITE_EMULATOR ? 'http://127.0.0.1:5001/ets-vandaele/europe-west1/henrri' : 'https://europe-west1-ets-vandaele.cloudfunctions.net/henrri';
 export interface EtatHenrri { relie: boolean; env?: 'production' | 'essai'; le?: string }
-export interface DevisHenrri { id: number; numero: string | null; titre: string | null; client: string | null; date: string | null; ht: number; ttc: number; finalise: boolean; accepte: boolean }
+export interface DevisHenrri { id: number; numero: string | null; titre: string | null; client: string | null; date: string | null; ht: number; ttc: number; finalise: boolean; accepte: boolean; modifie?: string | null }
 export interface LigneHenrri { texte?: string; description?: string; unite?: string; quantite?: number; pu?: number; tva?: number }
 export interface EnvoiHenrri { titre: string; sousTitre?: string; client: { nom: string; particulier?: boolean; email?: string; tel?: string; adresse?: string; cp?: string; ville?: string }; lignes: LigneHenrri[] }
 

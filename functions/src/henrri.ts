@@ -32,6 +32,7 @@ async function appeler<T>(c: Cles, methode: string, chemin: string, corps?: unkn
   if (r.status === 401) jeton = null;
   const d = await r.json().catch(() => ({})) as Record<string, unknown>, quoi = QUOI.find(([x]) => x.test(chemin))?.[1] ?? 'données';
   if (r.status === 403) throw new Refus(409, `Ta clé Henrri n'a pas le droit de ${methode === 'GET' ? 'lire' : 'créer'} les ${quoi}. Ouvre ce droit dans Henrri, API et intégrations.`);
+  if (r.status === 404) throw new Refus(404, 'Introuvable dans Henrri');
   if (r.status === 429) throw new Refus(429, 'Trop de demandes à Henrri. Attends une minute.');
   const m = [d.message, d.detail, d.title].find(x => typeof x === 'string') as string | undefined;
   throw new Refus(502, `Henrri a refusé (${quoi}) : ${(m ?? `erreur ${r.status}`).slice(0, 200)}`);
@@ -88,9 +89,23 @@ async function envoyer(c: Cles, d: EnvoiDevis) {
 }
 
 async function lister(c: Cles) {
-  type Doc = { id: number; identity?: string; title?: string; date?: string; finalized?: boolean; validated?: boolean; isDeleted?: boolean; priceBeforeTax?: number; priceAfterTax?: number; customer?: { name?: string } };
+  type Doc = { id: number; identity?: string; title?: string; date?: string; finalized?: boolean; validated?: boolean; isDeleted?: boolean; priceBeforeTax?: number; priceAfterTax?: number; lastModificationDate?: string; customer?: { name?: string } };
   const out: Doc[] = []; for (let p = 1; p <= 3; p++) { const x = await appeler<Page<Doc>>(c, 'GET', `/documents?documentTypes=Quotation&sortBy=id&sortOrder=descending&limit=100&page=${p}`); out.push(...(x.elements ?? [])); if (!x.meta?.hasNext) break; }
-  return out.filter(x => !x.isDeleted).map(x => ({ id: x.id, numero: x.identity ?? null, titre: x.title ?? null, client: x.customer?.name ?? null, date: x.date?.slice(0, 10) ?? null, ht: x.priceBeforeTax ?? 0, ttc: x.priceAfterTax ?? 0, finalise: !!x.finalized, accepte: !!x.validated }));
+  return out.filter(x => !x.isDeleted).map(x => ({ id: x.id, numero: x.identity ?? null, titre: x.title ?? null, client: x.customer?.name ?? null, date: x.date?.slice(0, 10) ?? null, ht: x.priceBeforeTax ?? 0, ttc: x.priceAfterTax ?? 0, finalise: !!x.finalized, accepte: !!x.validated, modifie: x.lastModificationDate ?? null }));
+}
+
+// One quote with its lines, so that what was changed in Henrri comes back into the app. Reads only.
+export async function lire(c: Cles, id: number) {
+  type Doc = { identity?: string; title?: string; subtitle?: string; date?: string; finalized?: boolean; validated?: boolean; isDeleted?: boolean; priceBeforeTax?: number; priceAfterTax?: number; lastModificationDate?: string; customer?: { name?: string } };
+  type Ligne = { description?: string; reference?: string; quantity?: number; sellingPriceWithoutTax?: number; totalWithoutTax?: number; vatPercent?: number; lineNumber?: number; typeId?: number; type?: { type?: string }; isAGroup?: boolean; isMemberOfAGroup?: boolean; isAdjustmentOfGroup?: boolean; item?: { unitId?: number; reference?: string; description?: string } };
+  const d = await appeler<Doc>(c, 'GET', `/documents/${id}`).catch(e => { if (e instanceof Refus && e.statut === 404) return null; throw e; });
+  if (!d || d.isDeleted) return { id, supprime: true, lignes: [] };
+  const l: Ligne[] = []; for (let p = 1; p <= 5; p++) { const x = await appeler<Page<Ligne>>(c, 'GET', `/documents/${id}/lines?limit=100&page=${p}`); l.push(...(x.elements ?? [])); if (!x.meta?.hasNext) break; }
+  const us = l.some(x => x.item?.unitId) ? (await appeler<Page<{ id: number; name?: string }>>(c, 'GET', '/units?limit=100').catch(() => ({ elements: [] }))).elements ?? [] : [];
+  return {
+    id, numero: d.identity ?? null, titre: d.title ?? null, sousTitre: d.subtitle ?? null, client: d.customer?.name ?? null, date: d.date?.slice(0, 10) ?? null, modifie: d.lastModificationDate ?? null, ht: d.priceBeforeTax ?? 0, ttc: d.priceAfterTax ?? 0, finalise: !!d.finalized, accepte: !!d.validated,
+    lignes: l.sort((a, b) => (a.lineNumber ?? 0) - (b.lineNumber ?? 0)).map(x => ({ type: x.type?.type ?? null, typeId: x.typeId, description: x.description || x.item?.description || null, reference: x.item?.reference ?? x.reference ?? null, unite: us.find(u => u.id === x.item?.unitId)?.name ?? null, quantite: x.quantity ?? null, pu: x.sellingPriceWithoutTax ?? null, total: x.totalWithoutTax ?? null, tva: x.vatPercent ?? null, entete: !!x.isAGroup, membre: !!x.isMemberOfAGroup, ajustement: !!x.isAdjustmentOfGroup })),
+  };
 }
 
 const txt = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined), nb = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e8 ? Math.round(v * 1000) / 1000 : undefined);
@@ -119,6 +134,7 @@ export const henrri = onRequest({ region: 'europe-west1', cors: ORIGINES, timeou
     const c = (await doc().get()).data() as Cles | undefined;
     if (action === 'etat' || !c) { if (!c && action !== 'etat') throw new Refus(409, 'Henrri n\'est pas encore relié'); res.json(c ? { relie: true, env: c.env, le: c.le } : { relie: false }); return; }
     if (action === 'liste') { res.json({ devis: await lister(c), env: c.env }); return; }
+    if (action === 'lire') { const n = Number((req.body as Record<string, unknown>).doc); if (!Number.isInteger(n) || n <= 0) throw new Refus(400, 'Devis inconnu'); res.json(await lire(c, n)); return; }
     if (action === 'envoyer') { res.json(await envoyer(c, verifierEnvoi(devis))); return; }
     throw new Refus(400, 'Demande inconnue');
   } catch (e) {

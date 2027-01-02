@@ -14,12 +14,39 @@ export function lireDemande(d: Demande) {
   const travaux = v.travaux.map(t => TRAVAUX[t]), lieu = mot(x.adresse), tel = mot(x.telephone), mail = mot(x.email), lat = v.lat, lng = v.lng;
   const faits: [string, string][] = ([['Organisation', org], ['Type de client', estimation ? PROFILS[v.profil] : ''], ['Travaux', travaux.join(', ')], ['Lieu', lieu], ['Surface', surface], ['Épaisseur de vase', v.epaisseurCm ? `${v.epaisseurCm} cm` : ''], ['Longueur de berge', v.lineaireM ? `${v.lineaireM} m` : ''], ['Délai souhaité', mot(x.delai)], ['Prix vu par le client', mot(x.estimation_text)], ['Veut être rappelé', x.recontact === true ? 'Oui' : x.recontact === false ? 'Non' : '']] as [string, string][]).filter(([, t]) => t);
   return { nom: personne || org || 'Sans nom', origine: estimation ? 'Outil d\'estimation' : x.source === 'diagnostic' ? 'Demande de diagnostic' : 'Formulaire de contact', message: mot(x.message) || mot(x.infos_sup), tel, mail, faits, resume: mot(x.message) || [travaux.join(', '), surface, lieu].filter(Boolean).join(', '),
+    surface, travaux, lieu, lat, lng, vase: v.epaisseurCm, berge: v.lineaireM, profil: estimation ? PROFILS[v.profil] : '', delai: mot(x.delai), rappel: x.recontact === true,
     carte: lat != null && lng != null ? `https://www.google.com/maps?q=${lat},${lng}` : lieu ? `https://www.google.com/maps?q=${encodeURIComponent(lieu)}` : '', chiffrable: v.travaux.length > 0 };
 }
 
 // ── Requests the patron sent himself, to try the tool or to measure a pond ──
 // A reference is a mail, the last nine digits of a phone, or the request itself when it has neither
 const chiffres = (t: string) => t.replace(/\D/g, '').slice(-9);
-export const normaliser = (t: string) => { const x = t.trim().toLowerCase(); return x.includes('@') || x.startsWith('id:') ? x : chiffres(x).length === 9 ? chiffres(x) : ''; };
+export const normaliser = (t: string) => { const x = t.trim().toLowerCase(); return x.includes('@') || /^(id|nom):/.test(x) ? x : chiffres(x).length === 9 ? chiffres(x) : ''; };
 export const reperes = (d: Demande): string[] => { const l = [mot(d.donnees.email), mot(d.donnees.telephone)].map(normaliser).filter(Boolean); return l.length ? l : [`id:${d.id.toLowerCase()}`]; };
-export const estMienne = (d: Demande, moi: string[]) => moi.includes(`id:${d.id.toLowerCase()}`) || reperes(d).some(r => moi.includes(r));
+// First and last name, whatever the order, the case or the accents
+const clair = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export function repereNom(t: string): string { const m = clair(t).match(/[a-z]{2,}/g) ?? []; return m.length >= 2 && m.join('').length >= 7 && !/[@\d]/.test(t) ? `nom:${[...m].sort().join(' ')}` : ''; }
+export const nomDe = (d: Demande) => repereNom([mot(d.donnees.prenom), mot(d.donnees.nom)].filter(Boolean).join(' '));
+// mail: address of the site account. A request whose full name is written in it is his too. pas: what he said is not his
+export function estMienne(d: Demande, moi: string[], mail = '', pas: string[] = []): boolean {
+  const id = `id:${d.id.toLowerCase()}`, nom = nomDe(d), local = clair(mail.split('@')[0]); if (pas.includes(id)) return false;
+  return moi.includes(id) || reperes(d).some(r => moi.includes(r)) || (!!nom && !pas.includes(nom) && (moi.includes(nom) || nom.slice(4).split(' ').every(m => m.length > 2 && local.includes(m))));
+}
+
+// ── Advertising sent through the form ──
+const VENTE = [/\bseo\b|referencement|backlink|\brank/, /avis (google|negatif|defavorable|facebook|trustpilot)|trustpilot|\bgmb\b|google (maps|ads|my business)/, /creation de (sites?|comptes?)|site(s)? (web|internet)|\bwebsite|web ?design/, /\btraffic\b|trafic|generation d.appels|\bleads?\b|prospects qualifies/, /crypto|bitcoin|casino|\bforex\b/, /marketing|publicite en ligne|reseaux sociaux/];
+export function estPub(d: Demande): boolean {
+  if (d.donnees.type === 'estimation') return false; const t = clair([d.donnees.message, d.donnees.infos_sup].map(mot).join(' '));
+  if (/\betang|curage|\bcurer|\bfosse|riviere|\bberge|\bvase\b|\bmare\b|faucard|roseau|envas|plan d.eau|broyage/.test(t)) return false;
+  const n = VENTE.filter(r => r.test(t)).length, contact = /https?:|www\.|whatsapp|wa\.me|telegram/.test(t) || /(^|\s)(\+|00)(?!33|32|352|41)\d{2,}/.test(`${t} ${mot(d.donnees.telephone)}`); return n >= 3 || (n >= 1 && contact);
+}
+
+// ── One card per customer: the latest request, with the earlier ones behind it ──
+export function parClient(l: Demande[]): { d: Demande; autres: Demande[] }[] {
+  const g = new Map<string, { d: Demande; autres: Demande[] }>(), cle = new Map<string, string>();
+  for (const d of l) { const r = reperes(d), k = r.map(x => cle.get(x)).find(Boolean) ?? r[0]; r.forEach(x => cle.set(x, k)); const e = g.get(k); if (e) e.autres.push(d); else g.set(k, { d, autres: [] }); }
+  return [...g.values()];
+}
+export const contient = (d: Demande, q: string) => { const l = lireDemande(d), t = clair([l.nom, l.tel, l.mail, l.message, ...l.faits.map(f => f[1])].join(' ')); return clair(q).split(/\s+/).every(m => t.includes(m)); };
+// Straight line from the yard, in km
+export const distanceKm = (lat: number, lng: number) => { const r = Math.PI / 180, a = Math.sin((lat - 50.327) * r / 2) ** 2 + Math.cos(50.327 * r) * Math.cos(lat * r) * Math.sin((lng - 1.921) * r / 2) ** 2; return Math.round(12742 * Math.asin(Math.sqrt(a))); };

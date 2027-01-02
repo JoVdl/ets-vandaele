@@ -20,3 +20,4 @@ export function useCreerDevis() {
   const reprendre = (c: Omit<Chiffrage, 'id'>) => garder(async () => c, 'Devis repris, à relire');
   return { items, prix, busy, creer, depuisDemande, reprendre };
 }
+export type CreerDevis = ReturnType<typeof useCreerDevis>;

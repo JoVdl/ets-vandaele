@@ -12,7 +12,9 @@ import type { Chantier, ChantierType } from '../../types';
 import PostesEditor from './PostesEditor';
 import EstimationDevis from './EstimationDevis';
 import Presentation from './Presentation';
+import RetourHenrri from './RetourHenrri';
 import { auNiveau } from '../../lib/chiffrageAuto';
+import { empreinteIci } from '../../lib/henrriRetour';
 import { ouvrirDossier } from '../../lib/dossierClient';
 import PreparerDevis from './PreparerDevis';
 import SuiviDevis, { HENRRI_WEB, LienHenrri, useSuiviDevis } from './SuiviDevis';
@@ -146,6 +148,7 @@ function Editeur({ initial, today, onSave, onCopy, onDelete }: { initial: Chiffr
     facturation: { ...chantierLie.facturation, montantTotal: r.totalTTC, prorata: c.facturation === 'prorata' && c.prixJourHT ? { prixJourHT: c.prixJourHT, heuresJour: c.heuresVendues, fraisFixesHT: r.fixesHT, tvaPct: c.tvaPct } : undefined },
   }), 'Chantier mis à jour');
   const ecart = chantierLie && r.heures > 0 && Math.abs((chantierLie.dureeEstimeeH ?? 0) - r.heures) > 0.5;
+  const ecartPrix = !!chantierLie && !!c.henrri?.maj && Math.abs((chantierLie.facturation?.montantTotal ?? r.totalTTC) - r.totalTTC) > 1;
 
   const statut = (s: StatutChiffrage) => {
     set({ statut: s, ...(s === 'envoye' && !c.envoyeLe ? { envoyeLe: today } : {}) });
@@ -154,7 +157,7 @@ function Editeur({ initial, today, onSave, onCopy, onDelete }: { initial: Chiffr
   const versHenrri = async () => {
     await flush.current();
     const x = await h.envoyer(c, fiches.find(f => c.client && cleClient(f.nom) === cleClient(c.client)));
-    if (x) set({ henrri: { id: x.id, le: new Date().toISOString() } });
+    if (x) set({ henrri: { id: x.id, le: new Date().toISOString(), ici: empreinteIci(c) } });
   };
   const copier = async () => { try { await navigator.clipboard.writeText(texteDevis(c, r)); toast('Copié, à coller dans Henrri'); } catch { toastError('Copie refusée par le navigateur'); } };
   const sousTitre = [c.client, c.adresse, c.numero && `Devis ${c.numero}`].filter(Boolean).join(' · ');
@@ -287,15 +290,16 @@ function Editeur({ initial, today, onSave, onCopy, onDelete }: { initial: Chiffr
           <EstimationDevis c={c} set={set} />
           <div className="ui-card rounded-[18px] p-4 text-sm">
             <p className="font-semibold">{c.henrri ? 'Brouillon créé dans Henrri' : 'Envoyer dans Henrri'}</p>
-            <p className={`mt-1 ${MUTED}`}>{c.henrri ? `Le ${c.henrri.le.slice(0, 10).split('-').reverse().join('/')}. Relis-le et finalise-le là-bas : le numéro et l'accord reviendront ici tout seuls.` : h.etat?.relie === false ? 'Relie ton compte une seule fois, puis chaque devis part en un appui.' : 'Le client, les lignes et les prix sont créés en brouillon. Rien n\'est envoyé au client.'}</p>
+            <p className={`mt-1 ${MUTED}`}>{c.henrri ? `Le ${c.henrri.le.slice(0, 10).split('-').reverse().join('/')}. Ce que tu changes là-bas revient ici tout seul : lignes, prix, numéro et accord.` : h.etat?.relie === false ? 'Relie ton compte une seule fois, puis chaque devis part en un appui.' : 'Le client, les lignes et les prix sont créés en brouillon. Rien n\'est envoyé au client.'}</p>
             <div className="flex flex-wrap gap-2 mt-3">{h.etat?.relie === false ? <Button kind="primary" onClick={() => setLien(true)}>Relier Henrri</Button> : c.henrri ? <><a href={HENRRI_WEB} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold bg-[#0A6CFF] text-white"><ExternalLink size={15} />Ouvrir Henrri</a><ConfirmButton confirm="Oui, en créer un autre" onConfirm={versHenrri}>Renvoyer</ConfirmButton></> : <Button kind="primary" icon={Send} disabled={h.envoi || !c.client?.trim() || !r.totalHT} onClick={versHenrri}>{h.envoi ? 'Création…' : 'Créer dans Henrri'}</Button>}</div>
+            {c.henrri && h.etat?.relie !== false && <RetourHenrri key={c.henrri.id} c={c} set={set} />}
             {!c.client?.trim() && !c.henrri && <p className="text-xs text-[#A34A00] mt-2">Écris d'abord le nom du client.</p>}
           </div>
           {lien && <LienHenrri h={h} onClose={() => setLien(false)} />}
-          {ecart && (
+          {(ecart || ecartPrix) && (
             <div className="rounded-[18px] bg-[#FF9500]/15 p-4 text-sm">
-              <p className="font-semibold flex items-center gap-1.5"><TriangleAlert size={15} />Le chantier n'a pas les mêmes heures</p>
-              <p className="mt-1">Planning : {num(chantierLie.dureeEstimeeH ?? 0, 1)} h. Devis : {num(r.heures, 1)} h.</p>
+              <p className="font-semibold flex items-center gap-1.5"><TriangleAlert size={15} />Le chantier n'a pas {ecart ? 'les mêmes heures' : 'le même montant'}</p>
+              <p className="mt-1">{ecart ? `Planning : ${num(chantierLie!.dureeEstimeeH ?? 0, 1)} h. Devis : ${num(r.heures, 1)} h.` : `Planning : ${eur(chantierLie!.facturation?.montantTotal ?? 0)} TTC. Devis : ${eur(r.totalTTC)} TTC.`}</p>
               <Button className="mt-2.5" onClick={majChantier}>Reprendre le devis</Button>
             </div>
           )}

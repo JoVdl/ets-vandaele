@@ -46,7 +46,7 @@ function Loading({ dark }: { dark: boolean }) {
 }
 
 export default function App() {
-  const [{ tool, arg }, setRoute] = useState(parseHash);
+  const [{ tool, arg }, setRoute] = useState(parseHash), [neuf, setNeuf] = useState(0);
   // null = the saved account has not been read yet (works without network)
   const [compte, setCompte] = useState<boolean | null>(null);
   const [role, setRole] = useState<PinRole | null>(() => (loadPlanningSession() ? 'patron' : loadSession()));
@@ -58,8 +58,9 @@ export default function App() {
 
   useEffect(() => {
     const handler = () => setRoute(parseHash());
-    window.addEventListener('hashchange', handler);
-    return () => window.removeEventListener('hashchange', handler);
+    const accueil = () => setNeuf(n => n + 1); // home asked from a sheet of the dashboard: start it again, closed
+    window.addEventListener('hashchange', handler); window.addEventListener('accueil', accueil);
+    return () => { window.removeEventListener('hashchange', handler); window.removeEventListener('accueil', accueil); };
   }, []);
   useEffect(() => {
     document.documentElement.dataset.ui = dark ? 'dark' : 'light';
@@ -92,7 +93,7 @@ export default function App() {
     }[tool]();
   }
   return (
-    <ErrorBoundary key={tool} name={tool}>
+    <ErrorBoundary key={tool === 'home' ? `home${neuf}` : tool} name={tool}>
       <Suspense fallback={<Loading dark={dark} />}>{screen}</Suspense>
       <Toasts />
     </ErrorBoundary>

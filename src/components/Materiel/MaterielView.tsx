@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Search, Plus, X, Trash2, Camera, Wrench, ArrowLeft, ArrowDownUp, Check, TriangleAlert, Clock, Link2 } from 'lucide-react';
+import { Search, Plus, X, Trash2, Camera, Home, Wrench, ArrowLeft, ArrowDownUp, Check, TriangleAlert, Clock, Link2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { DndContext, closestCenter, PointerSensor, TouchSensor, KeyboardSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, rectSortingStrategy, useSortable, arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
@@ -13,7 +13,7 @@ import { cleClient } from '../../lib/clients';
 import PhotoCropper from './PhotoCropper';
 import { PhotoView, type Crop } from './PhotoView';
 import Segmented from '../ui/Segmented';
-import { attempt, Button, ConfirmButton, Empty, Field, FIELD, Kpi, MUTED, num, NumInput, Page, Pill, Section, Sheet, toastError } from '../ui/kit';
+import { ROND, attempt, Button, ConfirmButton, Empty, Field, FIELD, Kpi, MUTED, num, NumInput, Page, Pill, Section, Sheet, toastError } from '../ui/kit';
 import { imageToDataUrl } from '../../lib/imageResize';
 
 const uid = () => crypto.randomUUID();
@@ -122,6 +122,7 @@ function Detail({ m, today, onUpdate, onDelete }: { m: Materiel; today: string; 
       <div className="mx-auto max-w-5xl px-4 sm:px-6 pt-4 pb-10 space-y-4">
         <header className="flex items-center gap-3">
           <a href="#materiel" aria-label="Retour au matériel" className="w-10 h-10 -ml-1 rounded-full bg-white/60 hover:bg-white/90 flex items-center justify-center"><ArrowLeft size={19} /></a>
+          <a href="#" aria-label="Accueil" title="Accueil" className={`${ROND} -ml-1.5`}><Home size={18} /></a>
           <div className="flex-1 min-w-0"><h1 className="text-xl sm:text-2xl font-bold tracking-tight truncate">{m.nom}</h1><p className="text-sm text-[#40504A]">{[m.marque, m.modele, m.annee].filter(Boolean).join(' · ')}</p></div>
           <Button kind="soft" onClick={() => setEditing(true)}>Modifier</Button>
         </header>

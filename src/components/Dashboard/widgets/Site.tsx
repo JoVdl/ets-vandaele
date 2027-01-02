@@ -21,8 +21,9 @@ export default function Site({ o }: { o: Ouverture }) {
   const voir = (v: Vue, id?: string) => { setVue(v); setDepart(id); o.ouvrir('site'); }, suivi: Ouverture = { ...o, ouvrir: id => { if (!id) setDepart(undefined); o.ouvrir(id); } };
   const detail = compte === undefined ? <p className={`text-sm ${err ? 'text-[#A80016]' : MUTED}`}>{err || 'Connexion au site…'}</p> : !compte ? <ConnexionSite /> : (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2"><Segmented<Vue> light value={vue} onChange={setVue} options={[{ value: 'demandes', label: 'Demandes' }, { value: 'stats', label: 'Statistiques' }]} /><Button onClick={() => import('../../../lib/siteVitrine').then(m => m.deconnecter())}>Se déconnecter du site</Button></div>
+      <Segmented<Vue> light value={vue} onChange={setVue} options={[{ value: 'demandes', label: 'Demandes' }, { value: 'stats', label: 'Statistiques' }]} />
       {vue === 'demandes' ? <DemandesSite key={`${demandes ? 1 : 0}${depart ?? ''}`} site={site} depart={depart} /> : <StatsSite uid={compte.uid} demandes={site.clients} />}
+      <p className="text-center pt-2"><button type="button" onClick={() => import('../../../lib/siteVitrine').then(m => m.deconnecter())} className={`text-[13px] font-medium underline underline-offset-2 py-1 ${MUTED}`}>Se déconnecter du site</button></p>
     </div>);
   return (
     <Carte id="site" title="Mon site" icon={Globe} tone="teal" o={suivi} large count={nouvelles} detail={detail}>

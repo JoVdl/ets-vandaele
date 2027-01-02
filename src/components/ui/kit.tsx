@@ -1,7 +1,8 @@
 // Shared building blocks of the light screens (dashboard, factures, devis, clients, heures…)
 import { useEffect, useState, type ReactNode, type ComponentProps } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, X, type LucideIcon } from 'lucide-react';
+import { accueil } from '../../lib/accueil';
+import { ArrowLeft, Home, X, type LucideIcon } from 'lucide-react';
 
 export const MUTED = 'text-[#47544E]';
 export const FIELD = 'w-full min-w-0 bg-black/[0.06] text-[#1C1C1E] placeholder:text-[#6B7671] text-base sm:text-sm rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-[#0A6CFF]/40 disabled:opacity-60';
@@ -30,6 +31,7 @@ export function Badge({ icon: Icon, tone, size = 28 }: { icon: LucideIcon; tone:
   );
 }
 
+export const ROND = 'w-10 h-10 rounded-full bg-white/60 hover:bg-white/90 flex items-center justify-center active:scale-95 transition';
 // Full light screen with a header; `actions` sit on the right
 export function Page({ title, subtitle, icon, tone, actions, toolbar, children, wide = false, retour = '#' }: {
   retour?: string;
@@ -40,7 +42,7 @@ export function Page({ title, subtitle, icon, tone, actions, toolbar, children, 
     <div data-ton={tone} className="ui ui-wall fixed inset-0 flex flex-col">
       <header className="flex-shrink-0 px-4 sm:px-6 pt-4 pb-3">
         <div className={`mx-auto ${width} flex flex-wrap items-center gap-x-3 gap-y-2.5`}>
-          <a href={retour} aria-label={retour === '#' ? 'Retour au tableau de bord' : 'Retour'} className="w-10 h-10 -ml-1 rounded-full bg-white/60 hover:bg-white/90 flex items-center justify-center active:scale-95 transition"><ArrowLeft size={19} /></a>
+          <span className="flex items-center gap-1.5 -ml-1">{retour !== '#' && <a href={retour} aria-label="Retour" className={ROND}><ArrowLeft size={19} /></a>}<a href="#" aria-label="Accueil" title="Accueil" className={ROND}><Home size={18} /></a></span>
           <span className="hidden sm:block"><Badge icon={icon} tone={tone} size={36} /></span>
           <div className="flex-1 min-w-[90px]">
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight leading-tight">{title}</h1>
@@ -145,6 +147,7 @@ export function Sheet({ title, icon, tone = 'blue', onClose, children, footer, a
           {icon && <Badge icon={icon} tone={tone} size={36} />}
           <h2 className="text-xl font-bold tracking-tight flex-1 min-w-0 truncate">{title}</h2>
           {actions}
+          {!/^#suivi/.test(location.hash) && <button onClick={accueil} aria-label="Accueil" title="Accueil" className="w-9 h-9 rounded-full bg-black/[0.07] flex items-center justify-center text-[#4A5751] flex-shrink-0"><Home size={16} /></button>}
           <button onClick={onClose} aria-label="Fermer" className="w-9 h-9 rounded-full bg-black/[0.07] flex items-center justify-center text-[#4A5751] flex-shrink-0"><X size={17} /></button>
         </header>
         <div className={size === 'full' ? 'flex-1 min-h-0 overflow-hidden' : 'flex-1 min-h-0 overflow-y-auto px-5 pt-3 pb-6'}>{children}</div>

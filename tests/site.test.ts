@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aFaire, estMienne, lireDemande, normaliser, reperes, statutDe } from '../src/lib/demandesSite';
+import { aFaire, contient, distanceKm, estMienne, estPub, lireDemande, nomDe, parClient, repereNom, normaliser, reperes, statutDe } from '../src/lib/demandesSite';
 import { preparerFiche } from '../src/lib/ficheSite';
 import { entonnoir, statsSite, visitesDuJour, type Visite } from '../src/lib/statsSite';
 
@@ -30,6 +30,19 @@ describe('demandes envoyées par le patron', () => {
     expect(estMienne(de('a', { email: 'MOI@exemple.fr' }), moi)).toBe(true); expect(estMienne(de('b', { email: 'x@exemple.fr', telephone: '+33600000009' }), moi)).toBe(true); expect(estMienne(de('c', { email: 'client@exemple.fr', telephone: '0611111111' }), moi)).toBe(false);
   });
   it('sans coordonnées, seule la demande marquée est concernée', () => { const d = de('AbC', {}); expect(reperes(d)).toEqual(['id:abc']); expect(estMienne(d, reperes(d))).toBe(true); expect(estMienne(de('autre', {}), reperes(d))).toBe(false); });
+});
+describe('tri des demandes', () => {
+  const de = (id: string, donnees: object) => ({ id, donnees: donnees as Record<string, unknown> });
+  it('reconnaît un nom complet, et le mail du compte qui le contient', () => {
+    expect(repereNom('Dupont  Élodie')).toBe('nom:dupont elodie'); expect(repereNom('Dupont')).toBe(''); expect(repereNom('a@b.fr test')).toBe(''); const d = de('x', { prenom: 'Élodie', nom: 'DUPONT', email: 'autre@exemple.fr' }); expect(nomDe(d)).toBe('nom:dupont elodie');
+    expect(estMienne(d, [])).toBe(false); expect(estMienne(d, ['nom:dupont elodie'])).toBe(true); expect(estMienne(d, [], 'elodiedupont.ed@exemple.fr')).toBe(true); expect(estMienne(d, [], 'contact@exemple.fr')).toBe(false); expect(estMienne(d, [], 'elodiedupont@exemple.fr', ['nom:dupont elodie'])).toBe(false); expect(estMienne(d, ['autre@exemple.fr'], '', ['id:x'])).toBe(false);
+  });
+  it('met de côté les publicités, jamais un vrai message', () => {
+    const p = (message: string, x: object = {}) => estPub(de('a', { type: 'contact', message, ...x })); expect(p('Suppression d\'avis négatifs Google. SEO local. WhatsApp : +880 1700000000')).toBe(true); expect(p('We improve your website ranking and traffic, https://exemple.com')).toBe(true);
+    expect(p('Bonjour, j\'ai vu votre site internet, mon étang est envasé. Joignable sur WhatsApp')).toBe(false); expect(p('Bonjour, pouvez-vous me rappeler ?')).toBe(false); expect(p('Bonjour, je vous ai trouvé sur votre site internet')).toBe(false); expect(p('seo https://x.fr', { type: 'estimation' })).toBe(false);
+  });
+  it('regroupe les demandes d\'un même client', () => { const g = parClient([de('1', { email: 'a@b.fr', telephone: '0600000001' }), de('2', { email: 'c@b.fr' }), de('3', { telephone: '06 00 00 00 01' }), de('4', {})]); expect(g.map(x => [x.d.id, ...x.autres.map(a => a.id)])).toEqual([['1', '3'], ['2'], ['4']]); });
+  it('cherche sans accent et mesure la distance', () => { const d = de('1', { nom: 'Mme Éloïse', message: 'Étang envasé' }); expect(contient(d, 'eloise etang')).toBe(true); expect(contient(d, 'fosse')).toBe(false); expect(distanceKm(50.327, 1.921)).toBe(0); expect(distanceKm(50.63, 3.06)).toBeGreaterThan(80); });
 });
 describe('fiche du site dans l\'application', () => {
   const html = '<html><head><title>x</title></head><body><div id="detail-pane"></div><script src="js/env-zones.js?v=1"></script><script src="js/admin.js?v=3"></script><script src="js/simulateur.js?v=1"></script></body></html>';
