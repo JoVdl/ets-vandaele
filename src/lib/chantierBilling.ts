@@ -1,4 +1,4 @@
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc, runTransaction, updateDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import type { Chantier, Facture } from '../types';
 import type { LigneFacture } from './factures';
@@ -9,6 +9,13 @@ type Facturation = NonNullable<Chantier['facturation']>;
 export async function setChantierFacturation(chantierId: string, value: Facturation): Promise<void> {
   await updateDoc(doc(db, 'chantiers', chantierId), { facturation: value });
 }
+
+// Written without asking, so from the latest version of the job only, and never over an answer already given
+export const payerFacture = (chantierId: string, factureId: string, payeLe: string): Promise<boolean> => runTransaction(db, async t => {
+  const r = doc(db, 'chantiers', chantierId), f = (await t.get(r)).data()?.facturation as Facturation | undefined, x = f?.factures?.find(y => y.id === factureId);
+  if (!f || !x || (x.payeLe && !x.payeEstime)) return false;
+  t.update(r, { facturation: { ...f, factures: f.factures!.map(y => { if (y.id !== factureId) return y; const z = { ...y, payeLe }; delete z.payeEstime; return z; }) } }); return true;
+});
 
 type Maj = (id: string, patch: Partial<Chantier>) => Promise<void>;
 // Writes one invoice back where it lives: detailed list, or the simple fields of the chantier.

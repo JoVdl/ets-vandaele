@@ -1,5 +1,5 @@
 // Bridge to Henrri (quotes and invoices). It only ever creates DRAFT quotes and reads the list of quotes: nothing is
-// finalised, sent or invoiced from here. Invoices and customers are read only. The API keys are checked, then kept in "acces/henrri", which the database
+// finalised or sent from here. A quote can become a DRAFT invoice, on an explicit tap only. The API keys are checked, then kept in "acces/henrri", which the database
 // rules close to everyone; they are never sent back to the browser.
 import { onRequest } from 'firebase-functions/v2/https';
 import * as admin from 'firebase-admin';
@@ -89,9 +89,9 @@ async function envoyer(c: Cles, d: EnvoiDevis) {
 }
 
 async function lister(c: Cles) {
-  type Doc = { id: number; identity?: string; title?: string; date?: string; finalized?: boolean; validated?: boolean; isDeleted?: boolean; priceBeforeTax?: number; priceAfterTax?: number; lastModificationDate?: string; customer?: { name?: string } };
+  type Doc = { id: number; identity?: string; title?: string; date?: string; finalized?: boolean; validated?: boolean; isDeleted?: boolean; priceBeforeTax?: number; priceAfterTax?: number; lastModificationDate?: string; customerId?: number; customer?: { name?: string } };
   const out: Doc[] = []; for (let p = 1; p <= 3; p++) { const x = await appeler<Page<Doc>>(c, 'GET', `/documents?documentTypes=Quotation&sortBy=id&sortOrder=descending&limit=100&page=${p}`); out.push(...(x.elements ?? [])); if (!x.meta?.hasNext) break; }
-  return out.filter(x => !x.isDeleted).map(x => ({ id: x.id, numero: x.identity ?? null, titre: x.title ?? null, client: x.customer?.name ?? null, date: x.date?.slice(0, 10) ?? null, ht: x.priceBeforeTax ?? 0, ttc: x.priceAfterTax ?? 0, finalise: !!x.finalized, accepte: !!x.validated, modifie: x.lastModificationDate ?? null }));
+  return out.filter(x => !x.isDeleted).map(x => ({ id: x.id, numero: x.identity ?? null, titre: x.title ?? null, clientId: x.customerId ?? null, client: x.customer?.name ?? null, date: x.date?.slice(0, 10) ?? null, ht: x.priceBeforeTax ?? 0, ttc: x.priceAfterTax ?? 0, finalise: !!x.finalized, accepte: !!x.validated, modifie: x.lastModificationDate ?? null }));
 }
 
 // Everything read page by page, 100 at a time
@@ -99,11 +99,19 @@ async function toutes<T>(c: Cles, chemin: string, pages: number): Promise<T[]> {
   const out: T[] = []; for (let p = 1; p <= pages; p++) { const x = await appeler<Page<T>>(c, 'GET', `${chemin}&limit=100&page=${p}`); out.push(...(x.elements ?? [])); if (!x.meta?.hasNext) break; }
   return out;
 }
-// Issued invoices only: a draft has not been sent to anyone
+// Drafts are flagged: they have not been sent to anyone
 export async function factures(c: Cles) {
   type Doc = { id: number; identity?: string; title?: string; date?: string; finalized?: boolean; isDeleted?: boolean; paid?: boolean; priceBeforeTax?: number; priceAfterTax?: number; customerId?: number; customer?: { id?: number; name?: string; tradeName?: string }; documentType?: { documentKind?: string } };
-  const l = await toutes<Doc>(c, '/documents?documentTypes=invoice&documentTypes=progressInvoice&documentTypes=depositInvoice&finalized=true&sortBy=id&sortOrder=descending', 10);
-  return l.filter(x => !x.isDeleted && x.finalized !== false).map(x => ({ id: x.id, numero: x.identity ?? null, titre: x.title ?? null, clientId: x.customerId ?? x.customer?.id ?? null, client: x.customer?.name || x.customer?.tradeName || null, date: x.date?.slice(0, 10) ?? null, ht: x.priceBeforeTax ?? 0, ttc: x.priceAfterTax ?? 0, payee: x.paid === true, acompte: x.documentType?.documentKind === 'depositInvoice' }));
+  const l = await toutes<Doc>(c, '/documents?documentTypes=invoice&documentTypes=progressInvoice&documentTypes=depositInvoice&sortBy=id&sortOrder=descending', 10);
+  return l.filter(x => !x.isDeleted).map(x => ({ id: x.id, numero: x.identity ?? null, titre: x.title ?? null, clientId: x.customerId ?? x.customer?.id ?? null, client: x.customer?.name || x.customer?.tradeName || null, date: x.date?.slice(0, 10) ?? null, ht: x.priceBeforeTax ?? 0, ttc: x.priceAfterTax ?? 0, payee: x.paid === true, acompte: x.documentType?.documentKind === 'depositInvoice', brouillon: x.finalized === false }));
+}
+// A finalised quote becomes a draft invoice, dated today. Henrri itself refuses to invoice the same quote twice.
+export async function facturer(c: Cles, id: number) {
+  const d = await appeler<{ finalized?: boolean; isDeleted?: boolean }>(c, 'GET', `/documents/${id}`);
+  if (d.isDeleted) throw new Refus(404, 'Ce devis n\'existe plus dans Henrri');
+  if (!d.finalized) throw new Refus(409, 'Ce devis est encore un brouillon dans Henrri. Finalise-le, puis recommence.');
+  const f = await appeler<{ id: number; identity?: string; priceAfterTax?: number }>(c, 'POST', `/documents/${id}/transform-to-invoice`);
+  return { id: f.id, numero: f.identity ?? null, ttc: f.priceAfterTax ?? null };
 }
 // Names only: nothing else about a customer is needed to find an invoice
 export async function clients(c: Cles) {
@@ -153,6 +161,7 @@ export const henrri = onRequest({ region: 'europe-west1', cors: ORIGINES, timeou
     if (action === 'liste') { res.json({ devis: await lister(c), env: c.env }); return; }
     if (action === 'factures') { res.json({ factures: await factures(c) }); return; }
     if (action === 'clients') { res.json({ clients: await clients(c) }); return; }
+    if (action === 'facturer') { const n = Number((req.body as Record<string, unknown>).doc); if (!Number.isInteger(n) || n <= 0) throw new Refus(400, 'Devis inconnu'); res.json(await facturer(c, n)); return; }
     if (action === 'lire') { const n = Number((req.body as Record<string, unknown>).doc); if (!Number.isInteger(n) || n <= 0) throw new Refus(400, 'Devis inconnu'); res.json(await lire(c, n)); return; }
     if (action === 'envoyer') { res.json(await envoyer(c, verifierEnvoi(devis))); return; }
     throw new Refus(400, 'Demande inconnue');

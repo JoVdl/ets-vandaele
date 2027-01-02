@@ -2,10 +2,10 @@
 // Operations are sorted by kind of expense and matched with the invoices. Nothing is sent anywhere but the sealed vault.
 import type { Facture } from '../types';
 import type { LigneFacture } from './factures';
-import { ecartJours } from './factures';
+import { ecartJours, plusJours } from './factures';
 import { cleClient, nomClient } from './clients';
 
-export interface Op { i: string; d: string; l: string; m: number; k: string; c?: Cat; f?: string[]; j?: true; n?: string } // date, label, signed €, account, corrected kind, invoices paid, receipt in hand, who it is
+export interface Op { i: string; d: string; l: string; m: number; k: string; c?: Cat; f?: string[]; j?: true; n?: string; x?: string[]; a?: true } // x: invoices it does not pay, a: matched without asking; date, label, signed €, account, corrected kind, invoices paid, receipt in hand, who it is
 export interface Banque { ops: Op[]; soldes: Record<string, { d: string; m: number }>; regles: Record<string, Cat>; maj?: string }
 export const banqueDe = (v: Partial<Banque> | null): Banque => ({ ops: v?.ops ?? [], soldes: v?.soldes ?? {}, regles: v?.regles ?? {}, maj: v?.maj });
 export interface Releve { ops: { d: string; l: string; m: number }[]; solde?: { d: string; m: number }; compte?: string; format: string; ignorees: number }
@@ -155,12 +155,14 @@ export const nomsConnus = (ops: Op[]) => { const m = new Map<string, string>(); 
 
 // ── Payments received and invoices ──
 export interface Rapprochement { op: Op; lignes: LigneFacture[]; sur: boolean; pourquoi: string }
+// An invoice paid according to Henrri but whose transfer is unknown is still looked for, at its full amount
+const aTrouver = (l: LigneFacture): LigneFacture => (l.facture.payeEstime ? { ...l, reste: l.facture.montant } : l), cherchee = (l: LigneFacture) => (l.statut !== 'payee' || !!l.facture.payeEstime) && aTrouver(l).reste > 1;
 export const mots = (l: Pick<LigneFacture, 'chantier'> & { facture?: Facture }) => [...new Set(cleClient(`${nomClient(l.chantier) ?? ''} ${l.chantier.nom} ${l.facture?.henrri?.client ?? ''}`).split(' '))].filter(m => m.length > 3 && !/^(curage|broyage|lac|etang|travaux|chantier|mairie|commune|faucardage|berges|pour|avec|entretien)$/.test(m));
 const cite = (o: Op, l: LigneFacture) => { const t = ` ${cleClient(`${o.l} ${/probable|confirmer/i.test(o.n ?? '') ? '' : o.n ?? ''}`)} `; // a guessed name proves nothing
   const no = l.facture.numero && cleClient(l.facture.numero); return (!!no && no.length > 2 && t.replace(/ /g, '').includes(no.replace(/ /g, ''))) || mots(l).some(m => t.includes(` ${m} `)) || (!!l.chantier.client && t.includes(` ${cleClient(l.chantier.client)} `)); };
 export function rapprocher(ops: Op[], lignes: LigneFacture[]): Rapprochement[] {
-  const libres = ops.filter(o => o.m > 0 && !o.f && (!o.c || o.c === 'client')).sort((a, b) => a.d.localeCompare(b.d)), dues = lignes.filter(l => l.statut !== 'payee' && l.reste > 1), pris = new Set<string>(), out: Rapprochement[] = [];
-  const egal = (a: number, b: number) => Math.abs(a - b) < 0.02, possible = (o: Op, l: LigneFacture) => !pris.has(l.key) && l.facture.date <= o.d && ecartJours(l.facture.date, o.d) < 400;
+  const libres = ops.filter(o => o.m > 0 && !o.f && (!o.c || o.c === 'client')).sort((a, b) => a.d.localeCompare(b.d)), dues = lignes.filter(cherchee).map(aTrouver), pris = new Set<string>(), out: Rapprochement[] = [];
+  const egal = (a: number, b: number) => Math.abs(a - b) < 0.02, possible = (o: Op, l: LigneFacture) => !pris.has(l.key) && !o.x?.includes(l.key) && l.facture.date <= o.d && ecartJours(l.facture.date, o.d) < 400;
   const poser = (op: Op, ls: LigneFacture[], sur: boolean, pourquoi: string) => { ls.forEach(l => pris.add(l.key)); out.push({ op, lignes: ls, sur, pourquoi }); };
   const reste: Op[] = [];
   for (const o of libres) { const l = dues.filter(x => possible(o, x) && egal(x.reste, o.m)), c = l.filter(x => cite(o, x)); if (c.length === 1) poser(o, c, true, 'même montant, même client'); else reste.push(o); }
@@ -177,10 +179,48 @@ export function rapprocher(ops: Op[], lignes: LigneFacture[]): Rapprochement[] {
   }
   return out.sort((a, b) => Number(b.sur) - Number(a.sur) || b.op.d.localeCompare(a.op.d));
 }
+// Names another customer, and not this one
+const pourAutre = (o: Op, l: LigneFacture, lignes: LigneFacture[]) => !cite(o, l) && lignes.some(y => y.chantier.id !== l.chantier.id && (nomClient(y.chantier) ?? y.chantier.nom) !== (nomClient(l.chantier) ?? l.chantier.nom) && cite(o, y));
+// Certain enough to be written without asking: a real invoice, the amount to the cent, and either the customer's name on
+// the transfer or nothing else of that amount anywhere. Everything else is a question.
+export function automatiques(propositions: Rapprochement[], ops: Op[], lignes: LigneFacture[], anciennes: Map<string, string>): Rapprochement[] {
+  const memeMontant = (a: number, b: number) => Math.abs(a - b) < 0.02;
+  return propositions.filter(({ op, lignes: ls, sur }) => {
+    const l = ls[0]; if (ls.length !== 1 || l.aFaire || l.simple || !(l.facture.henrri || l.facture.numero) || !memeMontant(l.reste, op.m) || anciennes.has(op.i) || ecartJours(l.facture.date, op.d) > 200) return false;
+    return sur || (!pourAutre(op, l, lignes) && lignes.filter(y => memeMontant(y.reste, op.m) || memeMontant(y.facture.montant, op.m)).length === 1 && ops.filter(o => o.m > 0 && memeMontant(o.m, op.m) && Math.abs(ecartJours(l.facture.date, o.d)) < 400).length === 1);
+  });
+}
+// Transfers that may have paid this invoice, the closest first. Those that belong to someone else are left out.
+export interface Candidat { op: Op; ecart: number; pourquoi: string; points: number }
+const sommeTexte = (n: number) => `${Math.abs(n).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+export const libre = (o: Op, l: LigneFacture, anciennes: Map<string, string>) => o.m > 0 && (!o.f?.length || o.f.every(k => k === `${l.chantier.id}:avance`)) && (!anciennes.has(o.i) || anciennes.get(o.i) === l.key);
+export function approchants(ligne: LigneFacture, ops: Op[], lignes: LigneFacture[], anciennes: Map<string, string>, regles: Record<string, Cat>): Candidat[] {
+  const l = ligne.statut === 'payee' ? { ...ligne, reste: ligne.facture.montant } : ligne, du = l.reste, out: Candidat[] = []; if (du <= 1) return out;
+  const autres = lignes.filter(y => y.key !== l.key && y.chantier.id !== l.chantier.id && cherchee(y)).map(aTrouver);
+  for (const o of ops) {
+    if (!libre(o, l, anciennes) || (o.f && !o.f.length) || o.x?.includes(l.key) || catDe(o, regles) !== 'client') continue;
+    const j = ecartJours(l.facture.date, o.d); if ((j < -60 && o.d < plusJours(l.chantier.dateDebut, -30)) || j > 400 || pourAutre(o, l, lignes)) continue;
+    const ecart = Math.round((o.m - du) * 100) / 100, pct = Math.abs(ecart) / du, exact = Math.abs(ecart) < 0.02, nom = cite(o, l);
+    if (!exact && !nom && (pct > 0.06 || autres.some(y => Math.abs(y.reste - o.m) < 0.02 && y.facture.date <= o.d))) continue;
+    if (nom && (o.m > du * 1.1 || o.m < du * 0.05)) continue;
+    const points = (exact ? 6 : pct <= 0.01 ? 4 : pct <= 0.06 ? 3 : 1) + (nom ? 3 : 0) + (j >= 0 && j <= 120 ? 1 : 0);
+    out.push({ op: o, ecart, points, pourquoi: [exact ? 'même montant' : `${sommeTexte(ecart)} de ${ecart < 0 ? 'moins' : 'plus'}${ecart < 0 && Math.abs(pct - 0.05) < 0.0015 ? ' (5 %, retenue de garantie ?)' : ''}`, nom ? 'nom du client' : '', j < 0 ? 'reçu avant la facture' : ''].filter(Boolean).join(', ') });
+  }
+  return out.sort((a, b) => b.points - a.points || Math.abs(a.ecart) - Math.abs(b.ecart) || a.op.d.localeCompare(b.op.d));
+}
+// Invoices left without an answer get their closest transfer as a question, each transfer being used once
+export function avecApprochants(propositions: Rapprochement[], ops: Op[], lignes: LigneFacture[], anciennes: Map<string, string>, regles: Record<string, Cat>): Rapprochement[] {
+  const faits = new Set(propositions.flatMap(p => p.lignes.map(l => l.key))), pris = new Set(propositions.map(p => p.op.i));
+  const tous = lignes.filter(l => !l.aFaire && cherchee(l) && !faits.has(l.key)).map(aTrouver).flatMap(l => approchants(l, ops, lignes, anciennes, regles).filter(c => c.points >= 4).map(c => ({ l, c }))).sort((a, b) => b.c.points - a.c.points || Math.abs(a.c.ecart) - Math.abs(b.c.ecart)), out = [...propositions];
+  for (const { l, c } of tous) if (!faits.has(l.key) && !pris.has(c.op.i)) { faits.add(l.key); pris.add(c.op.i); out.push({ op: c.op, lignes: [l], sur: false, pourquoi: c.pourquoi }); }
+  return out;
+}
+// What would stay due if this transfer paid these invoices: above one per cent, the person says whether it is a deposit
+export const resteApres = (p: Pick<Rapprochement, 'op' | 'lignes'>) => { const du = p.lignes.reduce((a, l) => a + l.reste, 0), r = Math.round((du - p.op.m) * 100) / 100; return p.lignes.length === 1 && !p.lignes[0].facture.payeEstime && p.lignes[0].statut !== 'payee' && r > Math.max(1, Math.min(20, du * 0.01)) ? r : 0; };
 // Invoices ticked as paid before the import: linked for information, so that the money is not shown as unexplained
 export function dejaPointees(ops: Op[], lignes: LigneFacture[]): Map<string, string> {
   const out = new Map<string, string>(), pris = new Set<string>();
-  for (const o of ops) if (o.m > 0 && !o.f) { const l = lignes.find(x => x.statut === 'payee' && !pris.has(x.key) && Math.abs(x.facture.montant - o.m) < 0.02 && x.facture.date <= o.d); if (l) { out.set(o.i, l.key); pris.add(l.key); } }
+  for (const o of ops) if (o.m > 0 && !o.f) { const l = lignes.find(x => x.statut === 'payee' && !x.facture.payeEstime && !o.x?.includes(x.key) && !pris.has(x.key) && Math.abs(x.facture.montant - o.m) < 0.02 && x.facture.date <= o.d); if (l) { out.set(o.i, l.key); pris.add(l.key); } }
   return out;
 }
 

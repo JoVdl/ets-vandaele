@@ -1,10 +1,11 @@
 // Finds which Henrri invoice belongs to a finished job, even when the job and the customer have different names.
 import type { Chantier, Facture } from '../types';
-import { mots, type Op } from './banque';
+import { mots } from './banque';
 import { cleClient, nomClient } from './clients';
 import { ecartJours, type AFacturer } from './factures';
+import type { DevisHenrri } from './henrri';
 
-export interface FactureHenrri { id: number; numero: string | null; titre: string | null; clientId: number | null; client: string | null; date: string | null; ht: number; ttc: number; payee: boolean; acompte?: boolean }
+export interface FactureHenrri { id: number; numero: string | null; titre: string | null; clientId: number | null; client: string | null; date: string | null; ht: number; ttc: number; payee: boolean; acompte?: boolean; brouillon?: boolean }
 export interface ClientHenrri { id: number; nom: string }
 export interface Proposition { f: FactureHenrri; points: number; pourquoi: string; probable: boolean }
 
@@ -25,7 +26,8 @@ const proche = (a: number, b: number) => a > 1 && Math.abs(a - b) <= 1;
 export function proposer(r: AFacturer, factures: FactureHenrri[], chantiers: Chantier[]): Proposition[] {
   const c = r.chantier, notees = dejaNotees(chantiers), connus = clientsConnus(c, chantiers), cles = mots({ chantier: c }), montants = [...new Set([r.reste, r.total])], out: Proposition[] = [];
   for (const f of factures) {
-    if (!f.date || f.ttc <= 0 || notees.de(f)) continue;
+    if (!f.date || f.ttc <= 0 || f.brouillon || notees.de(f)) continue;
+    if (c.facturation?.brouillon?.id === f.id) { out.push({ f, points: 20, pourquoi: 'Créée depuis ce chantier', probable: true }); continue; }
     const avant = ecartJours(f.date, c.dateDebut), apres = ecartJours(c.dateFin, f.date); // days before the start, after the end
     if (avant > (f.acompte ? 365 : 60) || apres > 400) continue;
     const texte = ` ${cleClient(`${f.client ?? ''} ${f.titre ?? ''}`)} `, connu = f.clientId != null && connus.has(f.clientId), cite = cles.some(m => texte.includes(` ${m} `));
@@ -45,15 +47,33 @@ export function probables(l: AFacturer[], factures: FactureHenrri[], chantiers: 
   return out;
 }
 
+// No invoice, but a quote that fits: the work was quoted, done, perhaps paid, and never invoiced
+export interface DevisTrouve { d: DevisHenrri; pourquoi: string; points: number; probable: boolean }
+const dejaFacture = (d: DevisHenrri, factures: FactureHenrri[]) => factures.some(f => !f.brouillon && (d.clientId != null ? f.clientId === d.clientId : cleClient(f.client ?? '') === cleClient(d.client ?? '')) && Math.abs(f.ttc - d.ttc) <= 1 && !!f.date && !!d.date && f.date >= d.date);
+export function proposerDevis(r: AFacturer, devis: DevisHenrri[], factures: FactureHenrri[], chantiers: Chantier[]): DevisTrouve[] {
+  const c = r.chantier, connus = clientsConnus(c, chantiers), cles = mots({ chantier: c }), out: DevisTrouve[] = [];
+  for (const d of devis) {
+    if (!d.date || d.ttc <= 0 || ecartJours(d.date, c.dateDebut) > 540 || ecartJours(c.dateFin, d.date) > 60 || dejaFacture(d, factures)) continue;
+    const texte = ` ${cleClient(`${d.client ?? ''} ${d.titre ?? ''}`)} `, nom = (d.clientId != null && connus.has(d.clientId)) || cles.some(m => texte.includes(` ${m} `)), ttc = [r.total, r.reste].some(m => proche(d.ttc, m)), ht = !ttc && [r.total, r.reste].some(m => proche(d.ht, m));
+    if (!ttc && !ht && !nom) continue;
+    out.push({ d, points: (ttc ? 6 : ht ? 5 : 0) + (nom ? 3 : 0) + (d.accepte ? 1 : 0), probable: ttc || ht, pourquoi: [ttc ? 'Même montant que le chantier' : ht ? 'Même montant hors taxes' : '', nom ? (ttc || ht ? 'nom qui correspond' : 'Nom qui correspond') : ''].filter(Boolean).join(', ') });
+  }
+  out.sort((a, b) => b.points - a.points || b.d.date!.localeCompare(a.d.date!));
+  return out.map((x, i) => ({ ...x, probable: x.probable && i === 0 && out[1]?.points !== x.points }));
+}
+// Jobs where an invoice seems never to have been made, each quote used once
+export function aCreer(l: AFacturer[], devis: DevisHenrri[], factures: FactureHenrri[], chantiers: Chantier[], trouvees: Map<string, Proposition>): Map<string, DevisTrouve> {
+  const tous = l.filter(r => !trouvees.has(r.chantier.id) && !r.chantier.facturation?.factures?.length).flatMap(r => proposerDevis(r, devis, factures, chantiers).filter(x => x.probable).map(x => ({ id: r.chantier.id, x }))).sort((a, b) => b.x.points - a.x.points), pris = new Set<number>(), out = new Map<string, DevisTrouve>();
+  for (const { id, x } of tous) if (!pris.has(x.d.id)) { pris.add(x.d.id); out.set(id, x); }
+  return out;
+}
+
 // Customers of Henrri, plus those only seen on an invoice. `n` is how many invoices they have.
 export function listeClients(clients: ClientHenrri[], factures: FactureHenrri[], cherche: string): (ClientHenrri & { n: number })[] {
   const m = new Map<number, ClientHenrri & { n: number }>(clients.map(c => [c.id, { ...c, n: 0 }])), q = cleClient(cherche).split(' ').filter(Boolean);
   for (const f of factures) if (f.clientId != null) { const x = m.get(f.clientId); if (x) x.n++; else if (f.client) m.set(f.clientId, { id: f.clientId, nom: f.client, n: 1 }); }
   return [...m.values()].filter(c => { const k = cleClient(c.nom); return q.every(w => k.includes(w)); }).sort((a, b) => Number(b.n > 0) - Number(a.n > 0) || a.nom.localeCompare(b.nom, 'fr'));
 }
-
-// Transfers of that exact amount, not yet used for another job
-export const virementsDe = (ops: Op[], montant: number, depuis: string, chantierId: string): Op[] => (montant > 1 ? ops.filter(o => o.m > 0 && Math.abs(o.m - montant) < 0.02 && o.d >= depuis && ecartJours(depuis, o.d) < 500 && (!o.f?.length || o.f.every(k => k.startsWith(`${chantierId}:`)))).sort((a, b) => a.d.localeCompare(b.d)) : []);
 
 // What to write on the job for this invoice. Money already received without an invoice is part of it, never counted twice.
 export function facturesAvec(c: Chantier, total: number, f: Facture, id: string): Facture[] {

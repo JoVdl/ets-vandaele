@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { facturesAvec, listeClients, probables, proposer, virementsDe, type FactureHenrri } from '../src/lib/facturesHenrri';
+import { aCreer, proposerDevis, facturesAvec, listeClients, probables, proposer, type FactureHenrri } from '../src/lib/facturesHenrri';
 import { chantiersAFacturer, resteDe } from '../src/lib/factures';
 import type { Chantier } from '../src/types';
 const T = '2026-03-01', ch = (id: string, nom: string, ca: number, x: Partial<Chantier> = {}): Chantier => ({ id, nom, type: 'curage_aspiration', status: 'confirme', etat: 'termine', dateDebut: '2026-01-05', dateFin: '2026-01-15', chiffreAffaire: ca, devisSigne: true, acomptePaye: false, createdAt: '', updatedAt: '', ...x });
@@ -23,7 +23,14 @@ describe('rapprochement avec les factures Henrri', () => {
     expect(proposer(r(c), [fa(1, 'GAEC Exemple', 700)], [c, b])[0]?.pourquoi).toContain('Client déjà associé');
   });
   it('liste tous les clients, cherche sans accent', () => { const l = listeClients([{ id: 10, nom: 'Élan Vert' }, { id: 5, nom: 'Abc' }], [fa(1, 'Élan Vert', 1), fa(3, 'Seul', 1)], ''); expect(l.map(x => [x.nom, x.n])).toEqual([['Élan Vert', 1], ['Seul', 1], ['Abc', 0]]); expect(listeClients([{ id: 10, nom: 'Élan Vert' }], [], 'vert ela')).toHaveLength(1); });
-  it('virements du même montant, pas ceux d\'un autre chantier', () => { const o = (i: string, d: string, f?: string[]) => ({ i, d, l: 'VIR', m: 1200, k: 'C', f }); expect(virementsDe([o('1', '2026-02-01'), o('2', '2026-02-02', ['x:1']), o('3', '2026-02-03', ['a:avance']), o('4', '2025-01-01')], 1200, '2026-01-05', 'a').map(x => x.i)).toEqual(['1', '3']); });
+  const dv = (id: number, client: string, ttc: number, x = {}) => ({ id, numero: `D-${id}`, titre: null, clientId: id * 10, client, date: '2025-11-20', ht: ttc / 1.2, ttc, finalise: true, accepte: false, ...x });
+  it('devis sans facture : propose de la faire', () => {
+    const c = ch('a', 'Curage Villetest', 7310), m = aCreer([r(c)], [dv(1, 'M. Exemple', 7310), dv(2, 'Autre', 50)], [], [c], new Map()); expect(m.get('a')?.d.id).toBe(1);
+    expect(proposerDevis(r(c), [dv(1, 'M. Exemple', 7310)], [fa(1, 'M. Exemple', 7310)], [c])).toEqual([]);
+    expect(proposerDevis(r(c), [dv(1, 'A', 7310), dv(2, 'B', 7310)], [], [c]).some(x => x.probable)).toBe(false);
+    expect(proposerDevis(r(c), [dv(1, 'A', 7310, { date: '2023-01-01' })], [], [c])).toEqual([]);
+  });
+  it('un brouillon n\'est pas une facture, celui créé ici est reconnu une fois finalisé', () => { const c = ch('a', 'Curage Villetest', 7310, { facturation: { brouillon: { id: 5, le: T } } }); expect(proposer(r(c), [fa(5, 'X', 1, { brouillon: true })], [c])).toEqual([]); expect(proposer(r(c), [fa(5, 'X', 7777, { date: '2026-06-01' })], [c])[0]).toMatchObject({ probable: true, points: 20 }); });
   it('argent déjà reçu : jamais compté deux fois', () => {
     const f = { id: '9', date: T, montant: 1000 }, somme = (l: { montant: number }[]) => l.reduce((a, x) => a + x.montant, 0);
     const paye = facturesAvec(ch('a', 'X', 1000, { montantPaye: 1000, datePaiement: '2026-02-02' }), 1000, f, '9'); expect(paye).toHaveLength(1); expect(paye[0].payeLe).toBe('2026-02-02');

@@ -34,6 +34,7 @@ export interface Facture {
   numero?: string;
   echeance?: string;     // yyyy-MM-dd; 30 days after the invoice when absent
   payeLe?: string;       // yyyy-MM-dd
+  payeEstime?: boolean;  // Henrri says paid, the transfer and so the real date are still to be found
   relances?: string[];   // dates of the reminders sent
   henrri?: { id: number; clientId?: number; client?: string }; // the invoice it comes from
 }
@@ -76,6 +77,7 @@ export interface Chantier {
     // Sold by the day, billed pro rata of the hours done (all amounts before tax)
     prorata?: { prixJourHT: number; heuresJour: number; fraisFixesHT?: number; tvaPct?: number };
     factures?: Facture[];
+    brouillon?: { id: number; le: string }; // draft invoice created in Henrri from the quote, still to be finalised there
     soldee?: boolean;             // nothing more to invoice, even when the total is lower than planned
   };
   chiffrageId?: string;          // estimate this chantier was created from

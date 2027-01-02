@@ -2,13 +2,15 @@ import { useMemo, useState } from 'react';
 import { ReceiptEuro, Download, Plus, Check, Mail, Undo2, Trash2, Search } from 'lucide-react';
 import { useChantiers } from '../../hooks/useChantiers';
 import { useClients, useDelai, useFacturable, useToday } from '../../hooks/useMetier';
-import { chantiersAFacturer, resteDe, exerciceDe, facturesCsv, lignesFactures, texteRelance, type AFacturer, type LigneFacture } from '../../lib/factures';
+import { chantiersAFacturer, resteDe, exerciceDe, lignesSansFacture, facturesCsv, lignesFactures, texteRelance, type AFacturer, type LigneFacture } from '../../lib/factures';
 import { cleClient, nomClient } from '../../lib/clients';
-import { probables } from '../../lib/facturesHenrri';
+import { aCreer, probables } from '../../lib/facturesHenrri';
 import { useFacturesHenrri } from '../../hooks/useHenrri';
 import { majFacture as ecrireFacture, setChantierFacturation } from '../../lib/chantierBilling';
 import { download, mailto } from '../../lib/print';
 import type { Chantier, Facture } from '../../types';
+import { useBanque } from '../../hooks/useBanque';
+import { QuelVirement, VirementAConfirmer } from './Virements';
 import NouvelleFacture from './NouvelleFacture';
 import Segmented from '../ui/Segmented';
 import { attempt, Button, ConfirmButton, Empty, eur, Field, FIELD, Kpi, MUTED, Page, Pill, Section, Sheet, toast } from '../ui/kit';
@@ -41,7 +43,11 @@ export function FacturesPanel({ chantiers, loading = false, onUpdateChantier, on
 
   const lignes = useMemo(() => lignesFactures(chantiers, today, delaiDe), [chantiers, today, delaiDe]);
   const reste = useMemo(() => chantiersAFacturer(chantiers, today, facturableDe), [chantiers, today, facturableDe]);
-  const { factures: henrri } = useFacturesHenrri(reste.length > 0), trouvees = useMemo(() => probables(reste, henrri, chantiers), [reste, henrri, chantiers]);
+  // Money received, no invoice: nothing left to claim, but the invoice is still owed to the customer
+  const payesSans = useMemo(() => lignesSansFacture(chantiers, today).filter(l => l.reste <= 1).map(l => resteDe(l.chantier, today)), [chantiers, today]);
+  const { factures: henrri, devis } = useFacturesHenrri(reste.length + payesSans.length > 0), tousSans = [...reste, ...payesSans], trouvees = probables(tousSans, henrri, chantiers), creer = aCreer(tousSans, devis, henrri, chantiers, trouvees);
+  const indice = (id: string) => { const t = trouvees.get(id), d = creer.get(id), b = chantiers.find(c => c.id === id)?.facturation?.brouillon; return t ? <Pill tone="blue">Sans doute facturé : {t.f.client ?? 'facture'} {t.f.numero ?? ''}</Pill> : b ? <Pill tone="orange">Brouillon de facture à finaliser dans Henrri</Pill> : d ? <Pill tone="orange">Devis {d.d.numero ?? ''} trouvé, facture à faire</Pill> : null; };
+  const banque = useBanque(chantiers, onUpdateChantier), recus = new Set(banque.b.ops.flatMap(o => o.f ?? []));
   const exo = exerciceDe(today);
   const cible = ouvrir ? chantiers.find(c => c.id === ouvrir) : undefined;
   const demande = aFaire ?? (cible && (!cible.facturation?.prorata || facturableDe(cible) != null) ? reste.find(r => r.chantier.id === cible.id) ?? resteDe(cible, today, facturableDe(cible)) : null);
@@ -76,7 +82,8 @@ export function FacturesPanel({ chantiers, loading = false, onUpdateChantier, on
         <Kpi label={`Encaissé ${exo.label}`} value={eur(s.paye)} hint="exercice au 30 juin" onClick={() => setFiltre('payee')} active={filtre === 'payee'} />
       </div>
 
-      {s.nVerifier > 0 && <p className="ui-card rounded-[18px] px-4 py-3 text-sm"><b>{s.nVerifier} factures à pointer, {eur(s.verifier)}.</b> L'application ne sait pas encore si elles sont payées. Réponds une fois pour chacune : les retards seront ensuite calculés tout seuls.</p>}
+      {s.nVerifier > 0 && <p className="ui-card rounded-[18px] px-4 py-3 text-sm"><b>{s.nVerifier} facture{s.nVerifier > 1 ? 's' : ''} à pointer, {eur(s.verifier)}.</b> L'application ne sait pas encore si elles sont payées. Réponds une fois pour chacune : les retards seront ensuite calculés tout seuls.</p>}
+      <VirementAConfirmer o={banque} />
       <div className="flex flex-wrap items-center gap-2">
         <Segmented<Filtre> light value={filtre} onChange={setFiltre} options={[...(s.nVerifier ? [{ value: 'verifier' as const, label: `À pointer (${s.nVerifier})` }] : []), { value: 'retard', label: 'En retard' }, { value: 'facturer', label: 'À facturer' }, { value: 'attente', label: 'En attente' }, { value: 'payee', label: 'Payées' }]} />
         <div className="relative flex-1 min-w-[160px]">
@@ -95,7 +102,7 @@ export function FacturesPanel({ chantiers, loading = false, onUpdateChantier, on
                   <button className="flex-1 min-w-0 text-left" onClick={() => (onOpenChantier ? onOpenChantier(r.chantier) : setAFaire(r))}>
                     <p className="font-semibold text-[15px] truncate">{r.chantier.nom}</p>
                     <p className={`text-xs ${MUTED}`}>{nomClient(r.chantier) ?? 'Client à préciser'} · fini le {frDate(r.chantier.dateFin)}{r.dejaFacture > 0 ? ` · ${eur(r.dejaFacture)} déjà facturés ou reçus` : ''}</p>
-                    {trouvees.has(r.chantier.id) && <span className="inline-block mt-1"><Pill tone="blue">Sans doute facturé : {trouvees.get(r.chantier.id)!.f.client ?? 'facture'} {trouvees.get(r.chantier.id)!.f.numero ?? ''}</Pill></span>}
+                    <span className="inline-block mt-1 empty:hidden">{indice(r.chantier.id)}</span>
                   </button>
                   <p className="font-bold tabular-nums whitespace-nowrap">{eur(r.reste)}</p>
                   <Button kind="primary" icon={Plus} onClick={() => setAFaire(r)}><span className="hidden sm:inline">Facturée</span></Button>
@@ -113,6 +120,7 @@ export function FacturesPanel({ chantiers, loading = false, onUpdateChantier, on
                     {l.statut === 'retard' && <Pill tone={l.joursRetard > 30 ? 'red' : 'orange'}>{l.joursRetard} j de retard</Pill>}
                     {l.statut === 'attente' && <Pill tone="blue">Échéance {frDate(l.echeance)}</Pill>}
                     {l.statut === 'payee' && <Pill tone="green">{l.facture.montant < 0 ? 'Avoir' : l.facture.payeLe ? `Payée le ${frDate(l.facture.payeLe)}` : 'Payée'}</Pill>}
+                    {recus.has(l.key) && <Pill>Virement retrouvé</Pill>}{l.facture.payeEstime && <Pill tone="orange">Virement à retrouver</Pill>}
                     {!!l.facture.relances?.length && l.statut !== 'payee' && <Pill>Relancée {l.facture.relances.length} fois</Pill>}
                   </span>
                 </button>
@@ -128,8 +136,10 @@ export function FacturesPanel({ chantiers, loading = false, onUpdateChantier, on
         )}
       </Section>
 
-      {demande && <NouvelleFacture key={demande.chantier.id} r={demande} chantiers={chantiers} today={today} delai={delaiDe(demande.chantier)} onUpdateChantier={onUpdateChantier} onClose={() => { setAFaire(null); if (ouvrir) location.hash = 'factures'; }} />}
-      {sel && <DetailFacture l={sel} today={today} email={emailDe(sel.chantier)} onClose={() => setOuverte(null)} onOpenChantier={onOpenChantier}
+      {filtre === 'facturer' && payesSans.some(r => cherche(r.chantier)) && <Section flush title="Déjà payés, facture à faire"><ul className="divide-y divide-black/[0.07]">{payesSans.filter(r => cherche(r.chantier)).map(r => <li key={r.chantier.id} className="flex items-center gap-3 px-4 py-3"><button className="flex-1 min-w-0 text-left" onClick={() => setAFaire(r)}><p className="font-semibold text-[15px] truncate">{r.chantier.nom}</p><p className={`text-xs ${MUTED}`}>{nomClient(r.chantier) ?? 'Client à préciser'} · fini le {frDate(r.chantier.dateFin)}</p><span className="inline-block mt-1 empty:hidden">{indice(r.chantier.id)}</span></button><p className="font-bold tabular-nums whitespace-nowrap">{eur(r.total)}</p><Button icon={Plus} aria-label={`Facture de ${r.chantier.nom}`} onClick={() => setAFaire(r)}><span className="hidden sm:inline">Facture</span></Button></li>)}</ul></Section>}
+
+      {demande && <NouvelleFacture banque={banque} key={demande.chantier.id} r={demande} chantiers={chantiers} today={today} delai={delaiDe(demande.chantier)} onUpdateChantier={onUpdateChantier} onClose={() => { setAFaire(null); if (ouvrir) location.hash = 'factures'; }} />}
+      {sel && <DetailFacture banque={banque} l={sel} today={today} email={emailDe(sel.chantier)} onClose={() => setOuverte(null)} onOpenChantier={onOpenChantier}
         onUpdate={patch => attempt(() => majFacture(sel, patch))}
         onDelete={() => attempt(() => (sel.simple
           ? onUpdateChantier(sel.chantier.id, { factureFaite: false, dateFacture: undefined, datePaiement: undefined })
@@ -138,18 +148,19 @@ export function FacturesPanel({ chantiers, loading = false, onUpdateChantier, on
   );
 }
 
-function DetailFacture({ l, today, email, onClose, onUpdate, onDelete, onOpenChantier }: {
-  l: LigneFacture; today: string; email?: string; onClose: () => void; onUpdate: (p: Partial<Facture>) => Promise<boolean>; onDelete: () => void; onOpenChantier?: (c: Chantier) => void;
+function DetailFacture({ banque, l, today, email, onClose, onUpdate, onDelete, onOpenChantier }: {
+  banque: ReturnType<typeof useBanque>; l: LigneFacture; today: string; email?: string; onClose: () => void; onUpdate: (p: Partial<Facture>) => Promise<boolean>; onDelete: () => void; onOpenChantier?: (c: Chantier) => void;
 }) {
   const f = l.facture;
   const [numero, setNumero] = useState(f.numero ?? '');
+  const estime = f.payeEstime ? { payeEstime: undefined } : {};
   const relance = texteRelance(l);
   const [corps, setCorps] = useState(relance.corps);
   return (
     <Sheet title={l.chantier.nom} icon={ReceiptEuro} tone="indigo" onClose={onClose} footer={<>
       <ConfirmButton onConfirm={onDelete}><Trash2 size={15} />Retirer</ConfirmButton>
       <span className="flex-1" />
-      {l.statut === 'payee' && f.montant > 0 ? <Button icon={Undo2} onClick={() => onUpdate({ payeLe: undefined })}>Pas encore payée</Button>
+      {l.statut === 'payee' && f.montant > 0 ? <Button icon={Undo2} onClick={() => onUpdate({ payeLe: undefined, ...estime })}>Pas encore payée</Button>
         : l.statut !== 'payee' && <Button kind="primary" icon={Check} onClick={() => onUpdate({ payeLe: today }).then(ok => { if (ok) { toast('Marquée payée'); onClose(); } })}>Payée aujourd'hui</Button>}
     </>}>
       <div className="grid grid-cols-3 gap-2 mb-4">
@@ -160,8 +171,9 @@ function DetailFacture({ l, today, email, onClose, onUpdate, onDelete, onOpenCha
         <Field label="Date de facture"><input type="date" className={FIELD} value={f.date} onChange={e => e.target.value && onUpdate({ date: e.target.value })} /></Field>
         <Field label="Numéro"><input className={FIELD} value={numero} onChange={e => setNumero(e.target.value)} onBlur={() => numero.trim() !== (f.numero ?? '') && onUpdate({ numero: numero.trim() || undefined })} placeholder="F-2027-01" /></Field>
         <Field label="Échéance"><input type="date" className={FIELD} value={l.echeance} onChange={e => e.target.value && onUpdate({ echeance: e.target.value })} /></Field>
-        <Field label="Payée le"><input type="date" className={FIELD} value={f.payeLe ?? ''} onChange={e => onUpdate({ payeLe: e.target.value || undefined })} /></Field>
+        <Field label="Payée le"><input type="date" className={FIELD} value={f.payeLe ?? ''} onChange={e => onUpdate({ payeLe: e.target.value || undefined, ...estime })} /></Field>
       </div>
+      <QuelVirement l={l} o={banque} />
       {onOpenChantier && <Button className="mt-3" onClick={() => { onClose(); onOpenChantier(l.chantier); }}>Ouvrir le chantier</Button>}
       {l.statut !== 'payee' && (
         <div className="mt-5">

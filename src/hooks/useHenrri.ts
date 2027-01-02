@@ -29,10 +29,14 @@ function magasin<T>(action: 'factures' | 'clients') {
   return { lire, vider: () => mettre({ l: [], lu: 0 }), etat: () => m, abonner: (f: () => void) => { suivent.add(f); return () => { suivent.delete(f); }; } };
 }
 const mFactures = magasin<FactureHenrri>('factures'), mClients = magasin<ClientHenrri>('clients');
+const abonnerMem = (f: () => void) => { abonnes.add(f); return () => { abonnes.delete(f); }; }, lireMem = () => mem;
+// On an explicit tap: a draft invoice in Henrri, made from the quote
+export async function creerFacture(doc: number) { const r = await appelerHenrri<{ id: number; numero: string | null }>({ action: 'facturer', doc }); mFactures.lire(true); return r; }
 export function useFacturesHenrri(actif: boolean, avecClients = false) {
   const f = useSyncExternalStore(mFactures.abonner, mFactures.etat), c = useSyncExternalStore(mClients.abonner, mClients.etat);
   useEffect(() => { if (actif) mFactures.lire(); if (actif && avecClients) mClients.lire(); }, [actif, avecClients]);
-  return { factures: f.l, clients: c.l, charge: f.charge || (avecClients && c.charge), erreur: f.erreur ?? mem.erreur, relie: mem.etat?.relie, relire: () => { mFactures.lire(true); if (avecClients) mClients.lire(true); } };
+  const { docs, etat, erreur } = useSyncExternalStore(abonnerMem, lireMem);
+  return { devis: docs, factures: f.l, clients: c.l, charge: f.charge || (avecClients && c.charge), erreur: f.erreur ?? erreur, relie: etat?.relie, relire: () => { lireHenrri(true); mFactures.lire(true); if (avecClients) mClients.lire(true); } };
 }
 // Quotes changed in Henrri since the last look, read one after the other, once per change
 const vus = new Set<string>(); let releve = false;
