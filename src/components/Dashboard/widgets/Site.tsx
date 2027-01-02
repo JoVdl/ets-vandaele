@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Globe, Phone, Reply } from 'lucide-react';
 import { useActivite, useEnvois, useSuivis } from '../../../hooks/useCourrier';
 import { useCreerDevis } from '../../../hooks/useCreerDevis';
@@ -46,7 +46,7 @@ export default function Site({ o }: { o: Ouverture }) {
             <div className="site-corps flex-1 min-h-0 flex gap-2.5">
             <div className="site-gauche min-w-0">
             {!attend.length && <p className="flex-shrink-0 flex items-center gap-2 text-[13px] font-semibold mb-1.5"><span className="w-5 h-5 flex-shrink-0 rounded-full bg-[#14602A] text-white flex items-center justify-center"><Check size={13} /></span>{tous.length ? 'Tout le monde a sa réponse' : 'Aucune demande pour le moment'}</p>}
-            {tous.length > 0 && <Defile l={tous} onOuvrir={ouvrir} onListe={() => voir('demandes')} />}
+            {tous.length > 0 && <Defile l={tous} arret={!!o.range || !!sel} onOuvrir={ouvrir} onListe={() => voir('demandes')} />}
               <ul className="site-suite">{tous.slice(1).map(x => <Rang key={x.d.id} x={x} onOuvrir={() => ouvrir(x)} />)}</ul>
             </div>
             <Audience uid={compte.uid} demandes={site.clients} onOuvrir={() => voir('stats')} />
@@ -57,12 +57,24 @@ export default function Site({ o }: { o: Ouverture }) {
   );
 }
 
-// Every customer, one card at a time: those who wait first, then the others. Slides under the finger or with the arrows.
-function Defile({ l, onOuvrir, onListe }: { l: Client[]; onOuvrir: (x: Client, ecrire?: boolean) => void; onListe: () => void }) {
+// Every customer, one card at a time: those who wait first, then the others. Slides under the finger or with the arrows,
+// and by itself every few seconds unless someone is on it.
+function Defile({ l, arret, onOuvrir, onListe }: { l: Client[]; arret: boolean; onOuvrir: (x: Client, ecrire?: boolean) => void; onListe: () => void }) {
   const rail = useRef<HTMLDivElement>(null), [vu, setVu] = useState(0), i = Math.min(vu, l.length - 1);
+  const reprise = useRef(0), total = l.length, attendre = () => { reprise.current = Date.now() + 20000; };
+  useEffect(() => {
+    if (arret || total < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const t = setInterval(() => {
+      const r = rail.current; if (!r || !r.clientWidth || document.hidden || Date.now() < reprise.current || r.querySelector(':focus-visible') || document.querySelector('[role="dialog"]') || (matchMedia('(hover: hover)').matches && r.matches(':hover'))) return;
+      const b = r.getBoundingClientRect(); if (b.bottom < 0 || b.top > innerHeight) return;
+      const n = Math.round(r.scrollLeft / r.clientWidth) + 1;
+      r.scrollTo(n < total ? { left: n * r.clientWidth, behavior: 'smooth' } : { left: 0, behavior: 'instant' });
+    }, 6000);
+    return () => clearInterval(t);
+  }, [arret, total]);
   const aller = (n: number) => { const r = rail.current; if (r) r.scrollTo({ left: n * r.clientWidth, behavior: 'smooth' }); };
   return (
-    <div ref={rail} data-actif role="group" aria-label="Demandes et estimations" onScroll={e => { const r = e.currentTarget; if (r.clientWidth) setVu(Math.round(r.scrollLeft / r.clientWidth)); }} className="site-rail flex-shrink-0 flex overflow-x-auto rounded-[18px]">
+    <div ref={rail} data-actif onPointerDown={attendre} onWheel={attendre} role="group" aria-label="Demandes et estimations" onScroll={e => { const r = e.currentTarget; if (r.clientWidth) setVu(Math.round(r.scrollLeft / r.clientWidth)); }} className="site-rail flex-shrink-0 flex overflow-x-auto rounded-[18px]">
       {l.map((x, n) => <div key={x.d.id} inert={n !== i} className="site-carte w-full flex-shrink-0 flex"><Vedette x={x} n={n} total={l.length} image={Math.abs(n - i) < 2} aller={aller} onListe={onListe} onOuvrir={() => onOuvrir(x)} onEcrire={() => onOuvrir(x, true)} /></div>)}
     </div>
   );
