@@ -15,7 +15,7 @@ export const TONES = {
 } as const;
 export type Tone = keyof typeof TONES;
 
-export const eur = (n: number, dp = 0) => `${n.toLocaleString('fr-FR', { minimumFractionDigits: dp, maximumFractionDigits: dp })} €`;
+export const eur = (n: number, dp = 0) => `${n.toLocaleString('fr-FR', { minimumFractionDigits: dp, maximumFractionDigits: dp })}\u00a0€`;
 export const num = (n: number, dp = 0) => n.toLocaleString('fr-FR', { maximumFractionDigits: dp });
 // "1 234,5" or "1234.5" → 1234.5; empty or invalid → undefined
 export const parseNum = (t: string): number | undefined => {
@@ -131,6 +131,7 @@ export function Empty({ icon: Icon, title, children, action }: { icon?: LucideIc
   );
 }
 
+// Heights are a share of the backdrop, not of the screen: on a phone the browser bar would otherwise push the title out of sight.
 // Panel over the screen: centred on a computer, bottom sheet on a phone. Escape or a tap outside closes it.
 export function Sheet({ title, icon, tone = 'blue', onClose, children, footer, actions, size = 'md' }: {
   title: string; icon?: LucideIcon; tone?: Tone; onClose: () => void; children: ReactNode; footer?: ReactNode; actions?: ReactNode; size?: 'md' | 'lg' | 'full';
@@ -142,10 +143,10 @@ export function Sheet({ title, icon, tone = 'blue', onClose, children, footer, a
   }, [onClose]);
   return createPortal(
     <div className="ui ui-backdrop fixed inset-0 z-[700] bg-black/30 backdrop-blur-md flex items-end sm:items-center justify-center sm:p-6" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label={title} data-ton={tone} className={`ui-sheet overflow-hidden w-full ${size === 'full' ? 'sm:max-w-6xl h-[94dvh]' : `max-h-[92vh] ${size === 'lg' ? 'sm:max-w-4xl' : 'sm:max-w-2xl'}`} flex flex-col rounded-t-[28px] sm:rounded-[28px] bg-[#F6F9F7] shadow-2xl`}>
-        <header className="flex items-center gap-3 px-5 pt-5 pb-3.5 flex-shrink-0">
+      <div role="dialog" aria-modal="true" aria-label={title} data-ton={tone} className={`ui-sheet overflow-hidden w-full ${size === 'full' ? 'sm:max-w-6xl h-[94%]' : `max-h-[92%] ${size === 'lg' ? 'sm:max-w-4xl' : 'sm:max-w-2xl'}`} flex flex-col rounded-t-[28px] sm:rounded-[28px] bg-[#F6F9F7] shadow-2xl`}>
+        <header className="flex items-center gap-2 sm:gap-3 px-4 sm:px-5 pt-4 sm:pt-5 pb-3.5 flex-shrink-0">
           {icon && <Badge icon={icon} tone={tone} size={36} />}
-          <h2 className="text-xl font-bold tracking-tight flex-1 min-w-0 truncate">{title}</h2>
+          <h2 className="text-lg leading-[1.15] sm:text-xl font-bold tracking-tight flex-1 min-w-0 line-clamp-2 [overflow-wrap:anywhere]">{title}</h2>
           {actions}
           {!/^#suivi/.test(location.hash) && <button onClick={accueil} aria-label="Accueil" title="Accueil" className="w-9 h-9 rounded-full bg-black/[0.07] flex items-center justify-center text-[#4A5751] flex-shrink-0"><Home size={16} /></button>}
           <button onClick={onClose} aria-label="Fermer" className="w-9 h-9 rounded-full bg-black/[0.07] flex items-center justify-center text-[#4A5751] flex-shrink-0"><X size={17} /></button>

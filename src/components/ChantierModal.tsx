@@ -204,7 +204,7 @@ export default function ChantierModal({ isOpen, onClose, chantier, defaultDateDe
     <Dialog open={isOpen} onClose={onClose} className="relative z-[2000]">
       <div className="fixed inset-0 z-[2000] bg-black/40 backdrop-blur-sm" aria-hidden="true" />
       <div className="fixed inset-0 z-[2001] flex items-end sm:items-center p-0 sm:p-4">
-        <Dialog.Panel className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-2xl max-h-[88vh] sm:max-h-[90vh] flex flex-col">
+        <Dialog.Panel className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-2xl max-h-[94%] flex flex-col">
           {/* Drag handle — mobile only */}
           <div className="flex justify-center pt-2.5 pb-1 sm:hidden flex-shrink-0">
             <div className="w-10 h-1 bg-slate-200 rounded-full" />

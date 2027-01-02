@@ -168,3 +168,6 @@ html[data-ui="light"]:not(.dark) .text-amber-500 { color: #A35A00; }
 @container (min-width: 400px) and (max-height: 245px) { .site-suite { display: none; } }
 @container (min-width: 400px) and (min-height: 246px) { .site-autres { display: none; } }
 @container (min-width: 400px) and (min-height: 260px) { .site-plus { display: flex; } }
+/* Row of choices that slides on a phone: no scrollbar */
+.seg-ligne { scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+.seg-ligne::-webkit-scrollbar { display: none; }

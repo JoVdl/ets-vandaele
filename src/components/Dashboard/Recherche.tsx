@@ -53,7 +53,7 @@ export default function Recherche({ chantiers, clients, materiel, chiffrages, ma
   const ouvrir = (r?: Resultat) => { if (!r) return; onClose(); if (r.action) r.action(); else if (r.href) location.hash = r.href.slice(1); };
   return createPortal(
     <div className="ui ui-backdrop fixed inset-0 z-[700] bg-black/25 backdrop-blur-md flex justify-center items-start p-4 pt-[max(16px,9vh)]" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label="Rechercher" className="ui-sheet w-full max-w-xl rounded-[26px] bg-[#F6F9F7]/95 shadow-2xl overflow-hidden flex flex-col max-h-[76vh]">
+      <div role="dialog" aria-modal="true" aria-label="Rechercher" className="ui-sheet w-full max-w-xl rounded-[26px] bg-[#F6F9F7]/95 shadow-2xl overflow-hidden flex flex-col max-h-[85%]">
         <div className="flex items-center gap-3 px-5 border-b border-black/[0.08]">
           <Search size={20} className="text-[#56635D]" />
           <input autoFocus value={q} onChange={e => { setQ(e.target.value); setI(0); }} placeholder="Chantier, client, engin, facture" aria-label="Rechercher" className="flex-1 min-w-0 bg-transparent py-4 text-lg outline-none placeholder:text-[#7B8580]"

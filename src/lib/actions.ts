@@ -19,7 +19,7 @@ export interface Sources {
   today: string; facturableDe?: (c: Chantier) => number | undefined; delaiDe?: (c: Chantier) => number;
 }
 
-const e = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} €`;
+const e = (n: number) => `${Math.round(n).toLocaleString('fr-FR')}\u00a0€`;
 const j = (n: number) => `${n} jour${n > 1 ? 's' : ''}`;
 export function aTraiter(s: Sources): ActionItem[] {
   const { today } = s;
